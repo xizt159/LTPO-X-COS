@@ -13,8 +13,9 @@ import java.util.*;
 final class SupportedAppsIntegration {
   static final String PREFIX = "com.oplus.settings.feature.display.refreshhigh.";
   static final int SELECT = 0x52450001, CLEAR = 0x52450002, FOLLOW = 0x52450003;
+  private static final Map<Object, TextView>
+      PREFS = Collections.synchronizedMap(new WeakHashMap<>());
   private static final Map<Object, Boolean>
-      PREFS = Collections.synchronizedMap(new WeakHashMap<>()),
       ADAPTERS = Collections.synchronizedMap(new WeakHashMap<>());
   private static final Map<Menu, java.lang.ref.WeakReference<Object>> MENUS =
       Collections.synchronizedMap(new WeakHashMap<>());
@@ -175,7 +176,7 @@ final class SupportedAppsIntegration {
     if (sw == null) SKIPPED_SWITCH.incrementAndGet();
     TextView label = value instanceof TextView ? (TextView) value : null;
     if (label == null) SKIPPED_ASSIGNMENT.incrementAndGet();
-    PREFS.put(pref, true);
+    PREFS.put(pref, label);
     if (sw != null) {
       if (toggle instanceof CompoundButton)
         ((CompoundButton) toggle).setOnCheckedChangeListener(null);
@@ -294,11 +295,16 @@ final class SupportedAppsIntegration {
     synchronized (ADAPTERS) {
       adapters = ADAPTERS.keySet().toArray();
     }
-    for (Object pref : prefs)
-      try {
-        XposedHelpers.callMethod(pref, "refreshUiData");
-      } catch (Throwable ignored) {
+    for (Object pref : prefs) {
+      TextView l = PREFS.get(pref);
+      if (l != null) {
+        try {
+          l.setText(label(Config.profile(packageName(pref))));
+          l.setContentDescription("App refresh policy: " + l.getText());
+        } catch (Throwable ignored) {
+        }
       }
+    }
     for (Object adapter : adapters)
       try {
         XposedHelpers.callMethod(adapter, "notifyDataSetChanged");
