@@ -27,6 +27,8 @@ public final class ConfigProvider extends ContentProvider {
                 ? prefs.getBoolean(k, prefs.getBoolean("battery_profile", false))
                 : prefs.getBoolean(k, Config.defaultOn(k)));
       b.putInt("rate", Config.validRate(prefs.getInt("rate", 165)));
+      b.putInt("animation_cap", Config.validRate(prefs.getInt("animation_cap", 165)));
+      b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
       b.putInt("bright", prefs.getInt("bright", 160));
       b.putInt("multiplier", prefs.getInt("multiplier", 160));
@@ -117,8 +119,10 @@ public final class ConfigProvider extends ContentProvider {
     if (owner)
       for (String k : Config.KEYS) if (extras.containsKey(k)) e.putBoolean(k, extras.getBoolean(k));
     if (extras.containsKey("rate")) e.putInt("rate", Config.validRate(extras.getInt("rate")));
+    if (extras.containsKey("preset"))
+      e.putString("preset", extras.getString("preset", "custom"));
     if (owner) {
-      for (String k : new String[] {"dark", "bright", "multiplier", "fixed"})
+      for (String k : new String[] {"dark", "bright", "multiplier", "fixed", "animation_cap"})
         if (extras.containsKey(k))
           e.putInt(
               k,

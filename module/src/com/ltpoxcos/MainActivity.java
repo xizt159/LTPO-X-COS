@@ -253,7 +253,13 @@ public final class MainActivity extends Activity {
   private void save(String key, boolean val) {
     Bundle b = new Bundle();
     b.putBoolean(key, val);
+    b.putString("preset", "custom");
     write(b);
+  }
+
+  private void applyPreset(String preset) {
+    write(Config.preset(preset));
+    renderPreservingScroll();
   }
 
   private void write(Bundle b) {
@@ -445,7 +451,35 @@ public final class MainActivity extends Activity {
     row.setOnClickListener(v -> click.run());
   }
 
+  private void profileSegment(LinearLayout group) {
+    final String active = state.getString("preset", "custom");
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(0, dp(10), 0, dp(6));
+    group.addView(row);
+    LinearLayout labels = vertical();
+    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+    labels.addView(text("Profile", 16, ink));
+    labels.addView(text("Battery saves power; Performance keeps 165 Hz", 12, muted));
+    LinearLayout seg = new LinearLayout(this);
+    seg.setOrientation(LinearLayout.HORIZONTAL);
+    String[][] options = {{"battery", "Battery"}, {"performance", "Performance"}};
+    for (String[] option : options) {
+      boolean selected = active.equals(option[0]);
+      TextView button = text(option[1], 14, selected ? 0xff102327 : muted);
+      button.setGravity(Gravity.CENTER);
+      button.setBackground(shape(selected ? accent : card, 18));
+      button.setContentDescription(option[1] + " profile");
+      button.setOnClickListener(v -> applyPreset(option[0]));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(94), dp(40));
+      lp.setMargins(dp(6), 0, 0, 0);
+      seg.addView(button, lp);
+    }
+    row.addView(seg);
+  }
+
   private void display() {
+    profileSegment(group("Profile"));
     LinearLayout l = group("Display & Brightness");
     toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = on("refresh");
@@ -469,13 +503,14 @@ public final class MainActivity extends Activity {
                 .setSingleChoiceItems(
                     rates,
                     Math.max(0, selected),
-                    (d, n) -> {
-                      Bundle b = new Bundle();
-                      b.putInt("rate", hz[n]);
-                      write(b);
-                      d.dismiss();
-                      renderPreservingScroll();
-                    })
+                            (d, n) -> {
+                              Bundle b = new Bundle();
+                              b.putInt("rate", hz[n]);
+                              b.putString("preset", "custom");
+                              write(b);
+                              d.dismiss();
+                              renderPreservingScroll();
+                            })
                 .setNegativeButton("Cancel", null)
                 .show();
           });
@@ -547,6 +582,31 @@ public final class MainActivity extends Activity {
           "Supported launcher and transition paths; thermal and fingerprint policies remain"
               + " effective",
           "refresh");
+      final int animCap = state.getInt("animation_cap", 165);
+      action(
+          l,
+          "Animation rate: " + animCap + " Hz",
+          "Cap launcher and transition animations; 165 Hz keeps the current behavior",
+          true,
+          () -> {
+            int selected =
+                animCap == 120 ? 1 : animCap == 90 ? 2 : animCap == 60 ? 3 : 0;
+            new AlertDialog.Builder(this)
+                .setTitle("Animation rate")
+                .setSingleChoiceItems(
+                    new String[] {"165 Hz", "120 Hz", "90 Hz", "60 Hz"},
+                    Math.max(0, selected),
+                    (d, n) -> {
+                      Bundle b = new Bundle();
+                      b.putInt("animation_cap", new int[] {165, 120, 90, 60}[n]);
+                      b.putString("preset", "custom");
+                      write(b);
+                      d.dismiss();
+                      renderPreservingScroll();
+                    })
+                .setNegativeButton("Cancel", null)
+                .show();
+          });
       toggle(
           l,
           "ime",
@@ -680,6 +740,7 @@ public final class MainActivity extends Activity {
           public void onStopTrackingTouch(SeekBar b) {
             Bundle next = new Bundle();
             next.putInt(key, b.getProgress() + min);
+            next.putString("preset", "custom");
             write(next);
           }
         });

@@ -40,7 +40,7 @@ final class Config {
   };
   static final boolean[] DEFAULTS = {
     true, true, true, true, true, true, true, true, false, false, false, false, true, true, true,
-    true, false, false, false, false, false, false, false, true, false, false, false
+    true, false, false, false, false, false, false, false, true, false, true, true
   };
   private static volatile Bundle values = new Bundle();
   private static volatile Map<String, AppProfiles.Rule> profiles = Collections.emptyMap();
@@ -151,6 +151,35 @@ final class Config {
 
   static int number(String key, int def, int min, int max) {
     return Math.max(min, Math.min(max, values.getInt(key, def)));
+  }
+
+  static String preset() {
+    String p = values.getString("preset", "custom");
+    return "battery".equals(p) || "performance".equals(p) ? p : "custom";
+  }
+
+  static int animationCap() {
+    return validRate(number("animation_cap", 165, 60, 165));
+  }
+
+  /** One-tap battery/performance preset. Manual edits set the preset to "custom". */
+  static Bundle preset(String name) {
+    boolean battery = "battery".equals(name);
+    Bundle b = new Bundle();
+    b.putString("preset", battery ? "battery" : "performance");
+    b.putInt("rate", battery ? 120 : 165);
+    b.putBoolean("refresh", true);
+    b.putBoolean("animation", !battery);
+    b.putBoolean("fast_idle", true);
+    b.putBoolean("tables", true);
+    b.putBoolean("low_light", true);
+    b.putBoolean("video", true);
+    b.putBoolean("ime", true);
+    b.putBoolean("disable_ltpo", false);
+    b.putBoolean("battery_saver_cap", battery);
+    b.putBoolean("lock_camera_120", battery);
+    b.putBoolean("gate144", false);
+    return b;
   }
 
   static boolean app(String pkg) {

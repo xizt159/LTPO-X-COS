@@ -60,6 +60,11 @@ final class AnimationPolicy {
     return yes;
   }
 
+  /** Promotion target: the selected rate, capped by the opt-in animation rate. */
+  private static int animationTarget() {
+    return Math.min(Config.effectiveRate(), Config.animationCap());
+  }
+
   static void install(ClassLoader cl) {
     try {
       Class<?> core = Class.forName("com.android.server.wm.OplusRefreshRateCore", false, cl);
@@ -150,8 +155,8 @@ final class AnimationPolicy {
                               Object replacement =
                                   factory.invoke(
                                       null,
-                                      (float) Config.effectiveRate(),
-                                      (float) Config.effectiveRate());
+                                      (float) animationTarget(),
+                                      (float) animationTarget());
                               if (source != null) {
                                 Field f = vote.getDeclaredField("mRequestSource");
                                 f.setAccessible(true);
@@ -207,7 +212,7 @@ final class AnimationPolicy {
                           // The low-priority request can be promoted directly. Priority90
                           // is promoted at core update so its original can be restored on heat.
                           if (eligible && priority == 40) {
-                            p.args[2] = (float) Config.effectiveRate();
+                            p.args[2] = (float) animationTarget();
                             promoted40++;
                           }
                         }
@@ -259,7 +264,7 @@ final class AnimationPolicy {
                   && (Integer.valueOf(3).equals(p.args[0])
                       || Integer.valueOf(7).equals(p.args[0])
                       || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
-                p.setResult(Hook.highRateId());
+                p.setResult(Hook.rateId(animationTarget()));
             }
           });
       XposedBridge.hookAllMethods(
@@ -276,7 +281,7 @@ final class AnimationPolicy {
                   && (Integer.valueOf(3).equals(p.args[0])
                       || Integer.valueOf(7).equals(p.args[0])
                       || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
-                p.setResult(Hook.highRateId());
+                p.setResult(Hook.rateId(animationTarget()));
             }
           });
     } catch (Throwable ignored) {

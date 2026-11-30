@@ -17,11 +17,13 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 
 | Feature                | Behavior                                                                                                                                                                                                    |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile                | One-tap **Battery** (120 Hz max, animations off, 1 Hz idle, safe caps on) or **Performance** (165 Hz, animations on) preset; manual edits switch it to Custom. Reversible by switching presets.             |
 | Maximum refresh rate   | Choose 60, 90, 120, 144, or 165 Hz; 185 Hz is offered when supported by the device. LTPO can still lower the rate while idle.                                                                               |
 | System display setting | Enabling Display adjustments selects High (165 Hz); disabling it restores the prior setting. This does not guarantee every app renders at 165 fps; firmware app limits and frame pacing may still lower it. |
 | Battery Saver cap      | Optional 60 Hz maximum while the device's own Battery Saver is active; adaptive LTPO idle remains available.                                                                                                |
 | Lock screen/camera cap | Optional 120 Hz maximum while the keyguard is locked or a detected camera app is foreground; the camera viewfinder remains camera-controlled.                                                               |
 | Adaptive idle          | 60/90/120/144 Hz modes can reach 1 Hz when firmware permits. At 165 Hz, the idle floor varies by firmware (about 33–55 Hz). The 144-to-1 Hz path remains experimental.                                      |
+| Animation rate         | Optional cap (165/120/90/60 Hz) for launcher and transition animations; default 165 keeps the current behavior. Lowering it saves battery during animations.                                                |
 | Other controls         | Low-brightness idle, recognized idle tables, shorter idle timeout, selected-rate animations, keyboard and passive-video ceilings, and fixed interaction rate.                                               |
 
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
