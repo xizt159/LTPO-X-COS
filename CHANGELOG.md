@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.0.2 — 2026-11-30
+
+### Added
+
+- New one-tap **Profile** presets: **Battery** (120 Hz max, animations off, 1 Hz idle, safe caps on) and **Performance** (165 Hz, animations on); manual edits switch the preset to Custom, and it is reversible by switching presets.
+- Optional **Animation rate** cap (165/120/90/60 Hz) for launcher and transition animations; default 90 Hz.
+- Opt-in **vendor adapter** that pins a fixed per-app vendor refresh rate while the app is foreground (requires the Settings Xposed scope; builds without the vendor interface keep using LTPO-X's Android display-policy vote).
+
+### Changed
+
+- Default animation cap lowered to 90 Hz.
+- Per-app **Fixed** policy clarified: pins the selected vendor app rate while foreground; may use more power during active use.
+- Refactor and format module code across the codebase (no behavior change).
+
+### Fixed
+
+- Fix the Settings hook so per-app supported-apps choices appear.
+
+### Release
+
+- Set version to `1.0.2` (`versionCode` `20013`) so this fix installs as an update to v1.0.1.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.1 — 2026-11-27
 
 ### Fixed
