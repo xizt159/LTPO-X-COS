@@ -159,7 +159,7 @@ final class Config {
   }
 
   static int animationCap() {
-    return validRate(number("animation_cap", 165, 60, 165));
+    return validRate(number("animation_cap", 90, 60, 165));
   }
 
   /** One-tap battery/performance preset. Manual edits set the preset to "custom". */
