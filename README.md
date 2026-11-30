@@ -15,14 +15,14 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 
 ## Display and refresh rate
 
-| Feature                | Behavior                                                                                                                                                               |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Maximum refresh rate   | Choose 60, 90, 120, 144, or 165 Hz; 185 Hz is offered when supported by the device. LTPO can still lower the rate while idle.                                          |
-| System display setting | Enabling Display adjustments selects High (165 Hz); disabling it restores the prior setting. LTPO-X still applies its selected maximum and adaptive idle.              |
-| Battery Saver cap      | Optional 60 Hz maximum while the device's own Battery Saver is active; adaptive LTPO idle remains available.                                                           |
-| Lock screen/camera cap | Optional 120 Hz maximum while the keyguard is locked or a detected camera app is foreground; the camera viewfinder remains camera-controlled.                          |
-| Adaptive idle          | 60/90/120/144 Hz modes can reach 1 Hz when firmware permits. At 165 Hz, the idle floor varies by firmware (about 33–55 Hz). The 144-to-1 Hz path remains experimental. |
-| Other controls         | Low-brightness idle, recognized idle tables, shorter idle timeout, selected-rate animations, keyboard and passive-video ceilings, and fixed interaction rate.          |
+| Feature                | Behavior                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Maximum refresh rate   | Choose 60, 90, 120, 144, or 165 Hz; 185 Hz is offered when supported by the device. LTPO can still lower the rate while idle.                                                                               |
+| System display setting | Enabling Display adjustments selects High (165 Hz); disabling it restores the prior setting. This does not guarantee every app renders at 165 fps; firmware app limits and frame pacing may still lower it. |
+| Battery Saver cap      | Optional 60 Hz maximum while the device's own Battery Saver is active; adaptive LTPO idle remains available.                                                                                                |
+| Lock screen/camera cap | Optional 120 Hz maximum while the keyguard is locked or a detected camera app is foreground; the camera viewfinder remains camera-controlled.                                                               |
+| Adaptive idle          | 60/90/120/144 Hz modes can reach 1 Hz when firmware permits. At 165 Hz, the idle floor varies by firmware (about 33–55 Hz). The 144-to-1 Hz path remains experimental.                                      |
+| Other controls         | Low-brightness idle, recognized idle tables, shorter idle timeout, selected-rate animations, keyboard and passive-video ceilings, and fixed interaction rate.                                               |
 
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
 
@@ -30,16 +30,16 @@ Thermal and other higher-priority system restrictions can still limit the actual
 
 Open **Settings → Display & brightness → Screen refresh rate → Supported apps**.
 
-| Policy                                | Meaning                                                         |
-| ------------------------------------- | --------------------------------------------------------------- |
-| Fixed 60 / 90 / 120 / 144 / 165 Hz    | Holds the app's selected rate during ordinary use.              |
-| Variable 60 / 90 / 120 / 144 / 165 Hz | Sets an interaction ceiling while keeping native adaptive idle. |
-| Follow current                        | Follows LTPO-X's selected maximum rate.                         |
-| System default                        | Removes the app-specific policy.                                |
+| Policy                                | Meaning                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Fixed 60 / 90 / 120 / 144 / 165 Hz    | On supported builds, pins the selected vendor app rate while the app is foreground. May use more power during active use. |
+| Variable 60 / 90 / 120 / 144 / 165 Hz | Sets an interaction ceiling while keeping native adaptive idle.                                                           |
+| Follow current                        | Follows LTPO-X's selected maximum rate.                                                                                   |
+| System default                        | Removes the app-specific policy.                                                                                          |
 
-Keyboard, video, thermal, and system limits still take precedence.
+The vendor request is released on app switch, screen-off, or when another LTPO-X policy lowers the rate. Variable policies do not use this request and retain native adaptive idle. Keyboard, video, thermal, and system limits still take precedence. Builds without the vendor interface continue using LTPO-X's Android display-policy vote.
 
-The three-dot menu can apply a policy to all listed apps, clear LTPO-X overrides, or follow the current maximum rate. Disabling the per-app policy switch retains saved selections without applying them.
+The three-dot menu can apply a policy to all listed apps, clear LTPO-X overrides, or follow the current maximum rate. Disabling the per-app policy switch retains saved selections without applying them. The **Settings** Xposed scope is required for these choices to appear. If some app or system UI remains capped, try **Fixed 165 Hz** for that app; on some firmware, **Standard** system mode may avoid vendor caps that remain in **High** mode.
 
 ## Always-On Display
 

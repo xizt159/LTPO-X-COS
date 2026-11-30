@@ -75,11 +75,15 @@ public final class MainActivity extends Activity {
         .setTitle("How to activate")
         .setMessage(
             "Enable LTPO-X (COS) in LSPosed for Android, Settings, SystemUI and AOD, then reboot."
-                + " For best results, keep the system refresh-rate mode on High (165 Hz). Display"
-                + " adjustments selects it automatically and restores your previous setting when"
-                + " disabled. LTPO-X still applies its selected maximum and adaptive idle policies."
-                + " Disable overlapping display modules. AOD availability changes may require"
-                + " reopening its settings or restarting its scopes.")
+                + " The Settings scope is required for LTPO-X refresh-rate choices to appear in"
+                + " system settings. Display adjustments selects High (165 Hz) and restores your"
+                + " previous setting when disabled. A 165 Hz panel reading does not guarantee that"
+                + " every app renders 165 frames per second: firmware app limits, adaptive idle,"
+                + " thermal limits and app frame pacing can lower it. For app-specific rates, enable"
+                + " per-app policies and choose Fixed 165 Hz in Supported apps. On some firmware,"
+                + " testing Standard mode instead of High can avoid OEM per-app caps. Disable"
+                + " overlapping display modules. AOD availability changes may require reopening its"
+                + " settings or restarting its scopes.")
         .setPositiveButton("Close", null)
         .show();
   }
@@ -492,6 +496,10 @@ public final class MainActivity extends Activity {
           "Enable per-app refresh policies",
           "Choose fixed or variable per app in the native Supported apps page",
           "refresh");
+      info(
+          l,
+          "Fixed per-app policies use the vendor rate request where available while that app is foreground."
+              + " This may use more battery during active use; variable policies do not use the vendor pin.");
       action(
           l,
           "Supported apps",

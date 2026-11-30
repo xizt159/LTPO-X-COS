@@ -99,6 +99,7 @@ public final class Hook implements IXposedHookLoadPackage {
     android.util.Log.i("LTPO-X-COS", "load pkg=" + lp.packageName);
     if ("com.android.settings".equals(lp.packageName)) {
       Config.bootstrap(lp.classLoader);
+      SettingsIntegration.install(lp.classLoader);
       SupportedAppsIntegration.install(lp.classLoader);
       return;
     }

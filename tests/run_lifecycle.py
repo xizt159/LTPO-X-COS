@@ -34,6 +34,7 @@ for name,text in files.items():
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")
 actual.append(repo/"tests/Exp2Test.java")
@@ -64,3 +65,5 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.FocusSceneTest"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.SystemVersionTest"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.BatteryDisplayPolicyTest"],check=True)
+
+subprocess.run([sys.executable,str(repo/"tests/vendor_app_rate_policy_check.py"),str(root/"vendor-app-rate")],check=True)

@@ -1,0 +1,112 @@
+"""Exercise the reflective OnePlus app-rate adapter against a small fake Binder API."""
+from pathlib import Path
+import subprocess
+import sys
+
+repo = Path(__file__).resolve().parents[1]
+root = Path(sys.argv[1]).resolve()
+src = root / "src"
+classes = root / "classes"
+
+files = {
+    "android/os/IBinder.java": "package android.os; public interface IBinder {}",
+    "android/os/ServiceManager.java": """
+        package android.os;
+        public final class ServiceManager {
+            public static IBinder binder;
+            public static String requestedName;
+            public static IBinder getService(String name) {
+                requestedName = name;
+                return binder;
+            }
+        }
+    """,
+    "com/oplus/screenmode/IOplusScreenMode.java": """
+        package com.oplus.screenmode;
+        public interface IOplusScreenMode {
+            boolean requestGameRefreshRate(String packageName, int rateId);
+            final class Stub {
+                public static IOplusScreenMode asInterface(android.os.IBinder binder) {
+                    return (IOplusScreenMode) binder;
+                }
+            }
+        }
+    """,
+    "com/ltpoxcos/VendorAppRatePolicyTest.java": """
+        package com.ltpoxcos;
+        import android.os.IBinder;
+        import android.os.ServiceManager;
+        import com.oplus.screenmode.IOplusScreenMode;
+        import java.util.ArrayList;
+        import java.util.List;
+
+        public final class VendorAppRatePolicyTest {
+            private static int checks;
+            private static void yes(boolean value) {
+                checks++;
+                if (!value) throw new AssertionError("vendor app rate " + checks);
+            }
+            private static final class FakeService implements IOplusScreenMode, IBinder {
+                final List<String> calls = new ArrayList<>();
+                boolean accept = true;
+                public boolean requestGameRefreshRate(String packageName, int rateId) {
+                    calls.add(packageName + "=" + rateId);
+                    return accept;
+                }
+            }
+            public static void main(String[] args) {
+                FakeService fake = new FakeService();
+                ServiceManager.binder = fake;
+                VendorAppRatePolicy.install(VendorAppRatePolicyTest.class.getClassLoader());
+
+                VendorAppRatePolicy.update("com.test.alpha", 7);
+                yes(fake.calls.size() == 1 && fake.calls.get(0).equals("com.test.alpha=7"));
+                yes(ServiceManager.requestedName.equals("oplusscreenmode"));
+                VendorAppRatePolicy.update("com.test.alpha", 7);
+                yes(fake.calls.size() == 1);
+
+                VendorAppRatePolicy.update("com.test.beta", 4);
+                yes(fake.calls.size() == 3);
+                yes(fake.calls.get(1).equals("com.test.alpha=0"));
+                yes(fake.calls.get(2).equals("com.test.beta=4"));
+                VendorAppRatePolicy.update("", 0);
+                yes(fake.calls.get(3).equals("com.test.beta=0"));
+                yes(VendorAppRatePolicy.status().equals("inactive"));
+
+                fake.accept = false;
+                VendorAppRatePolicy.update("com.test.refused", 7);
+                yes(VendorAppRatePolicy.status().contains("request-failed-refused"));
+                fake.accept = true;
+                VendorAppRatePolicy.update("com.test.recovered", 7);
+                yes(VendorAppRatePolicy.status().equals("active:com.test.recovered@7"));
+                System.out.println("PASS " + checks + " vendor rate request / release assertions");
+            }
+        }
+    """,
+}
+
+for name, body in files.items():
+    path = src / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+classes.mkdir(parents=True, exist_ok=True)
+subprocess.run(
+    [
+        "javac",
+        "--release",
+        "11",
+        "-encoding",
+        "UTF-8",
+        "-d",
+        str(classes),
+        *(str(path) for path in src.rglob("*.java")),
+        str(repo / "module/src/com/ltpoxcos/AppProfiles.java"),
+        str(repo / "module/src/com/ltpoxcos/VendorAppRatePolicy.java"),
+    ],
+    check=True,
+)
+subprocess.run(
+    ["java", "-cp", str(classes), "com.ltpoxcos.VendorAppRatePolicyTest"],
+    check=True,
+)

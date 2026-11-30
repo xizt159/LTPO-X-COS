@@ -69,6 +69,7 @@ final class AdaptivePolicy {
   }
 
   static void install(ClassLoader cl) {
+    VendorAppRatePolicy.install(cl);
     android.os.HandlerThread thread = new android.os.HandlerThread("LTPO-X-COSAdaptive");
     thread.start();
     worker =
@@ -516,6 +517,12 @@ final class AdaptivePolicy {
     appliedAppPolicy = policy;
     cap = next;
     policyChanges++;
+    AppProfiles.Rule appProfile=Config.profile(pkg);
+        boolean vendorRateActive=appProfile != null && appProfile.fixed()
+            && Config.foregroundOwner(pkg) && interactive && !activeRequest() && !lockCameraActive
+            && next==Config.effectiveRate();
+        int vendorRateId=vendorRateActive?Hook.rateId(Config.effectiveRate()):0;
+        VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
     Hook.refreshVideoPolicy();
     reason =
         ime
@@ -674,6 +681,8 @@ final class AdaptivePolicy {
         + keyguardStatus
         + " refreshCap="
         + BatteryDisplayPolicy.status()
+        + " nativeAppRate="
+        + VendorAppRatePolicy.status()
         + " reserve="
         + NativeReservePolicy.status()
         + " lowIdle="
