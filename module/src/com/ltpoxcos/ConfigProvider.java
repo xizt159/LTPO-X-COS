@@ -27,7 +27,7 @@ public final class ConfigProvider extends ContentProvider {
                 ? prefs.getBoolean(k, prefs.getBoolean("battery_profile", false))
                 : prefs.getBoolean(k, Config.defaultOn(k)));
       b.putInt("rate", Config.validRate(prefs.getInt("rate", 165)));
-      b.putInt("animation_cap", Config.validRate(prefs.getInt("animation_cap", 165)));
+      b.putInt("animation_cap", Config.validRate(prefs.getInt("animation_cap", 90)));
       b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
       b.putInt("bright", prefs.getInt("bright", 160));
