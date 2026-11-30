@@ -203,6 +203,10 @@ final class SupportedAppsIntegration {
       label.setOnClickListener(click);
       label.setClickable(true);
     }
+    try {
+      XposedHelpers.callMethod(pref, "refreshUiData");
+    } catch (Throwable ignored) {
+    }
     APPLIED.incrementAndGet();
   }
 
