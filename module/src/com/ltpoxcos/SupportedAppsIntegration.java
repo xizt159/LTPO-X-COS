@@ -16,7 +16,7 @@ final class SupportedAppsIntegration {
   private static final Map<Object, Boolean>
       PREFS = Collections.synchronizedMap(new WeakHashMap<>()),
       ADAPTERS = Collections.synchronizedMap(new WeakHashMap<>());
-  private static final Map<Menu, java.lang.ref.WeakReference<Context>> MENUS =
+  private static final Map<Menu, java.lang.ref.WeakReference<Object>> MENUS =
       Collections.synchronizedMap(new WeakHashMap<>());
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -24,7 +24,8 @@ final class SupportedAppsIntegration {
     try {
       Class<?> pref = Class.forName(PREFIX + "ScreenRefreshAppPreference", false, cl);
       for (Method m : pref.getDeclaredMethods())
-        if (m.getName().equals("onBindViewHolder") && m.getParameterCount() == 1)
+        if (m.getName().equals("onBindViewHolder")
+            && (m.getParameterCount() == 1 || m.getParameterCount() == 3))
           XposedBridge.hookMethod(
               m,
               new XC_MethodHook() {
@@ -49,7 +50,7 @@ final class SupportedAppsIntegration {
       Class<?> adapter = Class.forName(PREFIX + "ScreenRefreshHighAppSearchAdapter", false, cl);
       for (Method m : adapter.getDeclaredMethods())
         if (m.getName().equals("onBindViewHolder")
-            && m.getParameterCount() == 2
+            && (m.getParameterCount() == 2 || m.getParameterCount() == 3)
             && m.getParameterTypes()[0].getName().endsWith("$ScreenRefreshRateSearchViewHolder"))
           XposedBridge.hookMethod(
               m,
@@ -80,38 +81,27 @@ final class SupportedAppsIntegration {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
               try {
-                Context c = (Context) XposedHelpers.callMethod(p.thisObject, "getContext");
                 Menu menu = (Menu) p.args[0];
-                MENUS.put(menu, new java.lang.ref.WeakReference<>(c));
-                updateMenu(menu, c);
+                MENUS.put(menu, new java.lang.ref.WeakReference<>(p.thisObject));
+                updateMenu(menu, p.thisObject);
               } catch (Throwable ignored) {
               }
             }
           });
-      XposedBridge.hookMethod(
-          fragment.getDeclaredMethod("onOptionsItemSelected", MenuItem.class),
-          new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam p) {
-              if (!enabled()) return;
-              int id = ((MenuItem) p.args[0]).getItemId();
-              if (id != SELECT && id != CLEAR && id != FOLLOW) return;
-              p.setResult(true);
-              try {
-                Object fragment = p.thisObject;
-                Context c = (Context) XposedHelpers.callMethod(fragment, "getContext");
-                List<String> packages = packages(fragment);
-                if (packages.isEmpty()) {
-                  Toast.makeText(c, "Wait for the app list to load", Toast.LENGTH_SHORT).show();
-                  return;
-                }
-                String ids = String.join(";", packages);
-                if (id == SELECT) choose(c, ids, title(SELECT), null);
-                else write(c, "app_profile", ids, id == FOLLOW ? "follow" : "system");
-              } catch (Throwable ignored) {
+      Method options = findMethod(fragment, "onOptionsItemSelected", MenuItem.class);
+      if (options != null)
+        XposedBridge.hookMethod(
+            options,
+            new XC_MethodHook() {
+              @Override
+              protected void beforeHookedMethod(MethodHookParam p) {
+                if (!enabled()) return;
+                int id = ((MenuItem) p.args[0]).getItemId();
+                if (id != SELECT && id != CLEAR && id != FOLLOW) return;
+                p.setResult(true);
+                handleMenu(p.thisObject, id);
               }
-            }
-          });
+            });
       XposedBridge.hookMethod(
           fragment.getDeclaredMethod("resetOverrideAppRefreshRate"),
           new XC_MethodHook() {
@@ -156,25 +146,50 @@ final class SupportedAppsIntegration {
     }
   }
 
+  private static final java.util.concurrent.atomic.AtomicLong APPLIED =
+      new java.util.concurrent.atomic.AtomicLong(),
+      SKIPPED_SWITCH = new java.util.concurrent.atomic.AtomicLong(),
+      SKIPPED_ASSIGNMENT = new java.util.concurrent.atomic.AtomicLong(),
+      SKIPPED_PACKAGE = new java.util.concurrent.atomic.AtomicLong();
+
+  static String status() {
+    return "bindApplied="
+        + APPLIED.get()
+        + ",skippedSwitch="
+        + SKIPPED_SWITCH.get()
+        + ",skippedAssignment="
+        + SKIPPED_ASSIGNMENT.get()
+        + ",skippedPackage="
+        + SKIPPED_PACKAGE.get();
+  }
+
   private static void bind(Object pref, View row, Object toggle, Object value) {
-    if (pref == null || row == null || !(toggle instanceof View) || !(value instanceof TextView))
-      return;
+    if (pref == null || row == null) return;
     String pkg = packageName(pref);
-    if (!AppProfiles.packageName(pkg)) return;
-    PREFS.put(pref, true);
+    if (!AppProfiles.packageName(pkg)) {
+      SKIPPED_PACKAGE.incrementAndGet();
+      return;
+    }
     Context c = row.getContext();
-    View sw = (View) toggle;
-    TextView label = (TextView) value;
-    if (toggle instanceof CompoundButton)
-      ((CompoundButton) toggle).setOnCheckedChangeListener(null);
-    sw.setVisibility(View.GONE);
-    sw.setClickable(false);
-    label.setVisibility(View.VISIBLE);
-    label.setEnabled(true);
-    label.setMaxLines(2);
-    label.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
-    label.setText(label(Config.profile(pkg)));
-    label.setContentDescription("App refresh policy: " + label.getText());
+    View sw = toggle instanceof View ? (View) toggle : null;
+    if (sw == null) SKIPPED_SWITCH.incrementAndGet();
+    TextView label = value instanceof TextView ? (TextView) value : null;
+    if (label == null) SKIPPED_ASSIGNMENT.incrementAndGet();
+    PREFS.put(pref, true);
+    if (sw != null) {
+      if (toggle instanceof CompoundButton)
+        ((CompoundButton) toggle).setOnCheckedChangeListener(null);
+      sw.setVisibility(View.GONE);
+      sw.setClickable(false);
+    }
+    if (label != null) {
+      label.setVisibility(View.VISIBLE);
+      label.setEnabled(true);
+      label.setMaxLines(2);
+      label.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
+      label.setText(label(Config.profile(pkg)));
+      label.setContentDescription("App refresh policy: " + label.getText());
+    }
     View.OnClickListener click =
         v ->
             choose(
@@ -183,8 +198,11 @@ final class SupportedAppsIntegration {
                 String.valueOf(XposedHelpers.callMethod(pref, "getTitle")),
                 Config.profile(pkg));
     row.setOnClickListener(click);
-    label.setOnClickListener(click);
-    label.setClickable(true);
+    if (label != null) {
+      label.setOnClickListener(click);
+      label.setClickable(true);
+    }
+    APPLIED.incrementAndGet();
   }
 
   static String label(AppProfiles.Rule rule) {
@@ -231,19 +249,42 @@ final class SupportedAppsIntegration {
     }
   }
 
-  private static void updateMenu(Menu menu, Context c) {
-    if (c == null) return;
+  private static void updateMenu(Menu menu, Object fragment) {
+    if (menu == null) return;
     for (int id : new int[] {SELECT, CLEAR, FOLLOW}) {
       if (!enabled()) menu.removeItem(id);
-      else if (menu.findItem(id) == null)
-        menu.add(0, id, 100 + id - SELECT, title(id))
-            .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+      else if (menu.findItem(id) == null) {
+        final int action = id;
+        MenuItem item = menu.add(0, id, 100 + id - SELECT, title(id));
+        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        item.setOnMenuItemClickListener(
+            v -> {
+              handleMenu(fragment, action);
+              return true;
+            });
+      }
+    }
+  }
+
+  private static void handleMenu(Object fragment, int id) {
+    if (fragment == null) return;
+    try {
+      Context c = (Context) XposedHelpers.callMethod(fragment, "getContext");
+      List<String> packages = packages(fragment);
+      if (packages.isEmpty()) {
+        Toast.makeText(c, "Wait for the app list to load", Toast.LENGTH_SHORT).show();
+        return;
+      }
+      String ids = String.join(";", packages);
+      if (id == SELECT) choose(c, ids, title(SELECT), null);
+      else write(c, "app_profile", ids, id == FOLLOW ? "follow" : "system");
+    } catch (Throwable ignored) {
     }
   }
 
   private static void refresh() {
     synchronized (MENUS) {
-      for (Map.Entry<Menu, java.lang.ref.WeakReference<Context>> e : MENUS.entrySet())
+      for (Map.Entry<Menu, java.lang.ref.WeakReference<Object>> e : MENUS.entrySet())
         updateMenu(e.getKey(), e.getValue().get());
     }
     Object[] prefs, adapters;
@@ -267,6 +308,15 @@ final class SupportedAppsIntegration {
 
   private static String title(int id) {
     return id == SELECT ? "Select all…" : id == CLEAR ? "Clear all" : "Follow current refresh rate";
+  }
+
+  private static Method findMethod(Class<?> type, String name, Class<?>... params) {
+    for (Class<?> c = type; c != null; c = c.getSuperclass())
+      try {
+        return c.getDeclaredMethod(name, params);
+      } catch (NoSuchMethodException ignored) {
+      }
+    return null;
   }
 
   private static Object field(Object o, String name) {
