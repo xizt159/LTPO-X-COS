@@ -38,7 +38,7 @@ public final class Hook implements IXposedHookLoadPackage {
   }
 
   static int configuredRateId() {
-    return rateId(BatteryDisplayPolicy.limit(Config.effectiveRate()));
+    return rateId(AdaptivePolicy.configuredSceneRate());
   }
 
   private static volatile Object lastDc;
@@ -297,7 +297,7 @@ public final class Hook implements IXposedHookLoadPackage {
                 }
               }
 
-              // Skip reflection entirely for non-120 candidates or other settings.
+              // App-specific rules and surface overrides may also replace non-120 candidates.
               Object selectedPicker = field(p.thisObject, "mPickRefreshRateData");
               String selectedPkg = candidatePackage(selectedPicker);
               AppProfiles.Rule appRule = Config.profile(selectedPkg);
@@ -305,26 +305,31 @@ public final class Hook implements IXposedHookLoadPackage {
                 if (!Config.foregroundOwner(selectedPkg)) return;
                 if (appRule.explicit()
                     && (picked == 1 || picked == 2 || picked == 3 || picked == 4 || picked == 7))
-                  p.args[0] = rateId(Config.profileRate(selectedPkg));
+                  p.args[0] = rateId(AdaptivePolicy.rateForPackage(selectedPkg));
                 return;
               }
               if (Config.app(selectedPkg) && candidateWindowRequestRate(selectedPicker) == 0) {
                 p.args[0] = configuredRateId();
                 return;
               }
-              if (picked != 3) {
-                return;
-              }
               Object picker = field(p.thisObject, "mPickRefreshRateData");
               String pkg = candidatePackage(picker);
+              boolean specialRate = AdaptivePolicy.hasSpecialRateFor(pkg);
               if (pkg.isEmpty()
-                  || STOCK_LOW_RATE_PACKAGES.contains(pkg)
-                  || (candidateWindowRequestRate(picker) != 0
+                  || (!specialRate && STOCK_LOW_RATE_PACKAGES.contains(pkg))
+                  || (!specialRate
+                      && candidateWindowRequestRate(picker) != 0
                       && !("com.android.launcher".equals(pkg)
                           && candidateWindowRequestRate(picker) == 3))
-                  || explicitUserOverrideRate(p.thisObject, pkg, mode) != 0) {
+                  || (!specialRate && explicitUserOverrideRate(p.thisObject, pkg, mode) != 0)) {
                 return;
               }
+              if (specialRate
+                  && (picked == 1 || picked == 2 || picked == 3 || picked == 4 || picked == 7)) {
+                p.args[0] = Integer.valueOf(rateId(AdaptivePolicy.rateForPackage(pkg)));
+                return;
+              }
+              if (picked != 3) return;
               p.args[0] = Integer.valueOf(configuredRateId());
             }
           });

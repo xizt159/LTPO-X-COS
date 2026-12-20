@@ -36,8 +36,11 @@ public class PolicyTest {
   yes(DisplayRatePolicy.isShadeTitle("com.android.systemui.QuickSettingsWindow"));
   yes(DisplayRatePolicy.isShadeTitle("Quick Settings"));
   yes(!DisplayRatePolicy.isShadeTitle("System UI"));
-  yes(DisplayRatePolicy.cameraPackages(java.util.Collections.emptySet()).contains("com.oplus.camera"));
-  yes(DisplayRatePolicy.cameraPackages(java.util.Collections.singleton("com.example.camera")).contains("com.example.camera"));
+  yes(DisplayRatePolicy.cameraActive(144,true,true,true,false));
+  yes(!DisplayRatePolicy.cameraActive(144,false,true,true,false));
+  yes(!DisplayRatePolicy.cameraActive(144,true,false,true,false));
+  yes(!DisplayRatePolicy.cameraActive(144,true,true,false,false));
+  yes(!DisplayRatePolicy.cameraActive(144,true,true,true,true));
   WakeGate wake=new WakeGate();
   yes(!wake.wantsLock(WakeGate.PanelState.ON,true,false,0,false));
   yes(wake.wantsLock(WakeGate.PanelState.ON,false,false,1000,false));

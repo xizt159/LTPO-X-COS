@@ -1,7 +1,6 @@
 package com.ltpoxcos;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -57,6 +56,11 @@ final class DisplayRatePolicy {
     return current == 0 ? rate : Math.min(current, rate);
   }
 
+  static boolean cameraActive(
+      int rate, boolean sensorActive, boolean fullscreen, boolean interactive, boolean keyguard) {
+    return rate > 0 && sensorActive && fullscreen && interactive && !keyguard;
+  }
+
   static boolean isShadeTitle(String title) {
     if (title == null) return false;
     StringBuilder normalized = new StringBuilder();
@@ -73,10 +77,4 @@ final class DisplayRatePolicy {
         || value.contains("controlcenter");
   }
 
-  static Set<String> cameraPackages(Set<String> discovered) {
-    Set<String> packages =
-        new HashSet<>(Arrays.asList("com.oplus.camera", "com.oneplus.camera"));
-    if (discovered != null) packages.addAll(discovered);
-    return Collections.unmodifiableSet(packages);
-  }
 }

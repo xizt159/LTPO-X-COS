@@ -1,9 +1,9 @@
 package com.ltpoxcos;
 
+import android.app.AppOpsManager;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
@@ -16,6 +16,7 @@ import com.ltpoxcos.xp.*;
 import java.io.PrintWriter;
 import java.lang.reflect.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** 165 interaction, validatedIME60, and verified idle-playback ceiling60. */
 final class AdaptivePolicy {
@@ -27,10 +28,11 @@ final class AdaptivePolicy {
   private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
-  private static volatile Set<String> cameraPackages = Collections.emptySet();
+  private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
   private static volatile Set<String> launcherPackages = Collections.emptySet();
-  private static volatile String cameraLookupStatus = "not-loaded", keyguardStatus = "not-checked";
+  private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
   private static volatile String launcherLookupStatus = "not-loaded";
+  private static AppOpsManager.OnOpActiveChangedListener cameraOpListener;
   private static volatile int cap;
   private static String appliedAppPolicy = "";
   private static boolean nativeFixedHeld;
@@ -359,7 +361,7 @@ final class AdaptivePolicy {
                   recompute();
                 }));
     Config.initForSystemServer(context);
-    loadCameraPackages(context);
+    watchCameraActivity(context);
     loadLauncherPackages(context);
     registerDisplayListener(context);
     Idle144Policy.start(worker, AdaptivePolicy::recompute);
@@ -540,7 +542,8 @@ final class AdaptivePolicy {
     if (wakeRemaining > 0) worker.postDelayed(wakeDeadline, wakeRemaining);
     boolean lockActive = lockRate > 0 && (keyguardLocked || wakeLock);
     boolean cameraActive =
-        cameraRate > 0 && interactive && !keyguardLocked && cameraPackages.contains(pkg);
+        DisplayRatePolicy.cameraActive(
+            cameraRate, cameraInUse(pkg), sceneFull, interactive, keyguardLocked);
     boolean shadeActive =
         shadeRate > 0 && interactive && !keyguardLocked && Config.on("shade_open");
     int launcherRate = Config.launcherRate();
@@ -712,38 +715,56 @@ final class AdaptivePolicy {
     }
   }
 
-  private static void loadCameraPackages(Context owner) {
-    Set<String> found = new HashSet<>();
-    List<String> failures = new ArrayList<>();
+  private static void watchCameraActivity(Context owner) {
     try {
-      PackageManager manager = owner.getPackageManager();
-      for (String action :
-          new String[] {
-            "android.media.action.STILL_IMAGE_CAMERA",
-            "android.media.action.STILL_IMAGE_CAMERA_SECURE",
-            "android.media.action.IMAGE_CAPTURE"
-          }) {
-        try {
-          List<ResolveInfo> handlers =
-              manager.queryIntentActivities(new Intent(action), PackageManager.MATCH_DEFAULT_ONLY);
-          if (handlers == null) continue;
-          for (ResolveInfo info : handlers)
-            if (info.activityInfo != null
-                && info.activityInfo.packageName != null
-                && !info.activityInfo.packageName.isEmpty())
-              found.add(info.activityInfo.packageName);
-        } catch (Throwable error) {
-          failures.add(error.getClass().getSimpleName());
-        }
-      }
+      AppOpsManager appOps =
+          (AppOpsManager) owner.getSystemService(Context.APP_OPS_SERVICE);
+      if (appOps == null) throw new IllegalStateException("AppOps service is unavailable");
+      cameraOpListener = AdaptivePolicy::onCameraOpActiveChanged;
+      appOps.startWatchingActive(
+          new String[] {AppOpsManager.OPSTR_CAMERA}, owner.getMainExecutor(), cameraOpListener);
+      cameraWatchStatus = "watching";
     } catch (Throwable error) {
-      failures.add(error.getClass().getSimpleName());
+      cameraWatchStatus = "error:" + error.getClass().getSimpleName();
     }
-    cameraPackages = DisplayRatePolicy.cameraPackages(found);
-    cameraLookupStatus =
-        failures.isEmpty()
-            ? "packages:" + cameraPackages
-            : "packages:" + cameraPackages + ",errors:" + failures;
+  }
+
+  static void onCameraOpActiveChanged(String op, int uid, String packageName, boolean active) {
+    if (!AppOpsManager.OPSTR_CAMERA.equals(op)
+        || packageName == null
+        || packageName.isEmpty()) return;
+    String owner = uid + ":" + packageName;
+    if (active) activeCameraOwners.add(owner);
+    else activeCameraOwners.remove(owner);
+    Handler h = worker;
+    if (h != null) h.post(AdaptivePolicy::recompute);
+  }
+
+  static boolean cameraInUse(String packageName) {
+    if (packageName == null || packageName.isEmpty()) return false;
+    String suffix = ":" + packageName;
+    for (String owner : activeCameraOwners)
+      if (owner.endsWith(suffix)) return true;
+    return false;
+  }
+
+  static boolean hasSpecialRateFor(String packageName) {
+    return specialRateActive
+        && activeSpecialRate > 0
+        && packageName != null
+        && packageName.equals(pkg);
+  }
+
+  static int rateForPackage(String packageName) {
+    return hasSpecialRateFor(packageName)
+        ? BatteryDisplayPolicy.limit(activeSpecialRate)
+        : Config.profileRate(packageName);
+  }
+
+  static int configuredSceneRate() {
+    return hasSpecialRateFor(pkg)
+        ? BatteryDisplayPolicy.limit(activeSpecialRate)
+        : Config.effectiveRate();
   }
 
   private static void loadLauncherPackages(Context owner) {
@@ -857,8 +878,10 @@ final class AdaptivePolicy {
         + Config.launcherRate()
         + ",panel="
         + panelState
-        + ",cameraLookup="
-        + cameraLookupStatus
+        + ",cameraActivity="
+        + cameraWatchStatus
+        + ",activeCameraOwners="
+        + activeCameraOwners
         + ",launcherLookup="
         + launcherLookupStatus
         + ",keyguard="

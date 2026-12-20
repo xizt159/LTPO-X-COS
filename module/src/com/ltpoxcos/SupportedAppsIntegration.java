@@ -232,7 +232,10 @@ final class SupportedAppsIntegration {
             choices,
             checked,
             (d, n) -> {
-              if (write(c, "app_profile", packages, ids[n])) d.dismiss();
+              if (write(c, "app_profile", packages, ids[n])) {
+                d.dismiss();
+                MAIN.post(SupportedAppsIntegration::refresh);
+              }
             })
         .setNegativeButton("Cancel", null)
         .show();
