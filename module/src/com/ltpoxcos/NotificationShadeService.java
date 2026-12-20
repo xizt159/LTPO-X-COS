@@ -36,7 +36,6 @@ public final class NotificationShadeService extends AccessibilityService {
       Rect bounds = new Rect();
       for (AccessibilityWindowInfo window : getWindows()) {
         if (window.getType() != AccessibilityWindowInfo.TYPE_SYSTEM
-            || (!window.isFocused() && !window.isActive())
             || !DisplayRatePolicy.isShadeTitle(
                 window.getTitle() == null ? "" : window.getTitle().toString())) continue;
         window.getBoundsInScreen(bounds);

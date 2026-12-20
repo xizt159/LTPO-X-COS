@@ -1,6 +1,7 @@
 package com.ltpoxcos;
 
 import android.os.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -8,7 +9,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * table as144 or create missing panel commands.
  */
 final class Idle144Policy {
+  private static final long IDLE_CONFIRM_MS = 1200, FIRST_SAMPLE_MS = 500;
+  private static final long MOVING_SAMPLE_MS = 1000, IDLE_SAMPLE_MS = 2000;
+  private static final long FAILURE_BACKOFF_MS = 1000, MAX_FAILURE_BACKOFF_MS = 30000;
   private static final AtomicLong GEN = new AtomicLong();
+  private static final AtomicBoolean INTERACTION_CHECK_PENDING = new AtomicBoolean();
+  private static final Runnable SAMPLE_TASK = Idle144Policy::sample;
+  private static final Runnable INTERACTION_CHECK = Idle144Policy::afterInteractionQuiet;
   private static volatile long interactionAt = SystemClock.elapsedRealtime();
   private static volatile boolean idle, enabled;
   private static volatile String pkg = "";
@@ -17,7 +24,8 @@ final class Idle144Policy {
   private static Runnable changed;
   private static boolean pending;
   private static RootFrame previous;
-  private static volatile long samples, parsed;
+  private static volatile long samples, parsed, nextSampleDelayMs;
+  private static volatile int failureStreak;
   private static volatile String reason = "initializing";
 
   static synchronized void start(Handler owner, Runnable callback) {
@@ -36,7 +44,7 @@ final class Idle144Policy {
         && !Config.fixed()
         && Config.refresh("gate144")
         && Config.effectiveRate() == 144
-        && SystemClock.elapsedRealtime() - interactionAt >= 1200;
+        && SystemClock.elapsedRealtime() - interactionAt >= IDLE_CONFIRM_MS;
   }
 
   static boolean owner(String name) {
@@ -50,6 +58,11 @@ final class Idle144Policy {
       idle = false;
       notifyChange();
     }
+    Handler h = io;
+    if (enabled
+        && h != null
+        && INTERACTION_CHECK_PENDING.compareAndSet(false, true))
+      h.postDelayed(INTERACTION_CHECK, IDLE_CONFIRM_MS);
   }
 
   static void scene(String name, int process, boolean fullTask, boolean on) {
@@ -77,56 +90,110 @@ final class Idle144Policy {
     if (h != null)
       h.post(
           () -> {
+            cancelSample();
             previous = null;
-            schedule();
+            failureStreak = 0;
+            if (enabled) schedule(firstSampleDelay());
+            else {
+              h.removeCallbacks(INTERACTION_CHECK);
+              INTERACTION_CHECK_PENDING.set(false);
+            }
           });
   }
 
+  private static long firstSampleDelay() {
+    long quiet = SystemClock.elapsedRealtime() - interactionAt;
+    return Math.max(FIRST_SAMPLE_MS, IDLE_CONFIRM_MS - quiet);
+  }
+
   private static void schedule() {
+    schedule(FIRST_SAMPLE_MS);
+  }
+
+  private static void schedule(long delayMs) {
     Handler h = io;
     if (h != null && !pending && enabled) {
       pending = true;
-      h.postDelayed(Idle144Policy::sample, 500);
+      nextSampleDelayMs = delayMs;
+      h.postDelayed(SAMPLE_TASK, delayMs);
     }
+  }
+
+  private static void cancelSample() {
+    Handler h = io;
+    if (pending && h != null) h.removeCallbacks(SAMPLE_TASK);
+    pending = false;
+    nextSampleDelayMs = 0;
+  }
+
+  private static void afterInteractionQuiet() {
+    Handler h = io;
+    if (h == null || !enabled) {
+      INTERACTION_CHECK_PENDING.set(false);
+      return;
+    }
+    long quiet = SystemClock.elapsedRealtime() - interactionAt;
+    if (VideoIdlePolicy.pointerHeld() || quiet < IDLE_CONFIRM_MS) {
+      long delay =
+          VideoIdlePolicy.pointerHeld() ? IDLE_CONFIRM_MS : IDLE_CONFIRM_MS - quiet;
+      h.postDelayed(INTERACTION_CHECK, Math.max(1, delay));
+      return;
+    }
+    INTERACTION_CHECK_PENDING.set(false);
+    previous = null;
+    failureStreak = 0;
+    cancelSample();
+    schedule(0);
   }
 
   private static void sample() {
     pending = false;
+    nextSampleDelayMs = 0;
     if (!enabled) {
+      previous = null;
+      return;
+    }
+    long quiet = SystemClock.elapsedRealtime() - interactionAt;
+    if (VideoIdlePolicy.pointerHeld() || quiet < IDLE_CONFIRM_MS) {
       previous = null;
       return;
     }
     long token = GEN.get();
     try {
-      if (VideoIdlePolicy.pointerHeld() || SystemClock.elapsedRealtime() - interactionAt < 1200) {
-        previous = null;
-        schedule();
-        return;
-      }
       RootFrame now = RootFrame.parse(SurfaceSnapshot.read(), pkg, pid);
       samples++;
-      if (now != null) parsed++;
+      if (now == null) {
+        previous = null;
+        unavailable("no-unique-visible-root");
+        return;
+      }
+      parsed++;
+      failureStreak = 0;
       boolean stable = RootFrame.same(previous, now);
       previous = now;
-      reason =
-          now == null
-              ? "no-unique-visible-root"
-              : stable ? "static-root-request120" : "root-changing-or-first-sample";
+      reason = stable ? "static-root-request120" : "root-changing-or-first-sample";
       if (token == GEN.get() && enabled && !VideoIdlePolicy.playingVideo()) {
-        if (idle != stable) {
-          idle = stable;
-          notifyChange();
-        }
+        setIdle(stable);
       }
+      schedule(stable ? IDLE_SAMPLE_MS : MOVING_SAMPLE_MS);
     } catch (Throwable ignored) {
-      reason = "snapshot-unavailable";
-      previous = null;
-      if (idle) {
-        idle = false;
-        notifyChange();
-      }
+      unavailable("snapshot-unavailable");
     }
-    schedule();
+  }
+
+  private static void unavailable(String why) {
+    reason = why;
+    previous = null;
+    failureStreak = Math.min(failureStreak + 1, 6);
+    setIdle(false);
+    int exponent = Math.min(failureStreak - 1, 5);
+    schedule(Math.min(MAX_FAILURE_BACKOFF_MS, FAILURE_BACKOFF_MS << exponent));
+  }
+
+  private static void setIdle(boolean value) {
+    if (idle == value) return;
+    idle = value;
+    notifyChange();
   }
 
   private static void notifyChange() {
@@ -144,6 +211,10 @@ final class Idle144Policy {
         + samples
         + ",parsed:"
         + parsed
+        + ",failureStreak:"
+        + failureStreak
+        + ",nextSampleDelayMs:"
+        + nextSampleDelayMs
         + ",reason:"
         + reason;
   }
