@@ -23,11 +23,14 @@ final class AdaptivePolicy {
   private static volatile Context context;
   private static Handler worker;
   private static volatile boolean voteHook, sceneHook, focusHook, ready, ime, interactive;
-  private static volatile boolean lockCameraActive;
+  private static volatile boolean specialRateActive, animationOverrideActive;
+  private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
   private static volatile Set<String> cameraPackages = Collections.emptySet();
+  private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraLookupStatus = "not-loaded", keyguardStatus = "not-checked";
+  private static volatile String launcherLookupStatus = "not-loaded";
   private static volatile int cap;
   private static String appliedAppPolicy = "";
   private static boolean nativeFixedHeld;
@@ -163,7 +166,11 @@ final class AdaptivePolicy {
                 @Override
                 protected void afterHookedMethod(MethodHookParam p) {
                   int limit = cap;
-                  if (limit > 0 && !ime && VideoIdlePolicy.recentInteraction())
+                  if (limit > 0
+                      && !ime
+                      && !specialRateActive
+                      && !animationOverrideActive
+                      && VideoIdlePolicy.recentInteraction())
                     limit = Config.effectiveRate();
                   if (limit > 0) limit = BatteryDisplayPolicy.limit(limit);
                   if (!Config.on("refresh")
@@ -176,29 +183,36 @@ final class AdaptivePolicy {
                   if (p.thisObject != field(director, "mVotesStorage")) return;
                   try {
                     SparseArray<Object> copy = ((SparseArray<Object>) p.getResult()).clone();
-                    if (Config.explicitProfile()) {
+                    boolean raisedDefault =
+                        (specialRateActive || animationOverrideActive)
+                            && limit > Config.effectiveRate();
+                    if (Config.explicitProfile() || raisedDefault) {
                       // Replace only user peak votes in our returned copy, never thermal/FOD or
                       // native storage.
                       copy.remove(baselinePriority);
                       if (physicalUserPriority >= 0 && physicalUserPriority < baselinePriority)
                         copy.remove(physicalUserPriority);
                     }
-                    addCeiling(
-                        copy, baselinePriority, Config.effectiveRate(), Config.effectiveRate());
-                    if (Config.fixed() && interactive && !activeRequest()) {
+                    int baselineRate = Math.max(Config.effectiveRate(), limit);
+                    addCeiling(copy, baselinePriority, baselineRate, baselineRate);
+                    if (Config.fixed()
+                        && interactive
+                        && !activeRequest()
+                        && !specialRateActive
+                        && !animationOverrideActive) {
                       List<Object> fixed = new ArrayList<>();
                       Object old = copy.get(baselinePriority);
                       if (old != null) fixed.add(old);
                       fixed.add(
                           physicalVote.invoke(
                               null,
-                              (float) Config.effectiveRate(),
-                              (float) Config.effectiveRate() + 0.01f));
+                              (float) baselineRate,
+                              (float) baselineRate + 0.01f));
                       fixed.add(
                           renderVote.invoke(
                               null,
-                              (float) Config.effectiveRate(),
-                              (float) Config.effectiveRate() + 0.01f));
+                              (float) baselineRate,
+                              (float) baselineRate + 0.01f));
                       copy.put(baselinePriority, combined.newInstance(fixed));
                     }
                     if (limit < Config.effectiveRate()
@@ -346,6 +360,7 @@ final class AdaptivePolicy {
                 }));
     Config.initForSystemServer(context);
     loadCameraPackages(context);
+    loadLauncherPackages(context);
     registerDisplayListener(context);
     Idle144Policy.start(worker, AdaptivePolicy::recompute);
     VideoIdlePolicy.start(context, worker, AdaptivePolicy::recompute);
@@ -528,26 +543,46 @@ final class AdaptivePolicy {
         cameraRate > 0 && interactive && !keyguardLocked && cameraPackages.contains(pkg);
     boolean shadeActive =
         shadeRate > 0 && interactive && !keyguardLocked && Config.on("shade_open");
-    lockCameraActive = lockActive || cameraActive || shadeActive;
+    int launcherRate = Config.launcherRate();
+    boolean launcherScene = interactive && !keyguardLocked && launcherPackages.contains(pkg);
+    boolean launcherActive = launcherRate > 0 && launcherScene;
+    specialRateActive = lockActive || cameraActive || shadeActive || launcherActive;
+    int requestedRate =
+        DisplayRatePolicy.apply(
+            Config.effectiveRate(),
+            lockRate,
+            cameraRate,
+            shadeRate,
+            launcherRate,
+            lockActive,
+            cameraActive,
+            shadeActive,
+            launcherActive);
+    activeSpecialRate = specialRateActive ? requestedRate : 0;
+    animationOverrideActive = false;
+    if (launcherScene && Config.refresh("animation") && !activeRequest()) {
+      int animationRate = AnimationPolicy.targetRate();
+      if (animationRate > requestedRate) {
+        requestedRate = animationRate;
+        animationOverrideActive = true;
+      }
+    }
     int next = 0;
     if (ready && Config.on("refresh")) {
       if (interactive) {
         next =
             Math.min(
-                Config.effectiveRate(),
+                requestedRate,
                 ime || VideoIdlePolicy.watching()
                     ? 60
-                    : Idle144Policy.active() ? 120 : Config.effectiveRate());
+                    : Idle144Policy.active() ? 120 : requestedRate);
       } else if (lockActive
           && wakeLock
           && panelState != WakeGate.PanelState.DOZE
           && panelState != WakeGate.PanelState.OTHER) {
-        next = Config.effectiveRate();
+        next = requestedRate;
       }
     }
-    next =
-        DisplayRatePolicy.apply(
-            next, lockRate, cameraRate, shadeRate, lockActive, cameraActive, shadeActive);
     next = BatteryDisplayPolicy.limit(next);
     String policy =
         pkg
@@ -566,11 +601,17 @@ final class AdaptivePolicy {
             + ":"
             + shadeRate
             + ":"
+            + launcherRate
+            + ":"
             + lockActive
             + ":"
             + cameraActive
             + ":"
             + shadeActive
+            + ":"
+            + launcherActive
+            + ":"
+            + animationOverrideActive
             + ":"
             + panelState;
     boolean held = holdFixedRate();
@@ -585,7 +626,11 @@ final class AdaptivePolicy {
     policyChanges++;
     AppProfiles.Rule appProfile=Config.profile(pkg);
         boolean vendorRateActive=appProfile != null && appProfile.fixed()
-            && Config.foregroundOwner(pkg) && interactive && !activeRequest() && !lockCameraActive
+            && Config.foregroundOwner(pkg)
+            && interactive
+            && !activeRequest()
+            && !specialRateActive
+            && !animationOverrideActive
             && next==Config.effectiveRate();
         int vendorRateId=vendorRateActive?Hook.rateId(Config.effectiveRate()):0;
         VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
@@ -595,6 +640,8 @@ final class AdaptivePolicy {
     else if (lockActive) reason = "lock-rate-" + lockRate;
     else if (cameraActive) reason = "camera-rate-" + cameraRate;
     else if (shadeActive) reason = "shade-rate-" + shadeRate;
+    else if (animationOverrideActive) reason = "animation-rate-" + requestedRate;
+    else if (launcherActive) reason = "launcher-rate-" + launcherRate;
     else reason = interactive ? "native-content-under" + Config.effectiveRate() : "screen-off-native";
     Object d = director, lock = field(d, "mLock");
     if (lock == null) return;
@@ -699,8 +746,38 @@ final class AdaptivePolicy {
             : "packages:" + cameraPackages + ",errors:" + failures;
   }
 
+  private static void loadLauncherPackages(Context owner) {
+    Set<String> found = new HashSet<>();
+    try {
+      Intent home = new Intent(Intent.ACTION_MAIN);
+      home.addCategory(Intent.CATEGORY_HOME);
+      List<ResolveInfo> handlers =
+          owner.getPackageManager().queryIntentActivities(home, 0);
+      if (handlers != null)
+        for (ResolveInfo info : handlers)
+          if (info.activityInfo != null
+              && info.activityInfo.packageName != null
+              && !info.activityInfo.packageName.isEmpty())
+            found.add(info.activityInfo.packageName);
+      launcherLookupStatus = "packages:" + found;
+    } catch (Throwable error) {
+      launcherLookupStatus = "error:" + error.getClass().getSimpleName();
+    }
+    launcherPackages = Collections.unmodifiableSet(found);
+  }
+
+  static int animationSurfaceRate() {
+    return specialRateActive ? activeSpecialRate : 0;
+  }
+
   static boolean holdFixedRate() {
-    return ready && interactive && Config.on("refresh") && Config.fixed() && !activeRequest();
+    return ready
+        && interactive
+        && Config.on("refresh")
+        && Config.fixed()
+        && !activeRequest()
+        && !specialRateActive
+        && !animationOverrideActive;
   }
 
   static boolean activeRequest() {
@@ -766,18 +843,24 @@ final class AdaptivePolicy {
         + VideoIdlePolicy.status()
         + ","
         + Hook.videoCandidateStatus()
-        + " lockCamera="
-        + lockCameraActive
+        + " specialRateActive="
+        + specialRateActive
+        + ",animationOverrideActive="
+        + animationOverrideActive
         + ",surfaceRates="
         + Config.lockRate()
         + "/"
         + Config.cameraRate()
         + "/"
         + Config.shadeRate()
+        + "/"
+        + Config.launcherRate()
         + ",panel="
         + panelState
         + ",cameraLookup="
         + cameraLookupStatus
+        + ",launcherLookup="
+        + launcherLookupStatus
         + ",keyguard="
         + keyguardStatus
         + " refreshCap="

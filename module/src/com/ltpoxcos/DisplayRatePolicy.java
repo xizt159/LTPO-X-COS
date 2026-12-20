@@ -34,21 +34,27 @@ final class DisplayRatePolicy {
 
   private DisplayRatePolicy() {}
 
-  static int ceiling(int requestedRate, int surfaceRate, boolean active) {
-    return active && surfaceRate > 0 ? Math.min(requestedRate, surfaceRate) : requestedRate;
-  }
-
   static int apply(
       int requestedRate,
       int lockRate,
       int cameraRate,
       int shadeRate,
+      int launcherRate,
       boolean lockActive,
       boolean cameraActive,
-      boolean shadeActive) {
-    int next = ceiling(requestedRate, lockRate, lockActive);
-    next = ceiling(next, cameraRate, cameraActive);
-    return ceiling(next, shadeRate, shadeActive);
+      boolean shadeActive,
+      boolean launcherActive) {
+    int selected = 0;
+    selected = activeRate(selected, lockRate, lockActive);
+    selected = activeRate(selected, cameraRate, cameraActive);
+    selected = activeRate(selected, shadeRate, shadeActive);
+    selected = activeRate(selected, launcherRate, launcherActive);
+    return selected == 0 ? requestedRate : selected;
+  }
+
+  private static int activeRate(int current, int rate, boolean active) {
+    if (!active || rate <= 0) return current;
+    return current == 0 ? rate : Math.min(current, rate);
   }
 
   static boolean isShadeTitle(String title) {

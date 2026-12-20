@@ -79,8 +79,9 @@ public final class MainActivity extends Activity {
                 + " system settings. Display adjustments selects High (165 Hz) and restores your"
                 + " previous setting when disabled. A 165 Hz panel reading does not guarantee that"
                 + " every app renders 165 frames per second: firmware app limits, adaptive idle,"
-                + " thermal limits and app frame pacing can lower it. For app-specific rates, enable"
-                + " per-app policies and choose Fixed 165 Hz in Supported apps. On some firmware,"
+                + " thermal limits and app frame pacing can lower it. Set the default maximum for"
+                + " ordinary apps, then use per-app, surface, launcher, or animation rates for"
+                + " exceptions. On some firmware,"
                 + " testing Standard mode instead of High can avoid OEM per-app caps. Disable"
                 + " overlapping display modules. AOD availability changes may require reopening its"
                 + " settings or restarting its scopes.")
@@ -531,13 +532,13 @@ public final class MainActivity extends Activity {
     if (enabled) {
       action(
           l,
-          "Maximum refresh rate: " + state.getInt("rate", 165) + " Hz",
-          "Caps interaction and animation rates while preserving adaptive LTPO idle.",
+          "Default maximum refresh rate: " + state.getInt("rate", 165) + " Hz",
+          "Default for apps without a more specific policy; explicit surface, launcher, and animation rates may exceed it.",
           true,
           () -> {
             int selected = Arrays.binarySearch(hz, state.getInt("rate", 165));
             new AlertDialog.Builder(this)
-                .setTitle("Maximum refresh rate")
+                .setTitle("Default maximum refresh rate")
                 .setSingleChoiceItems(
                     rates,
                     Math.max(0, selected),
@@ -554,7 +555,9 @@ public final class MainActivity extends Activity {
           });
       info(
           l,
-          "LTPO-X applies the selected maximum regardless of the system refresh mode. Idle minimum:"
+          "LTPO-X applies this default regardless of the system refresh mode. Explicit per-app,"
+              + " lock-screen, camera, shade, launcher, and animation rates can override it."
+              + " Idle minimum:"
               + " 1 Hz at 60 / 90 / 120 Hz; at 144 Hz, enable “144 → 120 while idle” to reach 1 Hz."
               + " At 165 Hz, the idle floor is firmware-dependent (about 33–55 Hz).");
       toggle(
@@ -579,17 +582,22 @@ public final class MainActivity extends Activity {
           "Per-app refresh controls in system settings",
           false,
           this::openSupportedApps);
-      l = group("System refresh rates");
+      l = group("Surface and launcher rates");
       displayRate(
           l,
           "lock_rate",
           "Lock screen rate",
-          "Applied while locked and for wake, unlock, and screen-off animations. Always-On Display remains phone-controlled.");
+          "Applies while locked and during wake, unlock, and screen-off animations. AOD remains phone-controlled.");
       displayRate(
           l,
           "camera_rate",
           "Camera rate",
           "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
+      displayRate(
+          l,
+          "launcher_rate",
+          "Launcher rate",
+          "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
       displayRate(
           l,
           "shade_rate",
@@ -601,6 +609,10 @@ public final class MainActivity extends Activity {
           "Detects the open system window only; it does not read notifications.",
           false,
           this::openNotificationShadeAccessibility);
+      info(
+          l,
+          "Automatic follows the app/default rate. A selected surface or launcher rate replaces it"
+              + " only in that scene; Battery Saver and thermal limits still apply.");
       l = group("Battery Saver");
       toggle(
           l,
@@ -632,14 +644,14 @@ public final class MainActivity extends Activity {
           l,
           "animation",
           "Animations at the selected rate",
-          "Supported launcher and transition paths; thermal and fingerprint policies remain"
-              + " effective",
+          "Supported transition paths may exceed the default maximum; thermal and fingerprint"
+              + " policies remain effective",
           "refresh");
       final int animCap = state.getInt("animation_cap", 165);
       action(
           l,
           "Animation rate: " + animCap + " Hz",
-          "Cap launcher and transition animations; 165 Hz keeps the current behavior",
+          "Ceiling for supported launcher/transition animations; may exceed the default maximum",
           true,
           () -> {
             int selected =

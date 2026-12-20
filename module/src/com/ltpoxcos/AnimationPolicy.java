@@ -54,15 +54,21 @@ final class AnimationPolicy {
     boolean yes =
         thermalHook
             && thermalKnown
-            && thermalMax >= Config.effectiveRate()
+            && thermalMax >= Math.max(Config.effectiveRate(), targetRate())
             && AdaptivePolicy.coldAndUnrestricted();
     if (!yes) guarded90++;
     return yes;
   }
 
-  /** Promotion target: the selected rate, capped by the opt-in animation rate. */
-  private static int animationTarget() {
-    return Math.min(Config.effectiveRate(), Config.animationCap());
+  /**
+   * Animation cap may exceed the default, but active surfaces and app profiles still constrain it.
+   */
+  static int targetRate() {
+    int target = Config.animationCap();
+    int surfaceRate = AdaptivePolicy.animationSurfaceRate();
+    if (surfaceRate > 0) target = Math.min(target, surfaceRate);
+    else if (Config.explicitProfile()) target = Math.min(target, Config.effectiveRate());
+    return BatteryDisplayPolicy.limit(target);
   }
 
   static void install(ClassLoader cl) {
@@ -102,7 +108,8 @@ final class AnimationPolicy {
                             p.args[1] == null
                                 ? Float.POSITIVE_INFINITY
                                 : rate instanceof Number ? ((Number) rate).floatValue() : Float.NaN;
-                        if ((!thermalKnown || thermalMax < Config.effectiveRate())
+                        if ((!thermalKnown
+                                || thermalMax < Math.max(Config.effectiveRate(), targetRate()))
                             && promotedCore == p.thisObject) {
                           try {
                             INTERNAL.set(true);
@@ -155,8 +162,8 @@ final class AnimationPolicy {
                               Object replacement =
                                   factory.invoke(
                                       null,
-                                      (float) animationTarget(),
-                                      (float) animationTarget());
+                                      (float) targetRate(),
+                                      (float) targetRate());
                               if (source != null) {
                                 Field f = vote.getDeclaredField("mRequestSource");
                                 f.setAccessible(true);
@@ -212,7 +219,7 @@ final class AnimationPolicy {
                           // The low-priority request can be promoted directly. Priority90
                           // is promoted at core update so its original can be restored on heat.
                           if (eligible && priority == 40) {
-                            p.args[2] = (float) animationTarget();
+                            p.args[2] = (float) targetRate();
                             promoted40++;
                           }
                         }
@@ -264,7 +271,7 @@ final class AnimationPolicy {
                   && (Integer.valueOf(3).equals(p.args[0])
                       || Integer.valueOf(7).equals(p.args[0])
                       || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
-                p.setResult(Hook.rateId(animationTarget()));
+                p.setResult(Hook.rateId(targetRate()));
             }
           });
       XposedBridge.hookAllMethods(
@@ -281,7 +288,7 @@ final class AnimationPolicy {
                   && (Integer.valueOf(3).equals(p.args[0])
                       || Integer.valueOf(7).equals(p.args[0])
                       || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
-                p.setResult(Hook.rateId(animationTarget()));
+                p.setResult(Hook.rateId(targetRate()));
             }
           });
     } catch (Throwable ignored) {

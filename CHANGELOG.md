@@ -5,12 +5,14 @@
 ### Added
 
 - Independent refresh-rate ceilings for the lock screen, camera, and optional notification shade, configurable under **System refresh rates**.
+- Add an independent launcher rate and allow explicit surface, launcher, and animation rates to exceed the default maximum; Battery Saver and thermal limits remain effective.
 - Keep the selected lock-screen rate ready for wake, through the screen-off animation, and for 900 ms after unlock. Always-On Display remains phone-controlled.
 - Optional accessibility-based shade and Quick Settings detection. It inspects window metadata only and does not read notifications.
 
 ### Changed
 
 - Migrate the previous combined lock-screen/camera preference once into independent lock and camera rate settings, preserving its on/off choice.
+- The general rate is now the default for apps without a more specific rule; per-app, surface, launcher, and animation rates can exceed it. Battery Saver and thermal limits still apply.
 
 ### Release
 

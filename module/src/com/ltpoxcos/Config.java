@@ -152,6 +152,10 @@ final class Config {
     return surfaceRate("shade_rate", 0);
   }
 
+  static int launcherRate() {
+    return surfaceRate("launcher_rate", 0);
+  }
+
   private static int surfaceRate(String key, int fallback) {
     int value = values.getInt(key, fallback);
     return value == 0 || value == 60 || value == 90 || value == 120
@@ -202,6 +206,7 @@ final class Config {
     b.putBoolean("lock_camera_120", battery);
     b.putInt("lock_rate", battery ? 120 : 0);
     b.putInt("camera_rate", battery ? 120 : 0);
+    b.putInt("launcher_rate", battery ? 120 : 0);
     b.putBoolean("gate144", !battery);
     return b;
   }

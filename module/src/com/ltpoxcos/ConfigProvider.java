@@ -46,6 +46,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putInt("lock_rate", validSurfaceRate(prefs.getInt("lock_rate", 0)));
       b.putInt("camera_rate", validSurfaceRate(prefs.getInt("camera_rate", 0)));
       b.putInt("shade_rate", validSurfaceRate(prefs.getInt("shade_rate", 0)));
+      b.putInt("launcher_rate", validSurfaceRate(prefs.getInt("launcher_rate", 0)));
       b.putInt("animation_cap", Config.validRate(prefs.getInt("animation_cap", 90)));
       b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
@@ -168,7 +169,7 @@ public final class ConfigProvider extends ContentProvider {
         e.putInt("battery_rate", Config.validRate(extras.getInt("battery_rate")));
       if (extras.containsKey("refresh_cap_rate"))
         e.putInt("refresh_cap_rate", Config.validRate(extras.getInt("refresh_cap_rate")));
-      for (String key : new String[] {"lock_rate", "camera_rate", "shade_rate"})
+      for (String key : new String[] {"lock_rate", "camera_rate", "shade_rate", "launcher_rate"})
         if (extras.containsKey(key)) e.putInt(key, validSurfaceRate(extras.getInt(key)));
       if (extras.containsKey("apps")) {
         String s = extras.getString("apps", "");

@@ -25,11 +25,12 @@ public class PolicyTest {
   yes(!LockCameraPolicy.active(false,true,true,"com.android.systemui",java.util.Collections.emptySet()));
   yes(!LockCameraPolicy.active(true,true,false,"com.example.app",cameras.keySet()));
   eq(120,LockCameraPolicy.ceiling(165,true));eq(90,LockCameraPolicy.ceiling(90,true));eq(165,LockCameraPolicy.ceiling(165,false));
-  eq(165,DisplayRatePolicy.apply(165,165,120,165,true,false,false));
-  eq(120,DisplayRatePolicy.apply(165,165,120,165,false,true,false));
-  eq(144,DisplayRatePolicy.apply(165,165,120,144,false,false,true));
-  eq(120,DisplayRatePolicy.apply(165,165,120,144,true,true,true));
-  eq(165,DisplayRatePolicy.apply(165,0,0,0,true,true,true));
+  eq(165,DisplayRatePolicy.apply(120,165,144,0,0,true,false,false,false));
+  eq(144,DisplayRatePolicy.apply(120,0,144,0,0,false,true,false,false));
+  eq(90,DisplayRatePolicy.apply(165,0,0,90,0,false,false,true,false));
+  eq(165,DisplayRatePolicy.apply(120,0,0,0,165,false,false,false,true));
+  eq(144,DisplayRatePolicy.apply(120,165,144,0,0,true,true,false,false));
+  eq(165,DisplayRatePolicy.apply(165,0,0,0,0,true,true,true,true));
   yes(DisplayRatePolicy.isShadeTitle("NotificationShade"));
   yes(DisplayRatePolicy.isShadeTitle("NotificationShadeWindow"));
   yes(DisplayRatePolicy.isShadeTitle("com.android.systemui.QuickSettingsWindow"));
