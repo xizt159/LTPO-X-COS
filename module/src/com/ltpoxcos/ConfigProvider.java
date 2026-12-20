@@ -9,11 +9,25 @@ import android.os.*;
 /** Public read-only config; writes are restricted to this APK or platform Settings. */
 public final class ConfigProvider extends ContentProvider {
   private android.content.SharedPreferences prefs;
+  private static volatile boolean shadeOpen;
 
   @Override
   public boolean onCreate() {
     prefs = getContext().createDeviceProtectedStorageContext().getSharedPreferences("display", 0);
+    migrateSurfaceRates();
     return true;
+  }
+
+  private void migrateSurfaceRates() {
+    boolean migrateLock = !prefs.contains("lock_rate");
+    boolean migrateCamera = !prefs.contains("camera_rate");
+    if (!migrateLock && !migrateCamera) return;
+    int legacyRate =
+        prefs.getBoolean("lock_camera_120", Config.defaultOn("lock_camera_120")) ? 120 : 0;
+    android.content.SharedPreferences.Editor editor = prefs.edit();
+    if (migrateLock) editor.putInt("lock_rate", legacyRate);
+    if (migrateCamera) editor.putInt("camera_rate", legacyRate);
+    if (!editor.commit()) throw new IllegalStateException("Cannot migrate lock/camera rates");
   }
 
   @Override
@@ -23,10 +37,15 @@ public final class ConfigProvider extends ContentProvider {
       for (String k : Config.KEYS)
         b.putBoolean(
             k,
-            k.equals("battery_saver_cap")
-                ? prefs.getBoolean(k, prefs.getBoolean("battery_profile", false))
-                : prefs.getBoolean(k, Config.defaultOn(k)));
+            k.equals("shade_open")
+                ? shadeOpen
+                : k.equals("battery_saver_cap")
+                    ? prefs.getBoolean(k, prefs.getBoolean("battery_profile", false))
+                    : prefs.getBoolean(k, Config.defaultOn(k)));
       b.putInt("rate", Config.validRate(prefs.getInt("rate", 165)));
+      b.putInt("lock_rate", validSurfaceRate(prefs.getInt("lock_rate", 0)));
+      b.putInt("camera_rate", validSurfaceRate(prefs.getInt("camera_rate", 0)));
+      b.putInt("shade_rate", validSurfaceRate(prefs.getInt("shade_rate", 0)));
       b.putInt("animation_cap", Config.validRate(prefs.getInt("animation_cap", 90)));
       b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
@@ -40,6 +59,17 @@ public final class ConfigProvider extends ContentProvider {
       b.putString("app_profiles", prefs.getString("app_profiles", ""));
       b.putString("apps", prefs.getString("apps", ""));
       return b;
+    }
+    if ("shade_state".equals(method)) {
+      if (Binder.getCallingUid() != android.os.Process.myUid())
+        throw new SecurityException("Notification-shade state is restricted to this app");
+      if (extras == null) throw new IllegalArgumentException("Shade state is required");
+      boolean open = extras.getBoolean("open", false);
+      if (shadeOpen != open) {
+        shadeOpen = open;
+        getContext().getContentResolver().notifyChange(Config.URI, null);
+      }
+      return Bundle.EMPTY;
     }
     if ("refresh_mode_state".equals(method)) {
       if (Binder.getCallingUid() != 1000)
@@ -117,7 +147,9 @@ public final class ConfigProvider extends ContentProvider {
     }
 
     if (owner)
-      for (String k : Config.KEYS) if (extras.containsKey(k)) e.putBoolean(k, extras.getBoolean(k));
+      for (String k : Config.KEYS)
+        if (!"shade_open".equals(k) && extras.containsKey(k))
+          e.putBoolean(k, extras.getBoolean(k));
     if (extras.containsKey("rate")) e.putInt("rate", Config.validRate(extras.getInt("rate")));
     if (extras.containsKey("preset"))
       e.putString("preset", extras.getString("preset", "custom"));
@@ -136,6 +168,8 @@ public final class ConfigProvider extends ContentProvider {
         e.putInt("battery_rate", Config.validRate(extras.getInt("battery_rate")));
       if (extras.containsKey("refresh_cap_rate"))
         e.putInt("refresh_cap_rate", Config.validRate(extras.getInt("refresh_cap_rate")));
+      for (String key : new String[] {"lock_rate", "camera_rate", "shade_rate"})
+        if (extras.containsKey(key)) e.putInt(key, validSurfaceRate(extras.getInt(key)));
       if (extras.containsKey("apps")) {
         String s = extras.getString("apps", "");
         if (s.length() > 200000) throw new IllegalArgumentException("Too many packages");
@@ -145,6 +179,13 @@ public final class ConfigProvider extends ContentProvider {
     if (!e.commit()) throw new IllegalStateException("Cannot save configuration");
     getContext().getContentResolver().notifyChange(Config.URI, null);
     return Bundle.EMPTY;
+  }
+
+  private static int validSurfaceRate(int rate) {
+    return rate == 0 || rate == 60 || rate == 90 || rate == 120
+            || rate == 144 || rate == 165 || rate == 185
+        ? rate
+        : 0;
   }
 
   private Bundle readRefreshModeState() {

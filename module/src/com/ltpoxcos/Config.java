@@ -36,11 +36,12 @@ final class Config {
     "app_policies",
     "refresh_cap",
     "battery_saver_cap",
-    "lock_camera_120"
+    "lock_camera_120",
+    "shade_open"
   };
   static final boolean[] DEFAULTS = {
     true, true, true, true, true, true, true, true, false, false, false, false, true, true, true,
-    true, false, false, false, false, false, false, false, true, false, true, true
+    true, false, false, false, false, false, false, false, true, false, true, true, false
   };
   private static volatile Bundle values = new Bundle();
   private static volatile Map<String, AppProfiles.Rule> profiles = Collections.emptyMap();
@@ -139,6 +140,26 @@ final class Config {
     return validRate(values.getInt("rate", 165));
   }
 
+  static int lockRate() {
+    return surfaceRate("lock_rate", 0);
+  }
+
+  static int cameraRate() {
+    return surfaceRate("camera_rate", 0);
+  }
+
+  static int shadeRate() {
+    return surfaceRate("shade_rate", 0);
+  }
+
+  private static int surfaceRate(String key, int fallback) {
+    int value = values.getInt(key, fallback);
+    return value == 0 || value == 60 || value == 90 || value == 120
+            || value == 144 || value == 165 || value == 185
+        ? value
+        : fallback;
+  }
+
   static void previewRate(int rate) {
     Bundle next = new Bundle(values);
     next.putInt("rate", validRate(rate));
@@ -179,6 +200,8 @@ final class Config {
     b.putBoolean("disable_ltpo", false);
     b.putBoolean("battery_saver_cap", battery);
     b.putBoolean("lock_camera_120", battery);
+    b.putInt("lock_rate", battery ? 120 : 0);
+    b.putInt("camera_rate", battery ? 120 : 0);
     b.putBoolean("gate144", !battery);
     return b;
   }

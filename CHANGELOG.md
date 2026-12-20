@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.0.3 — 2026-12-20
+
+### Added
+
+- Independent refresh-rate ceilings for the lock screen, camera, and optional notification shade, configurable under **System refresh rates**.
+- Keep the selected lock-screen rate ready for wake, through the screen-off animation, and for 900 ms after unlock. Always-On Display remains phone-controlled.
+- Optional accessibility-based shade and Quick Settings detection. It inspects window metadata only and does not read notifications.
+
+### Changed
+
+- Migrate the previous combined lock-screen/camera preference once into independent lock and camera rate settings, preserving its on/off choice.
+
+### Release
+
+- Set version to `1.0.3` (`versionCode` `20014`) so it installs as an update to v1.0.2.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.2 — 2026-11-30
 
 ### Added

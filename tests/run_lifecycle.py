@@ -29,11 +29,17 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
  '  Handler h=new Handler();set("worker",h);',
  '  Field ids=Hook.class.getDeclaredField("rateIds");ids.setAccessible(true);ids.set(null,java.util.Map.of(60,2,90,1,120,3,144,4,165,7,185,8));Field selected=Hook.class.getDeclaredField("selectedSettingMode");selected.setAccessible(true);selected.setInt(null,3);Handler h=new Handler();set("worker",h);')
 files['com/ltpoxcos/RefreshModePolicy.java']='package com.ltpoxcos;final class RefreshModePolicy {static void sync(android.content.Context c,boolean enabled){}}'
+files['android/os/Handler.java']=files['android/os/Handler.java'].replace('public void until(long time)', 'public void removeCallbacks(Runnable r){for(ArrayList<Runnable> list:tasks.values())list.removeIf(x->x==r);tasks.entrySet().removeIf(e->e.getValue().isEmpty());}public void until(long time)')
+files['android/view/Display.java']='package android.view; public class Display {public static final int DEFAULT_DISPLAY=0,STATE_OFF=1,STATE_ON=2,STATE_DOZE=3,STATE_DOZE_SUSPEND=4;private int state=STATE_ON;public int getState(){return state;}public void setState(int value){state=value;}public Mode getMode(){return new Mode();}public static class Mode {private float rate;public Mode(){this(165f);}public Mode(float r){rate=r;}public float getRefreshRate(){return rate;}}}'
+files['android/hardware/display/DisplayManager.java']='package android.hardware.display; public class DisplayManager {private final android.view.Display display=new android.view.Display();public interface DisplayListener {void onDisplayAdded(int id);void onDisplayRemoved(int id);void onDisplayChanged(int id);}public void registerDisplayListener(DisplayListener listener,android.os.Handler handler){}public android.view.Display getDisplay(int i){return display;}}'
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('static int hz=165;', 'static int hz=165,lockHz=0,cameraHz=0,shadeHz=0;').replace('static int rate(){return hz;}', 'static int lockRate(){return lockHz;}static int cameraRate(){return cameraHz;}static int shadeRate(){return shadeHz;}static int rate(){return hz;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
 actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")

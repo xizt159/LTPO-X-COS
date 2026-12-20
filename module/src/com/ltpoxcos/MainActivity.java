@@ -451,6 +451,44 @@ public final class MainActivity extends Activity {
     row.setOnClickListener(v -> click.run());
   }
 
+  private void displayRate(LinearLayout group, String key, String title, String summary) {
+    int current = state.getInt(key, 0);
+    String currentLabel = current == 0 ? "Automatic" : current + " Hz";
+    action(group, title + ": " + currentLabel, summary, true, () -> selectDisplayRate(key, title));
+  }
+
+  private void selectDisplayRate(String key, String title) {
+    int current = state.getInt(key, 0);
+    String[] choices = new String[hz.length + 1];
+    choices[0] = "Automatic";
+    for (int i = 0; i < hz.length; i++) choices[i + 1] = hz[i] + " Hz";
+    int selected = 0;
+    for (int i = 0; i < hz.length; i++) if (hz[i] == current) selected = i + 1;
+    new AlertDialog.Builder(this)
+        .setTitle(title)
+        .setSingleChoiceItems(
+            choices,
+            selected,
+            (dialog, index) -> {
+              Bundle update = new Bundle();
+              update.putInt(key, index == 0 ? 0 : hz[index - 1]);
+              update.putString("preset", "custom");
+              write(update);
+              dialog.dismiss();
+              renderPreservingScroll();
+            })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  private void openNotificationShadeAccessibility() {
+    try {
+      startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    } catch (ActivityNotFoundException error) {
+      Toast.makeText(this, "Accessibility settings are unavailable.", Toast.LENGTH_LONG).show();
+    }
+  }
+
   private void profileSegment(LinearLayout group) {
     final String active = state.getString("preset", "custom");
     LinearLayout row = new LinearLayout(this);
@@ -541,13 +579,28 @@ public final class MainActivity extends Activity {
           "Per-app refresh controls in system settings",
           false,
           this::openSupportedApps);
-      toggle(
+      l = group("System refresh rates");
+      displayRate(
           l,
-          "lock_camera_120",
-          "Lock screen & camera at 120 Hz",
-          "Cap refresh at 120 Hz while locked or when a camera app is foreground; the camera"
-              + " viewfinder remains camera-controlled.",
-          "refresh");
+          "lock_rate",
+          "Lock screen rate",
+          "Applied while locked and for wake, unlock, and screen-off animations. Always-On Display remains phone-controlled.");
+      displayRate(
+          l,
+          "camera_rate",
+          "Camera rate",
+          "Applied while a camera app is foreground; the viewfinder remains camera-controlled.");
+      displayRate(
+          l,
+          "shade_rate",
+          "Notification shade rate",
+          "Optional rate for the notification shade and Quick Settings. Enable the accessibility service below to detect it.");
+      action(
+          l,
+          "Notification shade accessibility",
+          "Detects the open system window only; it does not read notifications.",
+          false,
+          this::openNotificationShadeAccessibility);
       l = group("Battery Saver");
       toggle(
           l,
