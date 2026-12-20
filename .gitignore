@@ -31,3 +31,5 @@ local.properties
 !.env.example
 test-out/
 lifecycle-out/
+provider-out/
+classes/
