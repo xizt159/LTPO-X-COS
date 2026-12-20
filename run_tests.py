@@ -12,6 +12,8 @@ def main():
     sources = [
         root / "module/src/com/ltpoxcos/RateProfile.java",
         root / "module/src/com/ltpoxcos/LockCameraPolicy.java",
+        root / "module/src/com/ltpoxcos/DisplayRatePolicy.java",
+        root / "module/src/com/ltpoxcos/WakeGate.java",
         root / "module/src/com/ltpoxcos/AdaptiveState.java",
         root / "module/src/com/ltpoxcos/ImeLatch.java",
         root / "module/src/com/ltpoxcos/RefreshRateOverlay.java",

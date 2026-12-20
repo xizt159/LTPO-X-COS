@@ -5,6 +5,7 @@ dist/
 target/
 .gradle/
 *.jks
+*.kilo
 *.keystore
 *.p12
 *.pem

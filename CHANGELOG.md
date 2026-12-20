@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.0.3 — 2026-12-20
+
+### Added
+
+- Independent refresh-rate ceilings for the lock screen, camera, and optional notification shade, configurable under **System refresh rates**.
+- Add an independent launcher rate and allow explicit surface, launcher, and animation rates to exceed the default maximum; Battery Saver and thermal limits remain effective.
+- Keep the selected lock-screen rate ready for wake, through the screen-off animation, and for 900 ms after unlock. Always-On Display remains phone-controlled.
+- Optional accessibility-based shade and Quick Settings detection. It inspects window metadata only and does not read notifications.
+
+### Changed
+
+- Migrate the previous combined lock-screen/camera preference once into independent lock and camera rate settings, preserving its on/off choice.
+- The general rate is now the default for apps without a more specific rule; per-app, surface, launcher, and animation rates can exceed it. Battery Saver and thermal limits still apply.
+- Apply the camera ceiling only while Android reports camera use by the fullscreen foreground app, including compatible in-app camera flows; camera settings pages are not capped while the sensor is idle.
+- Apply the selected launcher rate to OEM app-rate requests too, so a launcher-specific rate can supersede an existing per-app ceiling.
+- Improve notification-shade detection by listening for window-state changes and not requiring the shade window to hold accessibility focus.
+- Reduce experimental 144 Hz idle polling: sample less often after stable content and exponentially back off when SurfaceFlinger evidence is unavailable; interaction still triggers a prompt recheck.
+
+### Release
+
+- Set version to `1.0.3` (`versionCode` `20014`) so it installs as an update to v1.0.2.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.2 — 2026-11-30
 
 ### Added

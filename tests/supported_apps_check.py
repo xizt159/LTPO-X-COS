@@ -7,6 +7,7 @@ f=dictionary(r/'tests/widgets_check.py');life=dictionary(r/'tests/run_lifecycle.
 f.pop('com/ltpoxcos/WidgetsTest.java');f.pop('com/ltpoxcos/AodAccess.java');f.pop('com/android/systemui/shade/NotificationShadeWindowView.java')
 for name in ['com/ltpoxcos/xp/XC_MethodHook.java','com/ltpoxcos/xp/XposedBridge.java','com/ltpoxcos/xp/XposedHelpers.java']:f[name]=life[name]
 f['android/os/Bundle.java']=provider['android/os/Bundle.java']
+f['android/os/Handler.java']=provider['android/os/Handler.java'].replace('public boolean post(Runnable r){return true;}', 'public static java.util.List<Runnable> pending=new java.util.ArrayList<>();public boolean post(Runnable r){pending.add(r);return true;}public static void runPending(){for(Runnable r:new java.util.ArrayList<>(pending))r.run();pending.clear();}')
 f['android/content/Context.java']='''package android.content;public class Context {public static final int RECEIVER_EXPORTED=2;static final ContentResolver resolver=new ContentResolver();public ContentResolver getContentResolver(){return resolver;}public android.content.res.Resources getResources(){return new android.content.res.Resources();}}'''
 f['android/content/ContentResolver.java']='''package android.content;public class ContentResolver {String profiles="";public android.os.Bundle call(android.net.Uri uri,String method,String arg,android.os.Bundle b){if(method.equals("app_profile"))profiles=com.ltpoxcos.TestStore.update(profiles,b.getString("packages",""),b.getString("policy",""));if(method.equals("reset_profiles"))profiles="";android.os.Bundle next=new android.os.Bundle();next.putString("app_profiles",profiles);return next;}}'''
 f['android/net/Uri.java']='package android.net;public class Uri {}'
@@ -46,6 +47,9 @@ public class SupportedAppsTest {
    System.out.println("PASS "+checks+" native supported-app list/search recycling / 12 choices / three-dot bulk actions / restore / null-switch / null-label / item-listener assertions");
  }
 }'''
+f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'].replace(
+ 'AlertDialog.last.select(1);yes(Config.profile(a.pkg).wire().equals("f144"));',
+ 'AlertDialog.last.select(1);yes(Config.profile(a.pkg).wire().equals("f144"));h.label.setText("stale row value");android.os.Handler.runPending();yes(h.label.getText().toString().contains("Fixed 144 Hz"));')
 for name,text in f.items():p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 out.mkdir(parents=True,exist_ok=True)
 actual=[r/'module/src/com/ltpoxcos'/n for n in ['SupportedAppsIntegration.java','AppProfiles.java']]

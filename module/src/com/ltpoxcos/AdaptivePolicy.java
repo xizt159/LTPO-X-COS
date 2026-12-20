@@ -1,19 +1,22 @@
 package com.ltpoxcos;
 
+import android.app.AppOpsManager;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.SparseArray;
+import android.view.Display;
 import android.view.WindowManager;
 import com.ltpoxcos.xp.*;
 import java.io.PrintWriter;
 import java.lang.reflect.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** 165 interaction, validatedIME60, and verified idle-playback ceiling60. */
 final class AdaptivePolicy {
@@ -21,9 +24,15 @@ final class AdaptivePolicy {
   private static volatile Context context;
   private static Handler worker;
   private static volatile boolean voteHook, sceneHook, focusHook, ready, ime, interactive;
-  private static volatile boolean lockCameraActive;
-  private static volatile Set<String> cameraPackages = Collections.emptySet();
-  private static volatile String cameraLookupStatus = "not-loaded", keyguardStatus = "not-checked";
+  private static volatile boolean specialRateActive, animationOverrideActive;
+  private static volatile int activeSpecialRate;
+  private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
+  private static final WakeGate WAKE_GATE = new WakeGate();
+  private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
+  private static volatile Set<String> launcherPackages = Collections.emptySet();
+  private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
+  private static volatile String launcherLookupStatus = "not-loaded";
+  private static AppOpsManager.OnOpActiveChangedListener cameraOpListener;
   private static volatile int cap;
   private static String appliedAppPolicy = "";
   private static boolean nativeFixedHeld;
@@ -44,6 +53,8 @@ final class AdaptivePolicy {
       new java.util.concurrent.atomic.AtomicBoolean();
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
+  private static boolean userPresentPending;
+  private static final Runnable wakeDeadline = AdaptivePolicy::recompute;
   private static volatile String imeSource = "unknown";
 
   private static final class Scene {
@@ -157,7 +168,11 @@ final class AdaptivePolicy {
                 @Override
                 protected void afterHookedMethod(MethodHookParam p) {
                   int limit = cap;
-                  if (limit > 0 && !ime && VideoIdlePolicy.recentInteraction())
+                  if (limit > 0
+                      && !ime
+                      && !specialRateActive
+                      && !animationOverrideActive
+                      && VideoIdlePolicy.recentInteraction())
                     limit = Config.effectiveRate();
                   if (limit > 0) limit = BatteryDisplayPolicy.limit(limit);
                   if (!Config.on("refresh")
@@ -170,29 +185,36 @@ final class AdaptivePolicy {
                   if (p.thisObject != field(director, "mVotesStorage")) return;
                   try {
                     SparseArray<Object> copy = ((SparseArray<Object>) p.getResult()).clone();
-                    if (Config.explicitProfile()) {
+                    boolean raisedDefault =
+                        (specialRateActive || animationOverrideActive)
+                            && limit > Config.effectiveRate();
+                    if (Config.explicitProfile() || raisedDefault) {
                       // Replace only user peak votes in our returned copy, never thermal/FOD or
                       // native storage.
                       copy.remove(baselinePriority);
                       if (physicalUserPriority >= 0 && physicalUserPriority < baselinePriority)
                         copy.remove(physicalUserPriority);
                     }
-                    addCeiling(
-                        copy, baselinePriority, Config.effectiveRate(), Config.effectiveRate());
-                    if (Config.fixed() && interactive && !activeRequest()) {
+                    int baselineRate = Math.max(Config.effectiveRate(), limit);
+                    addCeiling(copy, baselinePriority, baselineRate, baselineRate);
+                    if (Config.fixed()
+                        && interactive
+                        && !activeRequest()
+                        && !specialRateActive
+                        && !animationOverrideActive) {
                       List<Object> fixed = new ArrayList<>();
                       Object old = copy.get(baselinePriority);
                       if (old != null) fixed.add(old);
                       fixed.add(
                           physicalVote.invoke(
                               null,
-                              (float) Config.effectiveRate(),
-                              (float) Config.effectiveRate() + 0.01f));
+                              (float) baselineRate,
+                              (float) baselineRate + 0.01f));
                       fixed.add(
                           renderVote.invoke(
                               null,
-                              (float) Config.effectiveRate(),
-                              (float) Config.effectiveRate() + 0.01f));
+                              (float) baselineRate,
+                              (float) baselineRate + 0.01f));
                       copy.put(baselinePriority, combined.newInstance(fixed));
                     }
                     if (limit < Config.effectiveRate()
@@ -339,7 +361,9 @@ final class AdaptivePolicy {
                   recompute();
                 }));
     Config.initForSystemServer(context);
-    loadCameraPackages(context);
+    watchCameraActivity(context);
+    loadLauncherPackages(context);
+    registerDisplayListener(context);
     Idle144Policy.start(worker, AdaptivePolicy::recompute);
     VideoIdlePolicy.start(context, worker, AdaptivePolicy::recompute);
     android.content.IntentFilter f = new android.content.IntentFilter();
@@ -355,6 +379,7 @@ final class AdaptivePolicy {
                 () -> {
                   BatteryDisplayPolicy.updateBatterySaver(isPowerSaveMode());
                   interactive = isInteractive();
+                  if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
                   if (!interactive) {
                     IME.clear();
                     ime = false;
@@ -376,6 +401,30 @@ final class AdaptivePolicy {
   }
 
   private static boolean powerRegistered;
+
+  private static void registerDisplayListener(Context owner) {
+    try {
+      DisplayManager manager =
+          (DisplayManager) owner.getSystemService(Context.DISPLAY_SERVICE);
+      if (manager == null) throw new IllegalStateException("display-manager-unavailable");
+      manager.registerDisplayListener(
+          new DisplayManager.DisplayListener() {
+            @Override
+            public void onDisplayAdded(int displayId) {}
+
+            @Override
+            public void onDisplayRemoved(int displayId) {}
+
+            @Override
+            public void onDisplayChanged(int displayId) {
+              if (displayId == Display.DEFAULT_DISPLAY) worker.post(AdaptivePolicy::recompute);
+            }
+          },
+          worker);
+    } catch (Throwable error) {
+      fault = "display-listener-" + error.getClass().getSimpleName();
+    }
+  }
 
   private static void enqueue(Scene s) {
     PENDING.set(s);
@@ -470,6 +519,8 @@ final class AdaptivePolicy {
   }
 
   private static void recompute() {
+    interactive = isInteractive();
+    refreshPanelState();
     VideoIdlePolicy.scene(pkg, pid, sceneFull, interactive && !ime && !rawIme);
     if (!Config.refresh("ime")) {
       IME.clear();
@@ -478,22 +529,63 @@ final class AdaptivePolicy {
     }
     Idle144Policy.scene(
         pkg, pid, sceneFull, interactive && !ime && !rawIme && !VideoIdlePolicy.playingVideo());
-    boolean lockCameraEnabled = Config.refresh("lock_camera_120");
-    boolean keyguardLocked = lockCameraEnabled && interactive && isKeyguardLocked();
-    lockCameraActive =
-        LockCameraPolicy.active(
-            lockCameraEnabled, interactive, keyguardLocked, pkg, cameraPackages);
-    int next =
-        ready && Config.on("refresh")
-            ? (interactive
-                ? Math.min(
-                    Config.effectiveRate(),
-                    ime || VideoIdlePolicy.watching()
-                        ? 60
-                        : Idle144Policy.active() ? 120 : Config.effectiveRate())
-                : 0)
-            : 0;
-    next = LockCameraPolicy.ceiling(next, lockCameraActive);
+    int lockRate = Config.lockRate();
+    int cameraRate = Config.cameraRate();
+    int shadeRate = Config.shadeRate();
+    boolean keyguardLocked = interactive && isKeyguardLocked();
+    long now = SystemClock.uptimeMillis();
+    boolean wakeLock =
+        WAKE_GATE.wantsLock(panelState, interactive, keyguardLocked, now, userPresentPending);
+    userPresentPending = false;
+    long wakeRemaining = WAKE_GATE.remaining(now);
+    worker.removeCallbacks(wakeDeadline);
+    if (wakeRemaining > 0) worker.postDelayed(wakeDeadline, wakeRemaining);
+    boolean lockActive = lockRate > 0 && (keyguardLocked || wakeLock);
+    boolean cameraActive =
+        DisplayRatePolicy.cameraActive(
+            cameraRate, cameraInUse(pkg), sceneFull, interactive, keyguardLocked);
+    boolean shadeActive =
+        shadeRate > 0 && interactive && !keyguardLocked && Config.on("shade_open");
+    int launcherRate = Config.launcherRate();
+    boolean launcherScene = interactive && !keyguardLocked && launcherPackages.contains(pkg);
+    boolean launcherActive = launcherRate > 0 && launcherScene;
+    specialRateActive = lockActive || cameraActive || shadeActive || launcherActive;
+    int requestedRate =
+        DisplayRatePolicy.apply(
+            Config.effectiveRate(),
+            lockRate,
+            cameraRate,
+            shadeRate,
+            launcherRate,
+            lockActive,
+            cameraActive,
+            shadeActive,
+            launcherActive);
+    activeSpecialRate = specialRateActive ? requestedRate : 0;
+    animationOverrideActive = false;
+    if (launcherScene && Config.refresh("animation") && !activeRequest()) {
+      int animationRate = AnimationPolicy.targetRate();
+      if (animationRate > requestedRate) {
+        requestedRate = animationRate;
+        animationOverrideActive = true;
+      }
+    }
+    int next = 0;
+    if (ready && Config.on("refresh")) {
+      if (interactive) {
+        next =
+            Math.min(
+                requestedRate,
+                ime || VideoIdlePolicy.watching()
+                    ? 60
+                    : Idle144Policy.active() ? 120 : requestedRate);
+      } else if (lockActive
+          && wakeLock
+          && panelState != WakeGate.PanelState.DOZE
+          && panelState != WakeGate.PanelState.OTHER) {
+        next = requestedRate;
+      }
+    }
     next = BatteryDisplayPolicy.limit(next);
     String policy =
         pkg
@@ -506,7 +598,25 @@ final class AdaptivePolicy {
             + ":"
             + BatteryDisplayPolicy.capEnabled()
             + ":"
-            + lockCameraActive;
+            + lockRate
+            + ":"
+            + cameraRate
+            + ":"
+            + shadeRate
+            + ":"
+            + launcherRate
+            + ":"
+            + lockActive
+            + ":"
+            + cameraActive
+            + ":"
+            + shadeActive
+            + ":"
+            + launcherActive
+            + ":"
+            + animationOverrideActive
+            + ":"
+            + panelState;
     boolean held = holdFixedRate();
     if (held != nativeFixedHeld) {
       nativeFixedHeld = held;
@@ -519,21 +629,23 @@ final class AdaptivePolicy {
     policyChanges++;
     AppProfiles.Rule appProfile=Config.profile(pkg);
         boolean vendorRateActive=appProfile != null && appProfile.fixed()
-            && Config.foregroundOwner(pkg) && interactive && !activeRequest() && !lockCameraActive
+            && Config.foregroundOwner(pkg)
+            && interactive
+            && !activeRequest()
+            && !specialRateActive
+            && !animationOverrideActive
             && next==Config.effectiveRate();
         int vendorRateId=vendorRateActive?Hook.rateId(Config.effectiveRate()):0;
         VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
     Hook.refreshVideoPolicy();
-    reason =
-        ime
-            ? "ime-ceiling60"
-            : VideoIdlePolicy.watching()
-                ? "watching-idle-ceiling60-native30"
-                : lockCameraActive
-                    ? "lock-camera-ceiling120"
-                    : interactive
-                        ? "native-content-under" + Config.effectiveRate()
-                        : "screen-off-native";
+    if (ime) reason = "ime-ceiling60";
+    else if (VideoIdlePolicy.watching()) reason = "watching-idle-ceiling60-native30";
+    else if (lockActive) reason = "lock-rate-" + lockRate;
+    else if (cameraActive) reason = "camera-rate-" + cameraRate;
+    else if (shadeActive) reason = "shade-rate-" + shadeRate;
+    else if (animationOverrideActive) reason = "animation-rate-" + requestedRate;
+    else if (launcherActive) reason = "launcher-rate-" + launcherRate;
+    else reason = interactive ? "native-content-under" + Config.effectiveRate() : "screen-off-native";
     Object d = director, lock = field(d, "mLock");
     if (lock == null) return;
     try {
@@ -542,6 +654,37 @@ final class AdaptivePolicy {
       }
     } catch (Throwable t) {
       fault = "notify-" + t.getClass().getSimpleName();
+    }
+  }
+
+  private static void refreshPanelState() {
+    try {
+      DisplayManager manager =
+          context == null
+              ? null
+              : (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+      Display display = manager == null ? null : manager.getDisplay(Display.DEFAULT_DISPLAY);
+      if (display == null) {
+        panelState = WakeGate.PanelState.OTHER;
+        return;
+      }
+      switch (display.getState()) {
+        case Display.STATE_OFF:
+          panelState = WakeGate.PanelState.OFF;
+          break;
+        case Display.STATE_DOZE:
+        case Display.STATE_DOZE_SUSPEND:
+          panelState = WakeGate.PanelState.DOZE;
+          break;
+        case Display.STATE_ON:
+          panelState = WakeGate.PanelState.ON;
+          break;
+        default:
+          panelState = WakeGate.PanelState.OTHER;
+      }
+    } catch (Throwable error) {
+      panelState = WakeGate.PanelState.OTHER;
+      fault = "display-state-" + error.getClass().getSimpleName();
     }
   }
 
@@ -572,42 +715,90 @@ final class AdaptivePolicy {
     }
   }
 
-  private static void loadCameraPackages(Context owner) {
-    Set<String> found = new HashSet<>();
-    List<String> failures = new ArrayList<>();
+  private static void watchCameraActivity(Context owner) {
     try {
-      PackageManager manager = owner.getPackageManager();
-      for (String action :
-          new String[] {
-            "android.media.action.STILL_IMAGE_CAMERA",
-            "android.media.action.STILL_IMAGE_CAMERA_SECURE",
-            "android.media.action.IMAGE_CAPTURE"
-          }) {
-        try {
-          List<ResolveInfo> handlers =
-              manager.queryIntentActivities(new Intent(action), PackageManager.MATCH_DEFAULT_ONLY);
-          if (handlers == null) continue;
-          for (ResolveInfo info : handlers)
-            if (info.activityInfo != null
-                && info.activityInfo.packageName != null
-                && !info.activityInfo.packageName.isEmpty())
-              found.add(info.activityInfo.packageName);
-        } catch (Throwable error) {
-          failures.add(error.getClass().getSimpleName());
-        }
-      }
+      AppOpsManager appOps =
+          (AppOpsManager) owner.getSystemService(Context.APP_OPS_SERVICE);
+      if (appOps == null) throw new IllegalStateException("AppOps service is unavailable");
+      cameraOpListener = AdaptivePolicy::onCameraOpActiveChanged;
+      appOps.startWatchingActive(
+          new String[] {AppOpsManager.OPSTR_CAMERA}, owner.getMainExecutor(), cameraOpListener);
+      cameraWatchStatus = "watching";
     } catch (Throwable error) {
-      failures.add(error.getClass().getSimpleName());
+      cameraWatchStatus = "error:" + error.getClass().getSimpleName();
     }
-    cameraPackages = Collections.unmodifiableSet(found);
-    cameraLookupStatus =
-        failures.isEmpty()
-            ? "packages:" + found.size()
-            : "packages:" + found.size() + ",errors:" + failures;
+  }
+
+  static void onCameraOpActiveChanged(String op, int uid, String packageName, boolean active) {
+    if (!AppOpsManager.OPSTR_CAMERA.equals(op)
+        || packageName == null
+        || packageName.isEmpty()) return;
+    String owner = uid + ":" + packageName;
+    if (active) activeCameraOwners.add(owner);
+    else activeCameraOwners.remove(owner);
+    Handler h = worker;
+    if (h != null) h.post(AdaptivePolicy::recompute);
+  }
+
+  static boolean cameraInUse(String packageName) {
+    if (packageName == null || packageName.isEmpty()) return false;
+    String suffix = ":" + packageName;
+    for (String owner : activeCameraOwners)
+      if (owner.endsWith(suffix)) return true;
+    return false;
+  }
+
+  static boolean hasSpecialRateFor(String packageName) {
+    return specialRateActive
+        && activeSpecialRate > 0
+        && packageName != null
+        && packageName.equals(pkg);
+  }
+
+  static int rateForPackage(String packageName) {
+    return hasSpecialRateFor(packageName)
+        ? BatteryDisplayPolicy.limit(activeSpecialRate)
+        : Config.profileRate(packageName);
+  }
+
+  static int configuredSceneRate() {
+    return hasSpecialRateFor(pkg)
+        ? BatteryDisplayPolicy.limit(activeSpecialRate)
+        : Config.effectiveRate();
+  }
+
+  private static void loadLauncherPackages(Context owner) {
+    Set<String> found = new HashSet<>();
+    try {
+      Intent home = new Intent(Intent.ACTION_MAIN);
+      home.addCategory(Intent.CATEGORY_HOME);
+      List<ResolveInfo> handlers =
+          owner.getPackageManager().queryIntentActivities(home, 0);
+      if (handlers != null)
+        for (ResolveInfo info : handlers)
+          if (info.activityInfo != null
+              && info.activityInfo.packageName != null
+              && !info.activityInfo.packageName.isEmpty())
+            found.add(info.activityInfo.packageName);
+      launcherLookupStatus = "packages:" + found;
+    } catch (Throwable error) {
+      launcherLookupStatus = "error:" + error.getClass().getSimpleName();
+    }
+    launcherPackages = Collections.unmodifiableSet(found);
+  }
+
+  static int animationSurfaceRate() {
+    return specialRateActive ? activeSpecialRate : 0;
   }
 
   static boolean holdFixedRate() {
-    return ready && interactive && Config.on("refresh") && Config.fixed() && !activeRequest();
+    return ready
+        && interactive
+        && Config.on("refresh")
+        && Config.fixed()
+        && !activeRequest()
+        && !specialRateActive
+        && !animationOverrideActive;
   }
 
   static boolean activeRequest() {
@@ -626,7 +817,7 @@ final class AdaptivePolicy {
   }
 
   static String status() {
-    return "LTPO-X (COS) 1.0.1 (20012): voteHook="
+    return "LTPO-X (COS): voteHook="
         + voteHook
         + " sceneHook="
         + sceneHook
@@ -673,10 +864,26 @@ final class AdaptivePolicy {
         + VideoIdlePolicy.status()
         + ","
         + Hook.videoCandidateStatus()
-        + " lockCamera="
-        + lockCameraActive
-        + ",cameraLookup="
-        + cameraLookupStatus
+        + " specialRateActive="
+        + specialRateActive
+        + ",animationOverrideActive="
+        + animationOverrideActive
+        + ",surfaceRates="
+        + Config.lockRate()
+        + "/"
+        + Config.cameraRate()
+        + "/"
+        + Config.shadeRate()
+        + "/"
+        + Config.launcherRate()
+        + ",panel="
+        + panelState
+        + ",cameraActivity="
+        + cameraWatchStatus
+        + ",activeCameraOwners="
+        + activeCameraOwners
+        + ",launcherLookup="
+        + launcherLookupStatus
         + ",keyguard="
         + keyguardStatus
         + " refreshCap="

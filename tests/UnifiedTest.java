@@ -60,7 +60,7 @@ public final class UnifiedTest {
         Config.flags.put("initial_dark",false);yes((Integer)call(ex,"setBrightnessBeforeDozing",new Class<?>[0])==20);
         Object settings=instance("com.oplus.aod.util.SettingsUtils");yes((Integer)call(settings,"getKeyAodAllDaySupportSettings",new Class<?>[]{android.content.Context.class,int.class},new android.content.Context(),0)==1);
         Config.flags.put("all_day",false);yes((Integer)call(settings,"getKeyAodAllDaySupportSettings",new Class<?>[]{android.content.Context.class,int.class},new android.content.Context(),0)==0);
-        Config.flags.clear();setStatic(AdaptivePolicy.class,"ready",true);setStatic(AdaptivePolicy.class,"interactive",true);setStatic(AdaptivePolicy.class,"worker",new Handler());
+        Config.flags.clear();setStatic(AdaptivePolicy.class,"ready",true);setStatic(AdaptivePolicy.class,"context",new android.content.Context());setStatic(AdaptivePolicy.class,"interactive",true);setStatic(AdaptivePolicy.class,"worker",new Handler());
         Method recompute=AdaptivePolicy.class.getDeclaredMethod("recompute");recompute.setAccessible(true);
         for(int rate:new int[]{60,90,120,144,165}){
             Config.hz=rate;setStatic(AdaptivePolicy.class,"ime",false);setStatic(AdaptivePolicy.class,"rawIme",false);recompute.invoke(null);yes((Integer)getStatic(AdaptivePolicy.class,"cap")==rate);
