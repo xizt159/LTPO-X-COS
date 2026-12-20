@@ -692,11 +692,11 @@ final class AdaptivePolicy {
     } catch (Throwable error) {
       failures.add(error.getClass().getSimpleName());
     }
-    cameraPackages = Collections.unmodifiableSet(found);
+    cameraPackages = DisplayRatePolicy.cameraPackages(found);
     cameraLookupStatus =
         failures.isEmpty()
-            ? "packages:" + found.size()
-            : "packages:" + found.size() + ",errors:" + failures;
+            ? "packages:" + cameraPackages
+            : "packages:" + cameraPackages + ",errors:" + failures;
   }
 
   static boolean holdFixedRate() {

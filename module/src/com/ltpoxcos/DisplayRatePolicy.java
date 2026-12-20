@@ -1,6 +1,7 @@
 package com.ltpoxcos;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -58,6 +59,18 @@ final class DisplayRatePolicy {
         .codePoints()
         .filter(Character::isLetter)
         .forEach(normalized::appendCodePoint);
-    return SHADE_TITLES.contains(normalized.toString());
+    String value = normalized.toString();
+    return SHADE_TITLES.contains(value)
+        || value.contains("notificationshade")
+        || value.contains("notificationpanel")
+        || value.contains("quicksetting")
+        || value.contains("controlcenter");
+  }
+
+  static Set<String> cameraPackages(Set<String> discovered) {
+    Set<String> packages =
+        new HashSet<>(Arrays.asList("com.oplus.camera", "com.oneplus.camera"));
+    if (discovered != null) packages.addAll(discovered);
+    return Collections.unmodifiableSet(packages);
   }
 }

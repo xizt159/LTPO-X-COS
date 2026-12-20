@@ -589,7 +589,7 @@ public final class MainActivity extends Activity {
           l,
           "camera_rate",
           "Camera rate",
-          "Applied while a camera app is foreground; the viewfinder remains camera-controlled.");
+          "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
       displayRate(
           l,
           "shade_rate",
