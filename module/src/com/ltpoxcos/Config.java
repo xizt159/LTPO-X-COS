@@ -168,8 +168,9 @@ final class Config {
     Bundle b = new Bundle();
     b.putString("preset", battery ? "battery" : "performance");
     b.putInt("rate", battery ? 120 : 165);
+    b.putInt("animation_cap", battery ? 90 : 165);
     b.putBoolean("refresh", true);
-    b.putBoolean("animation", !battery);
+    b.putBoolean("animation", true);
     b.putBoolean("fast_idle", true);
     b.putBoolean("tables", true);
     b.putBoolean("low_light", true);
@@ -178,7 +179,7 @@ final class Config {
     b.putBoolean("disable_ltpo", false);
     b.putBoolean("battery_saver_cap", battery);
     b.putBoolean("lock_camera_120", battery);
-    b.putBoolean("gate144", false);
+    b.putBoolean("gate144", !battery);
     return b;
   }
 
