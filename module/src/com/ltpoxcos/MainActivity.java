@@ -16,6 +16,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.*;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
 import java.io.IOException;
@@ -231,7 +234,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private int tab = 0, bg, card, ink, muted, dividerColor, infoSurface, accent = 0xff56c8d7;
+  private int tab = 0, bg, card, ink, muted, dividerColor, accent = 0xff56c8d7;
   private Bundle state;
   private LinearLayout root, body, lastSettingGroup, lastSettingCard;
   private ScrollView contentScroll;
@@ -370,7 +373,6 @@ public final class MainActivity extends Activity {
     ink = dark ? 0xffedf3f5 : 0xff172327;
     muted = dark ? 0xffa3b1b9 : 0xff62737b;
     dividerColor = dark ? 0xff30363b : 0xffe3e8eb;
-    infoSurface = dark ? 0xff252b30 : 0xfff1f4f6;
     getWindow().setStatusBarColor(bg);
     getWindow().setNavigationBarColor(bg);
     getWindow()
@@ -464,7 +466,7 @@ public final class MainActivity extends Activity {
     body.addView(text(title, 14, muted));
     LinearLayout l = vertical();
     l.setPadding(dp(8), dp(8), dp(8), dp(8));
-    l.setBackground(shape(card, 24));
+    l.setBackground(shape(card, 12));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(0, dp(7), 0, dp(20));
     body.addView(l, lp);
@@ -493,27 +495,45 @@ public final class MainActivity extends Activity {
         lastSettingGroup == group && lastSettingCard != null
             ? lastSettingCard
             : addSettingCard(group);
-    LinearLayout note = new LinearLayout(this);
-    note.setGravity(Gravity.TOP | Gravity.START);
-    note.setPadding(dp(8), dp(6), dp(8), dp(6));
-    note.setBackground(shape(infoSurface, 10));
-    TextView icon = text("i", 10, accent);
-    icon.setTypeface(null, Typeface.BOLD);
-    icon.setGravity(Gravity.CENTER);
-    icon.setIncludeFontPadding(false);
-    icon.setPadding(0, 0, 0, 0);
-    note.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
-    TextView text = text(message, 11, muted);
-    text.setIncludeFontPadding(false);
-    text.setPadding(dp(8), 0, 0, 0);
-    note.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-    settingCard.addView(note, new LinearLayout.LayoutParams(-1, -2));
+    TextView disclosure = text("", 12, muted);
+    disclosure.setIncludeFontPadding(false);
+    disclosure.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    disclosure.setPadding(dp(12), dp(6), dp(12), dp(6));
+    disclosure.setMinHeight(dp(36));
+    disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
+    disclosure.setClickable(true);
+    disclosure.setFocusable(true);
+    disclosure.setContentDescription("Show information");
+    disclosure.setText(infoText("Tap to show info"));
+    disclosure.setOnClickListener(
+        v -> {
+          boolean expanded = disclosure.getTag() == Boolean.TRUE;
+          disclosure.setTag(!expanded);
+          disclosure.setText(infoText(expanded ? "Tap to show info" : message));
+          disclosure.setContentDescription(
+              expanded ? "Show information" : "Hide information. " + message);
+          disclosure.setGravity(
+              expanded ? Gravity.CENTER_VERTICAL | Gravity.START : Gravity.TOP | Gravity.START);
+          LinearLayout.LayoutParams params =
+              (LinearLayout.LayoutParams) disclosure.getLayoutParams();
+          params.width = expanded ? -2 : -1;
+          disclosure.setLayoutParams(params);
+        });
+    settingCard.addView(disclosure, new LinearLayout.LayoutParams(-2, -2));
+  }
+
+  private CharSequence infoText(String message) {
+    String prefix = "\u2139\uFE0E  ";
+    SpannableString text = new SpannableString(prefix + message);
+    text.setSpan(
+        new ForegroundColorSpan(accent), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return text;
   }
 
   private void toggle(LinearLayout group, String key, String title, String summary, String master) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(8), dp(8), dp(8), dp(8));
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
     addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
@@ -553,7 +573,7 @@ public final class MainActivity extends Activity {
       Runnable click) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(8), dp(8), dp(8), dp(8));
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
     addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
@@ -962,10 +982,10 @@ public final class MainActivity extends Activity {
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
     LinearLayout settingCard = addSettingCard(group);
     TextView value = text(title + ": " + state.getInt(key, def) + suffix, 14, ink);
-    value.setPadding(dp(8), dp(12), dp(8), 0);
+    value.setPadding(dp(12), dp(12), dp(12), 0);
     settingCard.addView(value);
     SeekBar bar = new SeekBar(this);
-    bar.setPadding(dp(8), bar.getPaddingTop(), dp(8), bar.getPaddingBottom());
+    bar.setPadding(dp(12), bar.getPaddingTop(), dp(12), bar.getPaddingBottom());
     bar.setMax(max - min);
     bar.setProgress(state.getInt(key, def) - min);
     bar.setContentDescription(title);
@@ -1016,7 +1036,7 @@ public final class MainActivity extends Activity {
         });
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(8), dp(8), dp(8), dp(8));
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
     addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
