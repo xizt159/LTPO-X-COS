@@ -77,6 +77,26 @@ files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].
     'customMigration.call("write",null,b);customMigration.call("save_custom_profile",null,null);customMigration.call("write",null,Config.preset("battery"));restored=customMigration.call("load_custom_profile",null,null);yes(restored.getInt("rate")==90&&restored.getInt("animation_rate")==0);',
     'customMigration.call("write",null,b);yes(!read(customMigration).getBoolean("custom_profile_matches"));customMigration.call("save_custom_profile",null,null);yes(read(customMigration).getBoolean("custom_profile_matches"));customMigration.call("write",null,Config.preset("battery"));yes(!read(customMigration).getBoolean("custom_profile_matches"));restored=customMigration.call("load_custom_profile",null,null);yes(restored.getBoolean("custom_profile_matches"));yes(restored.getInt("rate")==90&&restored.getInt("animation_rate")==0);',
 )
+files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
+    'yes(read(customMigration).getBoolean("custom_profile_matches"));customMigration.call("write",null,Config.preset("performance"));',
+    'yes(read(customMigration).getBoolean("custom_profile_matches"));yes(!read(customMigration).getBoolean("profile_matches_preset"));customMigration.call("write",null,Config.preset("performance"));yes(read(customMigration).getBoolean("profile_matches_preset"));',
+)
+files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
+    'yes(restored.getBoolean("custom_profile_matches"));yes(restored.getInt("rate")==144',
+    'yes(restored.getBoolean("custom_profile_matches"));yes(!restored.getBoolean("profile_matches_preset"));yes(restored.getInt("rate")==144',
+)
+files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
+    'yes(!read(customMigration).getBoolean("custom_profile_matches"));restored=customMigration.call("load_custom_profile",null,null);',
+    'yes(!read(customMigration).getBoolean("custom_profile_matches"));yes(read(customMigration).getBoolean("profile_matches_preset"));restored=customMigration.call("load_custom_profile",null,null);',
+)
+files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
+    'yes(restored.getBoolean("custom_profile_matches"));yes(restored.getInt("rate")==90',
+    'yes(restored.getBoolean("custom_profile_matches"));yes(!restored.getBoolean("profile_matches_preset"));yes(restored.getInt("rate")==90',
+)
+files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
+    'yes(!read(presetWithoutCustom).getBoolean("custom_profile_saved"));try{',
+    'yes(!read(presetWithoutCustom).getBoolean("custom_profile_saved"));presetWithoutCustom.call("write",null,Config.preset("battery"));yes(read(presetWithoutCustom).getBoolean("profile_matches_preset"));try{',
+)
 for name,body in files.items():f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body,encoding='utf-8')
 classes.mkdir(parents=True,exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/Config.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/BatteryDisplayPolicy.java')],check=True)

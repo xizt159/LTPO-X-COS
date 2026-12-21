@@ -231,9 +231,9 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private int tab = 0, bg, card, ink, muted, accent = 0xff56c8d7;
+  private int tab = 0, bg, card, ink, muted, dividerColor, infoSurface, accent = 0xff56c8d7;
   private Bundle state;
-  private LinearLayout root, body;
+  private LinearLayout root, body, lastSettingGroup, lastSettingCard;
   private ScrollView contentScroll;
   private String[] rates = {"60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
   private int[] hz = {60, 90, 120, 144, 165};
@@ -344,7 +344,8 @@ public final class MainActivity extends Activity {
       return;
     }
     LinearLayout titleRow = new LinearLayout(this);
-    titleRow.setBaselineAligned(true);
+    titleRow.setBaselineAligned(false);
+    titleRow.setGravity(Gravity.CENTER_VERTICAL);
     TextView label = text(title, 16, ink);
     titleRow.addView(label, new LinearLayout.LayoutParams(-2, -2));
     TextView chip = badge(requirement);
@@ -368,6 +369,8 @@ public final class MainActivity extends Activity {
     card = dark ? 0xff1d2226 : Color.WHITE;
     ink = dark ? 0xffedf3f5 : 0xff172327;
     muted = dark ? 0xffa3b1b9 : 0xff62737b;
+    dividerColor = dark ? 0xff30363b : 0xffe3e8eb;
+    infoSurface = dark ? 0xff252b30 : 0xfff1f4f6;
     getWindow().setStatusBarColor(bg);
     getWindow().setNavigationBarColor(bg);
     getWindow()
@@ -378,6 +381,7 @@ public final class MainActivity extends Activity {
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     root = vertical();
     root.setPadding(dp(20), dp(16), dp(20), 0);
+    root.setClipToPadding(false);
     root.setBackgroundColor(bg);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     setContentView(root);
@@ -439,9 +443,11 @@ public final class MainActivity extends Activity {
     ScrollView scroll = new ScrollView(this);
     contentScroll = scroll;
     scroll.setFillViewport(true);
-    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
+    scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
+    root.addView(scroll, scrollParams);
     body = vertical();
-    body.setPadding(0, 0, 0, dp(24));
+    body.setPadding(dp(20), 0, dp(20), dp(24));
     scroll.addView(body);
     if (tab == 0) display();
     else aod();
@@ -462,13 +468,46 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(0, dp(7), 0, dp(20));
     body.addView(l, lp);
+    lastSettingGroup = l;
+    lastSettingCard = null;
     return l;
   }
 
+  private LinearLayout addSettingCard(LinearLayout group) {
+    if (group.getChildCount() > 0) {
+      View divider = new View(this);
+      divider.setBackgroundColor(dividerColor);
+      LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+      dividerParams.setMargins(dp(8), dp(4), dp(8), dp(4));
+      group.addView(divider, dividerParams);
+    }
+    LinearLayout settingCard = vertical();
+    group.addView(settingCard, new LinearLayout.LayoutParams(-1, -2));
+    lastSettingGroup = group;
+    lastSettingCard = settingCard;
+    return settingCard;
+  }
+
   private void info(LinearLayout group, String message) {
-    TextView t = text(message, 13, muted);
-    t.setPadding(dp(8), dp(8), dp(8), dp(8));
-    group.addView(t);
+    LinearLayout settingCard =
+        lastSettingGroup == group && lastSettingCard != null
+            ? lastSettingCard
+            : addSettingCard(group);
+    LinearLayout note = new LinearLayout(this);
+    note.setGravity(Gravity.TOP | Gravity.START);
+    note.setPadding(dp(8), dp(6), dp(8), dp(6));
+    note.setBackground(shape(infoSurface, 10));
+    TextView icon = text("i", 10, accent);
+    icon.setTypeface(null, Typeface.BOLD);
+    icon.setGravity(Gravity.CENTER);
+    icon.setIncludeFontPadding(false);
+    icon.setPadding(0, 0, 0, 0);
+    note.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+    TextView text = text(message, 11, muted);
+    text.setIncludeFontPadding(false);
+    text.setPadding(dp(8), 0, 0, 0);
+    note.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+    settingCard.addView(note, new LinearLayout.LayoutParams(-1, -2));
   }
 
   private void toggle(LinearLayout group, String key, String title, String summary, String master) {
@@ -476,7 +515,7 @@ public final class MainActivity extends Activity {
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
-    group.addView(row);
+    addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     TextView t = text(title, 16, ink);
@@ -516,7 +555,7 @@ public final class MainActivity extends Activity {
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
-    group.addView(row);
+    addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     titleWithBadge(labels, title, requirement);
@@ -628,6 +667,7 @@ public final class MainActivity extends Activity {
   private void profileSegment(LinearLayout group) {
     final String active = state.getString("preset", "custom");
     final boolean customMatches = state.getBoolean("custom_profile_matches", false);
+    final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
@@ -658,7 +698,7 @@ public final class MainActivity extends Activity {
       seg.addView(button, lp);
     }
     group.addView(seg);
-    if (!customMatches) {
+    if (!customMatches && !presetMatches) {
       LinearLayout saveRow = new LinearLayout(this);
       saveRow.setGravity(Gravity.CENTER_VERTICAL);
       saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -920,16 +960,17 @@ public final class MainActivity extends Activity {
 
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
+    LinearLayout settingCard = addSettingCard(group);
     TextView value = text(title + ": " + state.getInt(key, def) + suffix, 14, ink);
     value.setPadding(dp(8), dp(12), dp(8), 0);
-    group.addView(value);
+    settingCard.addView(value);
     SeekBar bar = new SeekBar(this);
     bar.setPadding(dp(8), bar.getPaddingTop(), dp(8), bar.getPaddingBottom());
     bar.setMax(max - min);
     bar.setProgress(state.getInt(key, def) - min);
     bar.setContentDescription(title);
     bar.setEnabled(on("aod"));
-    group.addView(bar, new LinearLayout.LayoutParams(-1, dp(45)));
+    settingCard.addView(bar, new LinearLayout.LayoutParams(-1, dp(45)));
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           public void onStartTrackingTouch(SeekBar b) {}
@@ -977,7 +1018,7 @@ public final class MainActivity extends Activity {
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
-    group.addView(row);
+    addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     titleWithBadge(labels, "Show refresh rate", "ROOT");

@@ -102,6 +102,19 @@ public final class ConfigProvider extends ContentProvider {
     return true;
   }
 
+  private boolean matchesPreset(Bundle current, String name) {
+    Bundle expected = Config.preset(name);
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS)
+      if (current.getBoolean(key) != expected.getBoolean(key)) return false;
+    for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
+      if (current.getInt(key) != expected.getInt(key)) return false;
+    return true;
+  }
+
+  private boolean matchesPreset(Bundle current) {
+    return matchesPreset(current, "battery") || matchesPreset(current, "performance");
+  }
+
   private void loadCustomProfile() {
     if (!prefs.getBoolean("custom_profile_saved", false))
       throw new IllegalStateException("No custom profile has been saved");
@@ -153,6 +166,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putInt("refresh_cap_rate", Config.validRate(prefs.getInt("refresh_cap_rate", 120)));
       b.putBoolean("custom_profile_saved", prefs.getBoolean("custom_profile_saved", false));
       b.putBoolean("custom_profile_matches", customProfileMatches(b));
+      b.putBoolean("profile_matches_preset", matchesPreset(b));
       b.putString("app_profiles", prefs.getString("app_profiles", ""));
       b.putString("apps", prefs.getString("apps", ""));
       return b;

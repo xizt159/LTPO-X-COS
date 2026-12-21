@@ -11,11 +11,8 @@
 
 ### Changed
 
-- Combine the animation enable switch and rate picker under **Surface & animation rates**, with an **Off** choice.
-- Order the controls as lock screen, launcher, animation, camera, notification shade, and its accessibility shortcut.
-- Add compact **ROOT** / **ACCESS** badges, shorter setting descriptions, and smaller Open/dropdown icons.
-- Add stronger press ripples and consistent insets to section cards and setting rows.
-- Mark Custom as modified when current profile settings differ from the saved snapshot; hide **Save Current** when they match.
+- Refine the settings interface and interaction feedback for a more consistent experience.
+- Clarify Custom profile state and avoid redundant saves when settings match a saved profile or built-in preset.
 - Migrate the saved animation enable and cap preferences once to a single `animation_rate` value, preserving the existing setting.
 
 ### Fixed
