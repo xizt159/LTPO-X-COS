@@ -497,7 +497,7 @@ public final class MainActivity extends Activity {
             : addSettingCard(group);
     TextView disclosure = text("", 12, muted);
     disclosure.setIncludeFontPadding(false);
-    disclosure.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    disclosure.setGravity(Gravity.TOP | Gravity.START);
     disclosure.setPadding(dp(12), dp(6), dp(12), dp(6));
     disclosure.setMinHeight(dp(36));
     disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
@@ -512,8 +512,6 @@ public final class MainActivity extends Activity {
           disclosure.setText(infoText(expanded ? "Tap to show info" : message));
           disclosure.setContentDescription(
               expanded ? "Show information" : "Hide information. " + message);
-          disclosure.setGravity(
-              expanded ? Gravity.CENTER_VERTICAL | Gravity.START : Gravity.TOP | Gravity.START);
         });
     settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
   }
