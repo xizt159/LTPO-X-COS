@@ -236,7 +236,7 @@ public final class MainActivity extends Activity {
 
   private int tab = 0, bg, card, ink, muted, dividerColor, accent = 0xff56c8d7;
   private Bundle state;
-  private LinearLayout root, body, lastSettingGroup, lastSettingCard;
+  private LinearLayout root, body, lastSettingGroup, lastSettingCard, profileCard;
   private ScrollView contentScroll;
   private String[] rates = {"60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
   private int[] hz = {60, 90, 120, 144, 165};
@@ -366,6 +366,7 @@ public final class MainActivity extends Activity {
 
   private void render() {
     refreshRateOverlaySwitch = null;
+    profileCard = null;
     load();
     boolean dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
     bg = dark ? 0xff101214 : 0xfff3f5f7;
@@ -456,10 +457,32 @@ public final class MainActivity extends Activity {
   }
 
   private void renderPreservingScroll() {
-    int scrollY = contentScroll == null ? 0 : contentScroll.getScrollY();
+    ScrollView oldScroll = contentScroll;
+    int scrollY = oldScroll == null ? 0 : oldScroll.getScrollY();
+    LinearLayout oldProfileCard = profileCard;
+    int oldProfileCardHeight = oldProfileCard == null ? 0 : oldProfileCard.getHeight();
+    int oldProfileCardTop = 0;
+    if (oldScroll != null && oldProfileCard != null) {
+      int[] scrollLocation = new int[2];
+      int[] cardLocation = new int[2];
+      oldScroll.getLocationInWindow(scrollLocation);
+      oldProfileCard.getLocationInWindow(cardLocation);
+      oldProfileCardTop = cardLocation[1] - scrollLocation[1] + scrollY;
+    }
     render();
     ScrollView scroll = contentScroll;
-    scroll.post(() -> scroll.scrollTo(0, scrollY));
+    LinearLayout newProfileCard = profileCard;
+    int priorCardTop = oldProfileCardTop;
+    int priorCardHeight = oldProfileCardHeight;
+    boolean wasBelowProfileCard =
+        oldScroll != null && oldProfileCard != null && scrollY >= priorCardTop + priorCardHeight;
+    scroll.post(
+        () -> {
+          int adjustedScrollY = scrollY;
+          if (wasBelowProfileCard && newProfileCard != null)
+            adjustedScrollY += newProfileCard.getHeight() - priorCardHeight;
+          scroll.scrollTo(0, adjustedScrollY);
+        });
   }
 
   private LinearLayout group(String title) {
@@ -682,7 +705,7 @@ public final class MainActivity extends Activity {
     final String active = state.getString("preset", "custom");
     final boolean customMatches = state.getBoolean("custom_profile_matches", false);
     final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
-    LinearLayout profileCard = addSettingCard(group);
+    profileCard = addSettingCard(group);
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
