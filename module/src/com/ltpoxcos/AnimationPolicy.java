@@ -49,7 +49,7 @@ final class AnimationPolicy {
 
   private static boolean allowed(int priority) {
     if (priority == 40 || priority == 90) Idle144Policy.interaction();
-    if (!Config.refresh("animation") || AdaptivePolicy.activeRequest()) return false;
+    if (!Config.animationEnabled() || AdaptivePolicy.activeRequest()) return false;
     if (priority == 40) return true;
     boolean yes =
         thermalHook
@@ -64,7 +64,7 @@ final class AnimationPolicy {
    * Animation cap may exceed the default, but active surfaces and app profiles still constrain it.
    */
   static int targetRate() {
-    int target = Config.animationCap();
+    int target = Config.animationRate();
     int surfaceRate = AdaptivePolicy.animationSurfaceRate();
     if (surfaceRate > 0) target = Math.min(target, surfaceRate);
     else if (Config.explicitProfile()) target = Math.min(target, Config.effectiveRate());

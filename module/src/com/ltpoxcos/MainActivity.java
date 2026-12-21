@@ -3,6 +3,7 @@ package com.ltpoxcos;
 import android.app.*;
 import android.content.*;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -13,7 +14,11 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.*;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
 import java.io.IOException;
@@ -86,7 +91,19 @@ public final class MainActivity extends Activity {
                 + " overlapping display modules. AOD availability changes may require reopening its"
                 + " settings or restarting its scopes.")
         .setPositiveButton("Close", null)
+        .setNeutralButton("GitHub Releases", (dialog, which) -> openReleases())
         .show();
+  }
+
+  private void openReleases() {
+    try {
+      startActivity(
+          new Intent(
+              Intent.ACTION_VIEW,
+              android.net.Uri.parse("https://github.com/xizt159/LTPO-X-COS/releases")));
+    } catch (ActivityNotFoundException error) {
+      Toast.makeText(this, "No app is available to open GitHub Releases.", Toast.LENGTH_LONG).show();
+    }
   }
 
   private void openSupportedApps() {
@@ -217,9 +234,9 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private int tab = 0, bg, card, ink, muted, accent = 0xff56c8d7;
+  private int tab = 0, bg, card, ink, muted, dividerColor, accent = 0xff56c8d7;
   private Bundle state;
-  private LinearLayout root, body;
+  private LinearLayout root, body, lastSettingGroup, lastSettingCard, profileCard;
   private ScrollView contentScroll;
   private String[] rates = {"60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
   private int[] hz = {60, 90, 120, 144, 165};
@@ -254,12 +271,30 @@ public final class MainActivity extends Activity {
   private void save(String key, boolean val) {
     Bundle b = new Bundle();
     b.putBoolean(key, val);
-    b.putString("preset", "custom");
+    if (!"refresh".equals(key)) b.putString("preset", "custom");
     write(b);
   }
 
   private void applyPreset(String preset) {
-    write(Config.preset(preset));
+    if ("custom".equals(preset)) {
+      if (!state.getBoolean("custom_profile_saved", false)) {
+        Toast.makeText(this, "Save a Custom profile first.", Toast.LENGTH_LONG).show();
+        return;
+      }
+      state =
+          getContentResolver()
+              .call(Config.URI, "load_custom_profile", null, null);
+      if (state == null) throw new IllegalStateException("Could not load custom profile");
+    } else {
+      write(Config.preset(preset));
+    }
+    renderPreservingScroll();
+  }
+
+  private void saveCurrentProfile() {
+    state = getContentResolver().call(Config.URI, "save_custom_profile", null, null);
+    if (state == null) throw new IllegalStateException("Could not save custom profile");
+    Toast.makeText(this, "Custom profile saved.", Toast.LENGTH_SHORT).show();
     renderPreservingScroll();
   }
 
@@ -275,6 +310,18 @@ public final class MainActivity extends Activity {
     return d;
   }
 
+  private RippleDrawable ripple(int color, int radius) {
+    return new RippleDrawable(
+        ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
+  }
+
+  private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
+    GradientDrawable content = shape(color, radius);
+    content.setStroke(dp(1), strokeColor);
+    return new RippleDrawable(
+        ColorStateList.valueOf(0x33000000), content, shape(Color.WHITE, radius));
+  }
+
   private TextView text(String value, int size, int color) {
     TextView t = new TextView(this);
     t.setText(value);
@@ -282,6 +329,33 @@ public final class MainActivity extends Activity {
     t.setTextColor(color);
     t.setPadding(0, dp(3), 0, dp(3));
     return t;
+  }
+
+  private TextView badge(String value) {
+    TextView badge = text(value, 8, 0xff20505a);
+    badge.setTypeface(null, Typeface.BOLD);
+    badge.setGravity(Gravity.CENTER);
+    badge.setIncludeFontPadding(false);
+    badge.setPadding(dp(5), dp(2), dp(5), dp(2));
+    badge.setBackground(shape(0xffdcebed, 7));
+    return badge;
+  }
+
+  private void titleWithBadge(LinearLayout labels, String title, String requirement) {
+    if (requirement == null) {
+      labels.addView(text(title, 16, ink));
+      return;
+    }
+    LinearLayout titleRow = new LinearLayout(this);
+    titleRow.setBaselineAligned(false);
+    titleRow.setGravity(Gravity.CENTER_VERTICAL);
+    TextView label = text(title, 16, ink);
+    titleRow.addView(label, new LinearLayout.LayoutParams(-2, -2));
+    TextView chip = badge(requirement);
+    LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
+    chipParams.setMargins(dp(7), 0, 0, 0);
+    titleRow.addView(chip, chipParams);
+    labels.addView(titleRow);
   }
 
   private LinearLayout vertical() {
@@ -292,12 +366,14 @@ public final class MainActivity extends Activity {
 
   private void render() {
     refreshRateOverlaySwitch = null;
+    profileCard = null;
     load();
     boolean dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
     bg = dark ? 0xff101214 : 0xfff3f5f7;
     card = dark ? 0xff1d2226 : Color.WHITE;
     ink = dark ? 0xffedf3f5 : 0xff172327;
     muted = dark ? 0xffa3b1b9 : 0xff62737b;
+    dividerColor = dark ? 0xff30363b : 0xffe3e8eb;
     getWindow().setStatusBarColor(bg);
     getWindow().setNavigationBarColor(bg);
     getWindow()
@@ -308,6 +384,7 @@ public final class MainActivity extends Activity {
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     root = vertical();
     root.setPadding(dp(20), dp(16), dp(20), 0);
+    root.setClipToPadding(false);
     root.setBackgroundColor(bg);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     setContentView(root);
@@ -320,10 +397,15 @@ public final class MainActivity extends Activity {
     title.setPadding(0, 0, 0, 0);
     title.setGravity(Gravity.CENTER_VERTICAL);
     header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1));
+    TextView rootBadge = badge("ROOT");
+    LinearLayout.LayoutParams rootBadgeParams =
+        new LinearLayout.LayoutParams(-2, -2);
+    rootBadgeParams.setMargins(0, 0, dp(6), 0);
+    header.addView(rootBadge, rootBadgeParams);
     ImageButton restart = new ImageButton(this);
     restart.setImageDrawable(new ToolbarIcon(ink));
-    restart.setBackground(shape(card, 21));
-    restart.setContentDescription("Restart scopes");
+    restart.setBackground(ripple(card, 21));
+    restart.setContentDescription("Restart scopes (root required)");
     restart.setPadding(dp(11), dp(11), dp(11), dp(11));
     restart.setOnClickListener(v -> restartScopes());
     header.addView(restart, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -331,7 +413,7 @@ public final class MainActivity extends Activity {
     helpButton.setIncludeFontPadding(false);
     helpButton.setGravity(Gravity.CENTER);
     helpButton.setPadding(0, 0, 0, 0);
-    helpButton.setBackground(shape(card, 21));
+    helpButton.setBackground(ripple(card, 21));
     helpButton.setContentDescription("Help");
     helpButton.setOnClickListener(v -> help());
     LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(dp(42), dp(42));
@@ -351,7 +433,7 @@ public final class MainActivity extends Activity {
               tab == i ? 0xff102327 : muted);
       t.setGravity(Gravity.CENTER);
       t.setPadding(dp(8), dp(13), dp(8), dp(13));
-      t.setBackground(shape(tab == i ? accent : card, 18));
+      t.setBackground(ripple(tab == i ? accent : card, 18));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
       lp.setMargins(dp(3), 0, dp(3), 0);
       tabs.addView(t, lp);
@@ -364,43 +446,113 @@ public final class MainActivity extends Activity {
     ScrollView scroll = new ScrollView(this);
     contentScroll = scroll;
     scroll.setFillViewport(true);
-    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
+    scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
+    root.addView(scroll, scrollParams);
     body = vertical();
-    body.setPadding(0, 0, 0, dp(24));
+    body.setPadding(dp(20), 0, dp(20), dp(24));
     scroll.addView(body);
     if (tab == 0) display();
     else aod();
   }
 
   private void renderPreservingScroll() {
-    int scrollY = contentScroll == null ? 0 : contentScroll.getScrollY();
+    ScrollView oldScroll = contentScroll;
+    int scrollY = oldScroll == null ? 0 : oldScroll.getScrollY();
+    LinearLayout oldProfileCard = profileCard;
+    int oldProfileCardHeight = oldProfileCard == null ? 0 : oldProfileCard.getHeight();
+    int oldProfileCardTop = 0;
+    if (oldScroll != null && oldProfileCard != null) {
+      int[] scrollLocation = new int[2];
+      int[] cardLocation = new int[2];
+      oldScroll.getLocationInWindow(scrollLocation);
+      oldProfileCard.getLocationInWindow(cardLocation);
+      oldProfileCardTop = cardLocation[1] - scrollLocation[1] + scrollY;
+    }
     render();
     ScrollView scroll = contentScroll;
-    scroll.post(() -> scroll.scrollTo(0, scrollY));
+    LinearLayout newProfileCard = profileCard;
+    int priorCardTop = oldProfileCardTop;
+    int priorCardHeight = oldProfileCardHeight;
+    boolean wasBelowProfileCard =
+        oldScroll != null && oldProfileCard != null && scrollY >= priorCardTop + priorCardHeight;
+    scroll.post(
+        () -> {
+          int adjustedScrollY = scrollY;
+          if (wasBelowProfileCard && newProfileCard != null)
+            adjustedScrollY += newProfileCard.getHeight() - priorCardHeight;
+          scroll.scrollTo(0, adjustedScrollY);
+        });
   }
 
   private LinearLayout group(String title) {
     body.addView(text(title, 14, muted));
     LinearLayout l = vertical();
-    l.setPadding(dp(16), dp(7), dp(16), dp(7));
-    l.setBackground(shape(card, 24));
+    l.setPadding(dp(8), dp(8), dp(8), dp(8));
+    l.setBackground(shape(card, 12));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(0, dp(7), 0, dp(20));
     body.addView(l, lp);
+    lastSettingGroup = l;
+    lastSettingCard = null;
     return l;
   }
 
+  private LinearLayout addSettingCard(LinearLayout group) {
+    if (group.getChildCount() > 0) {
+      View divider = new View(this);
+      divider.setBackgroundColor(dividerColor);
+      LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+      dividerParams.setMargins(dp(8), dp(4), dp(8), dp(4));
+      group.addView(divider, dividerParams);
+    }
+    LinearLayout settingCard = vertical();
+    group.addView(settingCard, new LinearLayout.LayoutParams(-1, -2));
+    lastSettingGroup = group;
+    lastSettingCard = settingCard;
+    return settingCard;
+  }
+
   private void info(LinearLayout group, String message) {
-    TextView t = text(message, 13, muted);
-    t.setPadding(0, dp(8), 0, dp(10));
-    group.addView(t);
+    LinearLayout settingCard =
+        lastSettingGroup == group && lastSettingCard != null
+            ? lastSettingCard
+            : addSettingCard(group);
+    TextView disclosure = text("", 12, muted);
+    disclosure.setIncludeFontPadding(false);
+    disclosure.setGravity(Gravity.TOP | Gravity.START);
+    disclosure.setPadding(dp(12), dp(6), dp(12), dp(6));
+    disclosure.setMinHeight(dp(36));
+    disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
+    disclosure.setClickable(true);
+    disclosure.setFocusable(true);
+    disclosure.setContentDescription("Show information");
+    disclosure.setText(infoText("Tap to show info"));
+    disclosure.setOnClickListener(
+        v -> {
+          boolean expanded = disclosure.getTag() == Boolean.TRUE;
+          disclosure.setTag(!expanded);
+          disclosure.setText(infoText(expanded ? "Tap to show info" : message));
+          disclosure.setContentDescription(
+              expanded ? "Show information" : "Hide information. " + message);
+        });
+    settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  private CharSequence infoText(String message) {
+    String prefix = "\u2139\uFE0E  ";
+    SpannableString text = new SpannableString(prefix + message);
+    text.setSpan(
+        new ForegroundColorSpan(accent), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return text;
   }
 
   private void toggle(LinearLayout group, String key, String title, String summary, String master) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(10));
-    group.addView(row);
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
+    addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     TextView t = text(title, 16, ink);
@@ -416,7 +568,7 @@ public final class MainActivity extends Activity {
     sw.setOnCheckedChangeListener(
         (button, value) -> {
           save(key, value);
-          if (master == null) renderPreservingScroll();
+          renderPreservingScroll();
         });
     row.setOnClickListener(
         v -> {
@@ -426,13 +578,24 @@ public final class MainActivity extends Activity {
 
   private void action(
       LinearLayout group, String title, String subtitle, boolean selection, Runnable click) {
+    action(group, title, subtitle, selection, null, click);
+  }
+
+  private void action(
+      LinearLayout group,
+      String title,
+      String subtitle,
+      boolean selection,
+      String requirement,
+      Runnable click) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(10));
-    group.addView(row);
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
+    addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    labels.addView(text(title, 16, ink));
+    titleWithBadge(labels, title, requirement);
     labels.addView(text(subtitle, 12, muted));
     View mark;
     if (selection) {
@@ -441,21 +604,69 @@ public final class MainActivity extends Activity {
       icon.setContentDescription("Select");
       mark = icon;
     } else {
-      TextView icon = text("↗", 24, ink);
+      TextView icon = text("↗", 20, ink);
       icon.setIncludeFontPadding(false);
       icon.setGravity(Gravity.CENTER);
       icon.setPadding(0, 0, 0, 0);
       icon.setContentDescription("Open");
       mark = icon;
     }
-    row.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    row.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
     row.setOnClickListener(v -> click.run());
   }
 
   private void displayRate(LinearLayout group, String key, String title, String summary) {
+    displayRate(group, key, title, summary, null);
+  }
+
+  private void displayRate(
+      LinearLayout group, String key, String title, String summary, String requirement) {
     int current = state.getInt(key, 0);
     String currentLabel = current == 0 ? "Automatic" : current + " Hz";
-    action(group, title + ": " + currentLabel, summary, true, () -> selectDisplayRate(key, title));
+    action(
+        group,
+        title + ": " + currentLabel,
+        summary,
+        true,
+        requirement,
+        () -> selectDisplayRate(key, title));
+  }
+
+  private void animationRate(LinearLayout group) {
+    int current = state.getInt("animation_rate", 90);
+    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    action(
+        group,
+        "Animation rate: " + currentLabel,
+        "Off leaves supported launcher and transition animations to native policy. Otherwise sets"
+            + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
+        true,
+        () -> {
+          int[] rates = {165, 144, 120, 90, 60};
+          String[] choices = {"Off", "165 Hz", "144 Hz", "120 Hz", "90 Hz", "60 Hz"};
+          int selected = 0;
+          if (current != 0) {
+            selected = 1;
+            for (int i = 0; i < rates.length; i++) {
+              if (rates[i] == current) selected = i + 1;
+            }
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("Animation rate")
+              .setSingleChoiceItems(
+                  choices,
+                  selected,
+                  (dialog, index) -> {
+                    Bundle update = new Bundle();
+                    update.putInt("animation_rate", index == 0 ? 0 : rates[index - 1]);
+                    update.putString("preset", "custom");
+                    write(update);
+                    dialog.dismiss();
+                    renderPreservingScroll();
+                  })
+              .setNegativeButton("Cancel", null)
+              .show();
+        });
   }
 
   private void selectDisplayRate(String key, String title) {
@@ -492,36 +703,68 @@ public final class MainActivity extends Activity {
 
   private void profileSegment(LinearLayout group) {
     final String active = state.getString("preset", "custom");
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(6));
-    group.addView(row);
+    final boolean customMatches = state.getBoolean("custom_profile_matches", false);
+    final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
+    profileCard = addSettingCard(group);
     LinearLayout labels = vertical();
-    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     labels.addView(text("Profile", 16, ink));
-    labels.addView(text("Battery saves power; Performance keeps 165 Hz", 12, muted));
+    labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
+    labels.setPadding(dp(8), dp(8), dp(8), dp(8));
+    profileCard.addView(labels);
     LinearLayout seg = new LinearLayout(this);
     seg.setOrientation(LinearLayout.HORIZONTAL);
-    String[][] options = {{"battery", "Battery"}, {"performance", "Performance"}};
+    seg.setPadding(dp(5), dp(8), dp(5), dp(8));
+    String[][] options = {
+      {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
+    };
     for (String[] option : options) {
-      boolean selected = active.equals(option[0]);
-      TextView button = text(option[1], 14, selected ? 0xff102327 : muted);
+      boolean dirtyCustom =
+          "custom".equals(option[0]) && "custom".equals(active) && !customMatches;
+      boolean selected =
+          active.equals(option[0]) && (!"custom".equals(option[0]) || customMatches);
+      TextView button = text(option[1], 14, selected ? 0xff102327 : dirtyCustom ? accent : muted);
       button.setGravity(Gravity.CENTER);
-      button.setBackground(shape(selected ? accent : card, 18));
-      button.setContentDescription(option[1] + " profile");
+      button.setBackground(
+          dirtyCustom
+              ? outlinedRipple(0x3356c8d7, 18, accent)
+              : ripple(selected ? accent : card, 18));
+      button.setContentDescription(
+          option[1] + " profile" + (dirtyCustom ? ", unsaved changes" : ""));
       button.setOnClickListener(v -> applyPreset(option[0]));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(94), dp(40));
-      lp.setMargins(dp(6), 0, 0, 0);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+      lp.setMargins(dp(3), 0, dp(3), 0);
       seg.addView(button, lp);
     }
-    row.addView(seg);
+    profileCard.addView(seg);
+    if (!customMatches && !presetMatches) {
+      LinearLayout saveRow = new LinearLayout(this);
+      saveRow.setGravity(Gravity.CENTER_VERTICAL);
+      saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
+      TextView save = text("Save Current", 14, ink);
+      save.setGravity(Gravity.CENTER);
+      save.setBackground(ripple(card, 14));
+      save.setContentDescription("Save current settings as the Custom profile");
+      save.setOnClickListener(v -> saveCurrentProfile());
+      saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
+      TextView saveHint =
+          text(
+              state.getBoolean("custom_profile_saved", false)
+                  ? "Overwrites saved Custom"
+                  : "Creates saved Custom",
+              11,
+              muted);
+      LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
+      hintParams.setMargins(dp(10), 0, 0, 0);
+      saveRow.addView(saveHint, hintParams);
+      profileCard.addView(saveRow);
+    }
   }
 
   private void display() {
-    profileSegment(group("Profile"));
     LinearLayout l = group("Display & Brightness");
     toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = on("refresh");
+    if (enabled) profileSegment(l);
     l = group("Refresh rate");
     action(
         l,
@@ -582,7 +825,11 @@ public final class MainActivity extends Activity {
           "Per-app refresh controls in system settings",
           false,
           this::openSupportedApps);
-      l = group("Surface and launcher rates");
+      l = group("Surface & animation rates");
+      info(
+          l,
+          "Automatic follows the app/default rate. Surface and launcher selections apply only in"
+              + " their active scene; Battery Saver and thermal limits still apply.");
       displayRate(
           l,
           "lock_rate",
@@ -590,29 +837,27 @@ public final class MainActivity extends Activity {
           "Applies while locked and during wake, unlock, and screen-off animations. AOD remains phone-controlled.");
       displayRate(
           l,
+          "launcher_rate",
+          "Launcher rate",
+          "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
+      animationRate(l);
+      displayRate(
+          l,
           "camera_rate",
           "Camera rate",
           "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
       displayRate(
           l,
-          "launcher_rate",
-          "Launcher rate",
-          "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
-      displayRate(
-          l,
           "shade_rate",
           "Notification shade rate",
-          "Optional rate for the notification shade and Quick Settings. Enable the accessibility service below to detect it.");
+          "Optional service detects when the notification shade is open.",
+          "ACCESS");
       action(
           l,
           "Notification shade accessibility",
-          "Detects the open system window only; it does not read notifications.",
+          "Detects shade state; never reads notifications.",
           false,
           this::openNotificationShadeAccessibility);
-      info(
-          l,
-          "Automatic follows the app/default rate. A selected surface or launcher rate replaces it"
-              + " only in that scene; Battery Saver and thermal limits still apply.");
       l = group("Battery Saver");
       toggle(
           l,
@@ -640,38 +885,6 @@ public final class MainActivity extends Activity {
           "Shorter idle timeout",
           "600 ms instead of 2500 ms for the known default profile; no forced sequence",
           "refresh");
-      toggle(
-          l,
-          "animation",
-          "Animations at the selected rate",
-          "Supported transition paths may exceed the default maximum; thermal and fingerprint"
-              + " policies remain effective",
-          "refresh");
-      final int animCap = state.getInt("animation_cap", 165);
-      action(
-          l,
-          "Animation rate: " + animCap + " Hz",
-          "Ceiling for supported launcher/transition animations; may exceed the default maximum",
-          true,
-          () -> {
-            int selected =
-                animCap == 120 ? 1 : animCap == 90 ? 2 : animCap == 60 ? 3 : 0;
-            new AlertDialog.Builder(this)
-                .setTitle("Animation rate")
-                .setSingleChoiceItems(
-                    new String[] {"165 Hz", "120 Hz", "90 Hz", "60 Hz"},
-                    Math.max(0, selected),
-                    (d, n) -> {
-                      Bundle b = new Bundle();
-                      b.putInt("animation_cap", new int[] {165, 120, 90, 60}[n]);
-                      b.putString("preset", "custom");
-                      write(b);
-                      d.dismiss();
-                      renderPreservingScroll();
-                    })
-                .setNegativeButton("Cancel", null)
-                .show();
-          });
       toggle(
           l,
           "ime",
@@ -785,15 +998,17 @@ public final class MainActivity extends Activity {
 
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
+    LinearLayout settingCard = addSettingCard(group);
     TextView value = text(title + ": " + state.getInt(key, def) + suffix, 14, ink);
-    value.setPadding(0, dp(12), 0, 0);
-    group.addView(value);
+    value.setPadding(dp(12), dp(12), dp(12), 0);
+    settingCard.addView(value);
     SeekBar bar = new SeekBar(this);
+    bar.setPadding(dp(12), bar.getPaddingTop(), dp(12), bar.getPaddingBottom());
     bar.setMax(max - min);
     bar.setProgress(state.getInt(key, def) - min);
     bar.setContentDescription(title);
     bar.setEnabled(on("aod"));
-    group.addView(bar, new LinearLayout.LayoutParams(-1, dp(45)));
+    settingCard.addView(bar, new LinearLayout.LayoutParams(-1, dp(45)));
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           public void onStartTrackingTouch(SeekBar b) {}
@@ -839,15 +1054,15 @@ public final class MainActivity extends Activity {
         });
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(10));
-    group.addView(row);
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
+    addSettingCard(group).addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    labels.addView(text("Show refresh rate", 16, ink));
+    titleWithBadge(labels, "Show refresh rate", "ROOT");
     labels.addView(
         text(
-            "Show the green display refresh-rate indicator in the top-left corner. Root access is"
-                + " required.",
+            "Green indicator in the top-left corner.",
             12,
             muted));
     row.addView(overlay);

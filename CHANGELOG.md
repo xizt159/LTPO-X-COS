@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+## v1.0.4 — 2026-12-21
+
+### Added
+
+- Save and restore a dedicated Custom profile; **Save Current** replaces the saved snapshot, and the current Custom settings are preserved on upgrade when Custom is active.
+- Add a GitHub Releases link to the Help dialog.
+
+### Changed
+
+- Refine the settings interface and interaction feedback for a more consistent experience.
+- Keep profile selection independent of the display-adjustment toggle; clarify Custom state and avoid redundant saves.
+- Migrate the saved animation enable and cap preferences once to a single `animation_rate` value, preserving the existing setting.
+
+### Fixed
+
+- Refresh the Custom profile state after every setting toggle.
+- Queue restoration of promoted OEM launcher-animation votes when Android Battery Saver changes state.
+
+### Release
+
+- Set version to `1.0.4` (`versionCode` `1000004`) so it installs as an update to v1.0.3.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.3 — 2026-12-20
 
 ### Added

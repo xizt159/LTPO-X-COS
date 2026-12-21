@@ -377,7 +377,7 @@ final class AdaptivePolicy {
           public void onReceive(Context c, android.content.Intent i) {
             worker.post(
                 () -> {
-                  BatteryDisplayPolicy.updateBatterySaver(isPowerSaveMode());
+                  updateBatterySaverMode(isPowerSaveMode());
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
                   if (!interactive) {
@@ -394,10 +394,14 @@ final class AdaptivePolicy {
         null,
         worker,
         Context.RECEIVER_NOT_EXPORTED);
-    BatteryDisplayPolicy.updateBatterySaver(isPowerSaveMode());
+    updateBatterySaverMode(isPowerSaveMode());
     powerRegistered = true;
     interactive = isInteractive();
     recompute();
+  }
+
+  static void updateBatterySaverMode(boolean enabled) {
+    if (BatteryDisplayPolicy.updateBatterySaver(enabled)) AnimationPolicy.refresh();
   }
 
   private static boolean powerRegistered;
@@ -563,7 +567,7 @@ final class AdaptivePolicy {
             launcherActive);
     activeSpecialRate = specialRateActive ? requestedRate : 0;
     animationOverrideActive = false;
-    if (launcherScene && Config.refresh("animation") && !activeRequest()) {
+    if (launcherScene && Config.animationEnabled() && !activeRequest()) {
       int animationRate = AnimationPolicy.targetRate();
       if (animationRate > requestedRate) {
         requestedRate = animationRate;
