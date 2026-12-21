@@ -2,16 +2,31 @@
 
 ## Unreleased
 
+## v1.0.4 — 2026-12-21
+
+### Added
+
+- Save and restore a dedicated Custom profile; **Save Current** replaces the saved snapshot, and the current Custom settings are preserved on upgrade when Custom is active.
+- Add a GitHub Releases link to the Help dialog.
+
 ### Changed
 
-- Group **Animation rate** under **Surface & animation rates** and replace its separate enable switch with an **Off** choice.
+- Combine the animation enable switch and rate picker under **Surface & animation rates**, with an **Off** choice.
+- Order the controls as lock screen, launcher, animation, camera, notification shade, and its accessibility shortcut.
+- Add compact **ROOT** / **ACCESS** badges, shorter setting descriptions, and smaller Open/dropdown icons.
+- Add stronger press ripples and consistent insets to section cards and setting rows.
+- Mark Custom as modified when current profile settings differ from the saved snapshot; hide **Save Current** when they match.
 - Migrate the saved animation enable and cap preferences once to a single `animation_rate` value, preserving the existing setting.
-- Add compact requirement badges, smaller row icons, and a GitHub Releases link in the help dialog.
-- Save a restorable Custom profile; **Save Current** explicitly overwrites its saved settings.
 
 ### Fixed
 
+- Refresh the Custom profile state after every setting toggle.
 - Queue restoration of promoted OEM launcher-animation votes when Android Battery Saver changes state.
+
+### Release
+
+- Set version to `1.0.4` (`versionCode` `1000004`) so it installs as an update to v1.0.3.
+- The release must be signed with the same key as existing installations.
 
 ## v1.0.3 — 2026-12-20
 
