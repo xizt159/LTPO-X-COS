@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Queue restoration of promoted OEM launcher-animation votes when Android Battery Saver changes state, preventing stale refresh-rate requests from persisting across overnight saver transitions.
+
 ## v1.0.3 — 2026-12-20
 
 ### Added
