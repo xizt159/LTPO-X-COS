@@ -514,12 +514,8 @@ public final class MainActivity extends Activity {
               expanded ? "Show information" : "Hide information. " + message);
           disclosure.setGravity(
               expanded ? Gravity.CENTER_VERTICAL | Gravity.START : Gravity.TOP | Gravity.START);
-          LinearLayout.LayoutParams params =
-              (LinearLayout.LayoutParams) disclosure.getLayoutParams();
-          params.width = expanded ? -2 : -1;
-          disclosure.setLayoutParams(params);
         });
-    settingCard.addView(disclosure, new LinearLayout.LayoutParams(-2, -2));
+    settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
   }
 
   private CharSequence infoText(String message) {
