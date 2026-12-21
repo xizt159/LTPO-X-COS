@@ -309,14 +309,14 @@ public final class MainActivity extends Activity {
 
   private RippleDrawable ripple(int color, int radius) {
     return new RippleDrawable(
-        ColorStateList.valueOf(0x26000000), shape(color, radius), shape(Color.WHITE, radius));
+        ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
   }
 
   private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
     GradientDrawable content = shape(color, radius);
     content.setStroke(dp(1), strokeColor);
     return new RippleDrawable(
-        ColorStateList.valueOf(0x26000000), content, shape(Color.WHITE, radius));
+        ColorStateList.valueOf(0x33000000), content, shape(Color.WHITE, radius));
   }
 
   private TextView text(String value, int size, int color) {
@@ -344,7 +344,7 @@ public final class MainActivity extends Activity {
       return;
     }
     LinearLayout titleRow = new LinearLayout(this);
-    titleRow.setGravity(Gravity.CENTER_VERTICAL);
+    titleRow.setBaselineAligned(true);
     TextView label = text(title, 16, ink);
     titleRow.addView(label, new LinearLayout.LayoutParams(-2, -2));
     TextView chip = badge(requirement);
@@ -457,7 +457,7 @@ public final class MainActivity extends Activity {
   private LinearLayout group(String title) {
     body.addView(text(title, 14, muted));
     LinearLayout l = vertical();
-    l.setPadding(dp(16), dp(7), dp(16), dp(7));
+    l.setPadding(dp(8), dp(8), dp(8), dp(8));
     l.setBackground(shape(card, 24));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(0, dp(7), 0, dp(20));
@@ -467,14 +467,14 @@ public final class MainActivity extends Activity {
 
   private void info(LinearLayout group, String message) {
     TextView t = text(message, 13, muted);
-    t.setPadding(0, dp(8), 0, dp(10));
+    t.setPadding(dp(8), dp(8), dp(8), dp(8));
     group.addView(t);
   }
 
   private void toggle(LinearLayout group, String key, String title, String summary, String master) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(10));
+    row.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
     group.addView(row);
     LinearLayout labels = vertical();
@@ -492,7 +492,7 @@ public final class MainActivity extends Activity {
     sw.setOnCheckedChangeListener(
         (button, value) -> {
           save(key, value);
-          if (master == null) renderPreservingScroll();
+          renderPreservingScroll();
         });
     row.setOnClickListener(
         v -> {
@@ -514,7 +514,7 @@ public final class MainActivity extends Activity {
       Runnable click) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(10));
+    row.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
     group.addView(row);
     LinearLayout labels = vertical();
@@ -631,10 +631,11 @@ public final class MainActivity extends Activity {
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
-    labels.setPadding(0, dp(8), 0, dp(8));
+    labels.setPadding(dp(8), dp(8), dp(8), dp(8));
     group.addView(labels);
     LinearLayout seg = new LinearLayout(this);
     seg.setOrientation(LinearLayout.HORIZONTAL);
+    seg.setPadding(dp(5), dp(8), dp(5), dp(8));
     String[][] options = {
       {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
     };
@@ -660,7 +661,7 @@ public final class MainActivity extends Activity {
     if (!customMatches) {
       LinearLayout saveRow = new LinearLayout(this);
       saveRow.setGravity(Gravity.CENTER_VERTICAL);
-      saveRow.setPadding(0, dp(8), 0, dp(4));
+      saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
       TextView save = text("Save Current", 14, ink);
       save.setGravity(Gravity.CENTER);
       save.setBackground(ripple(card, 14));
@@ -920,9 +921,10 @@ public final class MainActivity extends Activity {
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
     TextView value = text(title + ": " + state.getInt(key, def) + suffix, 14, ink);
-    value.setPadding(0, dp(12), 0, 0);
+    value.setPadding(dp(8), dp(12), dp(8), 0);
     group.addView(value);
     SeekBar bar = new SeekBar(this);
+    bar.setPadding(dp(8), bar.getPaddingTop(), dp(8), bar.getPaddingBottom());
     bar.setMax(max - min);
     bar.setProgress(state.getInt(key, def) - min);
     bar.setContentDescription(title);
@@ -973,7 +975,7 @@ public final class MainActivity extends Activity {
         });
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(10));
+    row.setPadding(dp(8), dp(8), dp(8), dp(8));
     row.setBackground(ripple(Color.TRANSPARENT, 12));
     group.addView(row);
     LinearLayout labels = vertical();
