@@ -196,14 +196,13 @@ final class Config {
         : 90;
   }
 
-  /** One-tap battery/performance preset. Manual edits set the preset to "custom". */
+  /** Battery/performance profile values; display-adjustment enablement is independent. */
   static Bundle preset(String name) {
     boolean battery = "battery".equals(name);
     Bundle b = new Bundle();
     b.putString("preset", battery ? "battery" : "performance");
     b.putInt("rate", battery ? 120 : 165);
     b.putInt("animation_rate", battery ? 90 : 165);
-    b.putBoolean("refresh", true);
     b.putBoolean("fast_idle", true);
     b.putBoolean("tables", true);
     b.putBoolean("low_light", true);

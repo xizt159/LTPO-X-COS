@@ -271,7 +271,7 @@ public final class MainActivity extends Activity {
   private void save(String key, boolean val) {
     Bundle b = new Bundle();
     b.putBoolean(key, val);
-    b.putString("preset", "custom");
+    if (!"refresh".equals(key)) b.putString("preset", "custom");
     write(b);
   }
 
@@ -684,11 +684,12 @@ public final class MainActivity extends Activity {
     final String active = state.getString("preset", "custom");
     final boolean customMatches = state.getBoolean("custom_profile_matches", false);
     final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
+    LinearLayout profileCard = addSettingCard(group);
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
     labels.setPadding(dp(8), dp(8), dp(8), dp(8));
-    group.addView(labels);
+    profileCard.addView(labels);
     LinearLayout seg = new LinearLayout(this);
     seg.setOrientation(LinearLayout.HORIZONTAL);
     seg.setPadding(dp(5), dp(8), dp(5), dp(8));
@@ -713,7 +714,7 @@ public final class MainActivity extends Activity {
       lp.setMargins(dp(3), 0, dp(3), 0);
       seg.addView(button, lp);
     }
-    group.addView(seg);
+    profileCard.addView(seg);
     if (!customMatches && !presetMatches) {
       LinearLayout saveRow = new LinearLayout(this);
       saveRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -734,15 +735,15 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
       hintParams.setMargins(dp(10), 0, 0, 0);
       saveRow.addView(saveHint, hintParams);
-      group.addView(saveRow);
+      profileCard.addView(saveRow);
     }
   }
 
   private void display() {
-    profileSegment(group("Profile"));
     LinearLayout l = group("Display & Brightness");
     toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = on("refresh");
+    if (enabled) profileSegment(l);
     l = group("Refresh rate");
     action(
         l,

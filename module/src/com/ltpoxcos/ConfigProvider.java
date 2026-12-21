@@ -9,7 +9,6 @@ import android.os.*;
 /** Public read-only config; writes are restricted to this APK or platform Settings. */
 public final class ConfigProvider extends ContentProvider {
   private static final String[] CUSTOM_PROFILE_BOOLEAN_KEYS = {
-    "refresh",
     "fast_idle",
     "tables",
     "low_light",

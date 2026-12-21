@@ -12,7 +12,7 @@
 ### Changed
 
 - Refine the settings interface and interaction feedback for a more consistent experience.
-- Clarify Custom profile state and avoid redundant saves when settings match a saved profile or built-in preset.
+- Keep profile selection independent of the display-adjustment toggle; clarify Custom state and avoid redundant saves.
 - Migrate the saved animation enable and cap preferences once to a single `animation_rate` value, preserving the existing setting.
 
 ### Fixed
