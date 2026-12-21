@@ -83,6 +83,25 @@ public final class ConfigProvider extends ContentProvider {
     if (!editor.commit()) throw new IllegalStateException("Cannot save custom profile");
   }
 
+  private boolean customProfileMatches(Bundle current) {
+    if (!prefs.getBoolean("custom_profile_saved", false)) return false;
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS) {
+      String savedKey = "custom_profile_" + key;
+      if (!prefs.contains(savedKey)
+          || current.getBoolean(key) != prefs.getBoolean(savedKey, false)) return false;
+    }
+    for (String key : CUSTOM_PROFILE_INTEGER_KEYS) {
+      String savedKey = "custom_profile_" + key;
+      if (!prefs.contains(savedKey)) return false;
+      int saved = prefs.getInt(savedKey, 0);
+      if ("rate".equals(key)) saved = Config.validRate(saved);
+      else if ("animation_rate".equals(key)) saved = Config.validAnimationRate(saved);
+      else saved = validSurfaceRate(saved);
+      if (current.getInt(key) != saved) return false;
+    }
+    return true;
+  }
+
   private void loadCustomProfile() {
     if (!prefs.getBoolean("custom_profile_saved", false))
       throw new IllegalStateException("No custom profile has been saved");
@@ -133,6 +152,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putInt("battery_rate", Config.validRate(prefs.getInt("battery_rate", 120)));
       b.putInt("refresh_cap_rate", Config.validRate(prefs.getInt("refresh_cap_rate", 120)));
       b.putBoolean("custom_profile_saved", prefs.getBoolean("custom_profile_saved", false));
+      b.putBoolean("custom_profile_matches", customProfileMatches(b));
       b.putString("app_profiles", prefs.getString("app_profiles", ""));
       b.putString("apps", prefs.getString("apps", ""));
       return b;

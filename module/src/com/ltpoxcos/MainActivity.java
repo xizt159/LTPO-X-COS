@@ -3,6 +3,7 @@ package com.ltpoxcos;
 import android.app.*;
 import android.content.*;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -13,6 +14,7 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -305,6 +307,18 @@ public final class MainActivity extends Activity {
     return d;
   }
 
+  private RippleDrawable ripple(int color, int radius) {
+    return new RippleDrawable(
+        ColorStateList.valueOf(0x26000000), shape(color, radius), shape(Color.WHITE, radius));
+  }
+
+  private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
+    GradientDrawable content = shape(color, radius);
+    content.setStroke(dp(1), strokeColor);
+    return new RippleDrawable(
+        ColorStateList.valueOf(0x26000000), content, shape(Color.WHITE, radius));
+  }
+
   private TextView text(String value, int size, int color) {
     TextView t = new TextView(this);
     t.setText(value);
@@ -315,12 +329,12 @@ public final class MainActivity extends Activity {
   }
 
   private TextView badge(String value) {
-    TextView badge = text(value, 9, 0xff20505a);
+    TextView badge = text(value, 8, 0xff20505a);
     badge.setTypeface(null, Typeface.BOLD);
     badge.setGravity(Gravity.CENTER);
     badge.setIncludeFontPadding(false);
-    badge.setPadding(dp(6), dp(4), dp(6), dp(4));
-    badge.setBackground(shape(0xffdcebed, 8));
+    badge.setPadding(dp(5), dp(2), dp(5), dp(2));
+    badge.setBackground(shape(0xffdcebed, 7));
     return badge;
   }
 
@@ -383,7 +397,7 @@ public final class MainActivity extends Activity {
     header.addView(rootBadge, rootBadgeParams);
     ImageButton restart = new ImageButton(this);
     restart.setImageDrawable(new ToolbarIcon(ink));
-    restart.setBackground(shape(card, 21));
+    restart.setBackground(ripple(card, 21));
     restart.setContentDescription("Restart scopes (root required)");
     restart.setPadding(dp(11), dp(11), dp(11), dp(11));
     restart.setOnClickListener(v -> restartScopes());
@@ -392,7 +406,7 @@ public final class MainActivity extends Activity {
     helpButton.setIncludeFontPadding(false);
     helpButton.setGravity(Gravity.CENTER);
     helpButton.setPadding(0, 0, 0, 0);
-    helpButton.setBackground(shape(card, 21));
+    helpButton.setBackground(ripple(card, 21));
     helpButton.setContentDescription("Help");
     helpButton.setOnClickListener(v -> help());
     LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(dp(42), dp(42));
@@ -412,7 +426,7 @@ public final class MainActivity extends Activity {
               tab == i ? 0xff102327 : muted);
       t.setGravity(Gravity.CENTER);
       t.setPadding(dp(8), dp(13), dp(8), dp(13));
-      t.setBackground(shape(tab == i ? accent : card, 18));
+      t.setBackground(ripple(tab == i ? accent : card, 18));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
       lp.setMargins(dp(3), 0, dp(3), 0);
       tabs.addView(t, lp);
@@ -461,6 +475,7 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, dp(10), 0, dp(10));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
     group.addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
@@ -500,6 +515,7 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, dp(10), 0, dp(10));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
     group.addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
@@ -611,6 +627,7 @@ public final class MainActivity extends Activity {
 
   private void profileSegment(LinearLayout group) {
     final String active = state.getString("preset", "custom");
+    final boolean customMatches = state.getBoolean("custom_profile_matches", false);
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
@@ -622,37 +639,46 @@ public final class MainActivity extends Activity {
       {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
     };
     for (String[] option : options) {
-      boolean selected = active.equals(option[0]);
-      TextView button = text(option[1], 14, selected ? 0xff102327 : muted);
+      boolean dirtyCustom =
+          "custom".equals(option[0]) && "custom".equals(active) && !customMatches;
+      boolean selected =
+          active.equals(option[0]) && (!"custom".equals(option[0]) || customMatches);
+      TextView button = text(option[1], 14, selected ? 0xff102327 : dirtyCustom ? accent : muted);
       button.setGravity(Gravity.CENTER);
-      button.setBackground(shape(selected ? accent : card, 18));
-      button.setContentDescription(option[1] + " profile");
+      button.setBackground(
+          dirtyCustom
+              ? outlinedRipple(0x3356c8d7, 18, accent)
+              : ripple(selected ? accent : card, 18));
+      button.setContentDescription(
+          option[1] + " profile" + (dirtyCustom ? ", unsaved changes" : ""));
       button.setOnClickListener(v -> applyPreset(option[0]));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
       lp.setMargins(dp(3), 0, dp(3), 0);
       seg.addView(button, lp);
     }
     group.addView(seg);
-    LinearLayout saveRow = new LinearLayout(this);
-    saveRow.setGravity(Gravity.CENTER_VERTICAL);
-    saveRow.setPadding(0, dp(8), 0, dp(4));
-    TextView save = text("Save Current", 14, ink);
-    save.setGravity(Gravity.CENTER);
-    save.setBackground(shape(card, 14));
-    save.setContentDescription("Save current settings as the Custom profile");
-    save.setOnClickListener(v -> saveCurrentProfile());
-    saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
-    TextView saveHint =
-        text(
-            state.getBoolean("custom_profile_saved", false)
-                ? "Overwrites saved Custom"
-                : "Creates saved Custom",
-            11,
-            muted);
-    LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
-    hintParams.setMargins(dp(10), 0, 0, 0);
-    saveRow.addView(saveHint, hintParams);
-    group.addView(saveRow);
+    if (!customMatches) {
+      LinearLayout saveRow = new LinearLayout(this);
+      saveRow.setGravity(Gravity.CENTER_VERTICAL);
+      saveRow.setPadding(0, dp(8), 0, dp(4));
+      TextView save = text("Save Current", 14, ink);
+      save.setGravity(Gravity.CENTER);
+      save.setBackground(ripple(card, 14));
+      save.setContentDescription("Save current settings as the Custom profile");
+      save.setOnClickListener(v -> saveCurrentProfile());
+      saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
+      TextView saveHint =
+          text(
+              state.getBoolean("custom_profile_saved", false)
+                  ? "Overwrites saved Custom"
+                  : "Creates saved Custom",
+              11,
+              muted);
+      LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
+      hintParams.setMargins(dp(10), 0, 0, 0);
+      saveRow.addView(saveHint, hintParams);
+      group.addView(saveRow);
+    }
   }
 
   private void display() {
@@ -721,6 +747,10 @@ public final class MainActivity extends Activity {
           false,
           this::openSupportedApps);
       l = group("Surface & animation rates");
+      info(
+          l,
+          "Automatic follows the app/default rate. Surface and launcher selections apply only in"
+              + " their active scene; Battery Saver and thermal limits still apply.");
       displayRate(
           l,
           "lock_rate",
@@ -728,31 +758,27 @@ public final class MainActivity extends Activity {
           "Applies while locked and during wake, unlock, and screen-off animations. AOD remains phone-controlled.");
       displayRate(
           l,
-          "camera_rate",
-          "Camera rate",
-          "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
-      displayRate(
-          l,
           "launcher_rate",
           "Launcher rate",
           "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
+      animationRate(l);
+      displayRate(
+          l,
+          "camera_rate",
+          "Camera rate",
+          "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
       displayRate(
           l,
           "shade_rate",
           "Notification shade rate",
           "Optional service detects when the notification shade is open.",
           "ACCESS");
-      animationRate(l);
       action(
           l,
           "Notification shade accessibility",
           "Detects shade state; never reads notifications.",
           false,
           this::openNotificationShadeAccessibility);
-      info(
-          l,
-          "Automatic follows the app/default rate. A selected surface or launcher rate replaces it"
-              + " only in that scene; Battery Saver and thermal limits still apply.");
       l = group("Battery Saver");
       toggle(
           l,
@@ -948,6 +974,7 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, dp(10), 0, dp(10));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
     group.addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
