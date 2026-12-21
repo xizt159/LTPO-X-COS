@@ -14,8 +14,28 @@ public final class ConfigProvider extends ContentProvider {
   @Override
   public boolean onCreate() {
     prefs = getContext().createDeviceProtectedStorageContext().getSharedPreferences("display", 0);
+    migrateAnimationRate();
     migrateSurfaceRates();
     return true;
+  }
+
+  private void migrateAnimationRate() {
+    if (prefs.contains("animation_rate")) return;
+    int legacyRate = Math.max(60, Math.min(165, prefs.getInt("animation_cap", 90)));
+    if (legacyRate != 60
+        && legacyRate != 90
+        && legacyRate != 120
+        && legacyRate != 144
+        && legacyRate != 165) legacyRate = 165;
+    int rate = prefs.getBoolean("animation", true) ? legacyRate : 0;
+    boolean saved =
+        prefs
+            .edit()
+            .putInt("animation_rate", rate)
+            .remove("animation")
+            .remove("animation_cap")
+            .commit();
+    if (!saved) throw new IllegalStateException("Cannot migrate animation rate");
   }
 
   private void migrateSurfaceRates() {
@@ -47,7 +67,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putInt("camera_rate", validSurfaceRate(prefs.getInt("camera_rate", 0)));
       b.putInt("shade_rate", validSurfaceRate(prefs.getInt("shade_rate", 0)));
       b.putInt("launcher_rate", validSurfaceRate(prefs.getInt("launcher_rate", 0)));
-      b.putInt("animation_cap", Config.validRate(prefs.getInt("animation_cap", 90)));
+      b.putInt("animation_rate", Config.validAnimationRate(prefs.getInt("animation_rate", 90)));
       b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
       b.putInt("bright", prefs.getInt("bright", 160));
@@ -155,13 +175,16 @@ public final class ConfigProvider extends ContentProvider {
     if (extras.containsKey("preset"))
       e.putString("preset", extras.getString("preset", "custom"));
     if (owner) {
-      for (String k : new String[] {"dark", "bright", "multiplier", "fixed", "animation_cap"})
+      for (String k : new String[] {"dark", "bright", "multiplier", "fixed"})
         if (extras.containsKey(k))
           e.putInt(
               k,
               Math.max(
                   k.equals("multiplier") ? 25 : k.equals("fixed") ? 2 : 1,
                   Math.min(k.equals("multiplier") ? 300 : 255, extras.getInt(k))));
+      if (extras.containsKey("animation_rate"))
+        e.putInt(
+            "animation_rate", Config.validAnimationRate(extras.getInt("animation_rate")));
       if (extras.containsKey("battery_threshold"))
         e.putInt(
             "battery_threshold", Math.max(5, Math.min(50, extras.getInt("battery_threshold"))));

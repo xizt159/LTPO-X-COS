@@ -567,7 +567,7 @@ final class AdaptivePolicy {
             launcherActive);
     activeSpecialRate = specialRateActive ? requestedRate : 0;
     animationOverrideActive = false;
-    if (launcherScene && Config.refresh("animation") && !activeRequest()) {
+    if (launcherScene && Config.animationEnabled() && !activeRequest()) {
       int animationRate = AnimationPolicy.targetRate();
       if (animationRate > requestedRate) {
         requestedRate = animationRate;

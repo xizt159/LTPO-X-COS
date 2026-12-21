@@ -14,7 +14,6 @@ final class Config {
     "low_light",
     "tables",
     "fast_idle",
-    "animation",
     "ime",
     "video",
     "menu",
@@ -40,7 +39,7 @@ final class Config {
     "shade_open"
   };
   static final boolean[] DEFAULTS = {
-    true, true, true, true, true, true, true, true, false, false, false, false, true, true, true,
+    true, true, true, true, true, true, true, false, false, false, false, true, true, true,
     true, false, false, false, false, false, false, false, true, false, true, true, false
   };
   private static volatile Bundle values = new Bundle();
@@ -183,8 +182,18 @@ final class Config {
     return "battery".equals(p) || "performance".equals(p) ? p : "custom";
   }
 
-  static int animationCap() {
-    return validRate(number("animation_cap", 90, 60, 165));
+  static int animationRate() {
+    return validAnimationRate(values.getInt("animation_rate", 90));
+  }
+
+  static boolean animationEnabled() {
+    return on("refresh") && animationRate() > 0;
+  }
+
+  static int validAnimationRate(int rate) {
+    return rate == 0 || rate == 60 || rate == 90 || rate == 120 || rate == 144 || rate == 165
+        ? rate
+        : 90;
   }
 
   /** One-tap battery/performance preset. Manual edits set the preset to "custom". */
@@ -193,9 +202,8 @@ final class Config {
     Bundle b = new Bundle();
     b.putString("preset", battery ? "battery" : "performance");
     b.putInt("rate", battery ? 120 : 165);
-    b.putInt("animation_cap", battery ? 90 : 165);
+    b.putInt("animation_rate", battery ? 90 : 165);
     b.putBoolean("refresh", true);
-    b.putBoolean("animation", true);
     b.putBoolean("fast_idle", true);
     b.putBoolean("tables", true);
     b.putBoolean("low_light", true);

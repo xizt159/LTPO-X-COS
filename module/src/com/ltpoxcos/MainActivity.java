@@ -459,9 +459,8 @@ public final class MainActivity extends Activity {
   }
 
   private void animationRate(LinearLayout group) {
-    boolean enabled = state.getBoolean("animation", Config.defaultOn("animation"));
-    int current = state.getInt("animation_cap", 90);
-    String currentLabel = enabled ? current + " Hz" : "Off";
+    int current = state.getInt("animation_rate", 90);
+    String currentLabel = current == 0 ? "Off" : current + " Hz";
     action(
         group,
         "Animation rate: " + currentLabel,
@@ -469,10 +468,10 @@ public final class MainActivity extends Activity {
             + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
         true,
         () -> {
-          int[] rates = {165, 120, 90, 60};
-          String[] choices = {"Off", "165 Hz", "120 Hz", "90 Hz", "60 Hz"};
+          int[] rates = {165, 144, 120, 90, 60};
+          String[] choices = {"Off", "165 Hz", "144 Hz", "120 Hz", "90 Hz", "60 Hz"};
           int selected = 0;
-          if (enabled) {
+          if (current != 0) {
             selected = 1;
             for (int i = 0; i < rates.length; i++) {
               if (rates[i] == current) selected = i + 1;
@@ -485,8 +484,7 @@ public final class MainActivity extends Activity {
                   selected,
                   (dialog, index) -> {
                     Bundle update = new Bundle();
-                    update.putBoolean("animation", index != 0);
-                    if (index != 0) update.putInt("animation_cap", rates[index - 1]);
+                    update.putInt("animation_rate", index == 0 ? 0 : rates[index - 1]);
                     update.putString("preset", "custom");
                     write(update);
                     dialog.dismiss();
@@ -621,7 +619,7 @@ public final class MainActivity extends Activity {
           "Per-app refresh controls in system settings",
           false,
           this::openSupportedApps);
-      l = group("Surface, launcher, and animation rates");
+      l = group("Surface & animation rates");
       displayRate(
           l,
           "lock_rate",

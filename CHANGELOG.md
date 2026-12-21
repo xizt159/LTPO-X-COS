@@ -4,7 +4,8 @@
 
 ### Changed
 
-- Combine the animation enable switch and rate picker into one **Animation rate** selector with an **Off** option, grouped with surface and launcher rates.
+- Group **Animation rate** under **Surface & animation rates** and replace its separate enable switch with an **Off** choice.
+- Migrate the saved animation enable and cap preferences once to a single `animation_rate` value, preserving the existing setting.
 
 ### Fixed
 
