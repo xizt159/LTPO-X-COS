@@ -6,6 +6,8 @@
 
 - Group **Animation rate** under **Surface & animation rates** and replace its separate enable switch with an **Off** choice.
 - Migrate the saved animation enable and cap preferences once to a single `animation_rate` value, preserving the existing setting.
+- Add compact requirement badges, smaller row icons, and a GitHub Releases link in the help dialog.
+- Save a restorable Custom profile; **Save Current** explicitly overwrites its saved settings.
 
 ### Fixed
 

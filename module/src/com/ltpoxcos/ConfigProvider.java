@@ -8,6 +8,21 @@ import android.os.*;
 
 /** Public read-only config; writes are restricted to this APK or platform Settings. */
 public final class ConfigProvider extends ContentProvider {
+  private static final String[] CUSTOM_PROFILE_BOOLEAN_KEYS = {
+    "refresh",
+    "fast_idle",
+    "tables",
+    "low_light",
+    "video",
+    "ime",
+    "disable_ltpo",
+    "battery_saver_cap",
+    "lock_camera_120",
+    "gate144"
+  };
+  private static final String[] CUSTOM_PROFILE_INTEGER_KEYS = {
+    "rate", "animation_rate", "lock_rate", "camera_rate", "launcher_rate"
+  };
   private android.content.SharedPreferences prefs;
   private static volatile boolean shadeOpen;
 
@@ -16,6 +31,7 @@ public final class ConfigProvider extends ContentProvider {
     prefs = getContext().createDeviceProtectedStorageContext().getSharedPreferences("display", 0);
     migrateAnimationRate();
     migrateSurfaceRates();
+    migrateCustomProfile();
     return true;
   }
 
@@ -50,6 +66,45 @@ public final class ConfigProvider extends ContentProvider {
     if (!editor.commit()) throw new IllegalStateException("Cannot migrate lock/camera rates");
   }
 
+  private void migrateCustomProfile() {
+    if (prefs.getBoolean("custom_profile_saved", false)
+        || !"custom".equals(prefs.getString("preset", "custom"))) return;
+    saveCustomProfile(call("read", null, null), false);
+  }
+
+  private void saveCustomProfile(Bundle current, boolean selectCustom) {
+    android.content.SharedPreferences.Editor editor = prefs.edit();
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS)
+      editor.putBoolean("custom_profile_" + key, current.getBoolean(key));
+    for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
+      editor.putInt("custom_profile_" + key, current.getInt(key));
+    editor.putBoolean("custom_profile_saved", true);
+    if (selectCustom) editor.putString("preset", "custom");
+    if (!editor.commit()) throw new IllegalStateException("Cannot save custom profile");
+  }
+
+  private void loadCustomProfile() {
+    if (!prefs.getBoolean("custom_profile_saved", false))
+      throw new IllegalStateException("No custom profile has been saved");
+    android.content.SharedPreferences.Editor editor = prefs.edit();
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS)
+      editor.putBoolean(
+          key,
+          prefs.getBoolean(
+              "custom_profile_" + key,
+              key.equals("battery_saver_cap")
+                  ? prefs.getBoolean("battery_profile", false)
+                  : Config.defaultOn(key)));
+    editor.putInt("rate", Config.validRate(prefs.getInt("custom_profile_rate", 165)));
+    editor.putInt(
+        "animation_rate",
+        Config.validAnimationRate(prefs.getInt("custom_profile_animation_rate", 90)));
+    for (String key : new String[] {"lock_rate", "camera_rate", "launcher_rate"})
+      editor.putInt(key, validSurfaceRate(prefs.getInt("custom_profile_" + key, 0)));
+    editor.putString("preset", "custom");
+    if (!editor.commit()) throw new IllegalStateException("Cannot restore custom profile");
+  }
+
   @Override
   public synchronized Bundle call(String method, String arg, Bundle extras) {
     if ("read".equals(method)) {
@@ -77,6 +132,7 @@ public final class ConfigProvider extends ContentProvider {
           "battery_threshold", Math.max(5, Math.min(50, prefs.getInt("battery_threshold", 20))));
       b.putInt("battery_rate", Config.validRate(prefs.getInt("battery_rate", 120)));
       b.putInt("refresh_cap_rate", Config.validRate(prefs.getInt("refresh_cap_rate", 120)));
+      b.putBoolean("custom_profile_saved", prefs.getBoolean("custom_profile_saved", false));
       b.putString("app_profiles", prefs.getString("app_profiles", ""));
       b.putString("apps", prefs.getString("apps", ""));
       return b;
@@ -130,8 +186,13 @@ public final class ConfigProvider extends ContentProvider {
     }
     if ((!"write".equals(method)
             && !"app_profile".equals(method)
-            && !"reset_profiles".equals(method))
-        || extras == null) throw new IllegalArgumentException("Unsupported call");
+            && !"reset_profiles".equals(method)
+            && !"save_custom_profile".equals(method)
+            && !"load_custom_profile".equals(method))
+        || (extras == null
+            && !"save_custom_profile".equals(method)
+            && !"load_custom_profile".equals(method)))
+      throw new IllegalArgumentException("Unsupported call");
     int uid = Binder.getCallingUid();
     boolean owner = uid == android.os.Process.myUid();
     boolean settings = false;
@@ -146,6 +207,14 @@ public final class ConfigProvider extends ContentProvider {
     if (!owner && !settings)
       throw new SecurityException(
           "Configuration is writable only by its owner / platform Settings");
+    if ("save_custom_profile".equals(method) || "load_custom_profile".equals(method)) {
+      if (!owner) throw new SecurityException("Custom profiles are restricted to this app");
+      if ("save_custom_profile".equals(method))
+        saveCustomProfile(call("read", null, null), true);
+      else loadCustomProfile();
+      getContext().getContentResolver().notifyChange(Config.URI, null);
+      return call("read", null, null);
+    }
     android.content.SharedPreferences.Editor e = prefs.edit();
     if ("app_profile".equals(method)) {
       String encoded =

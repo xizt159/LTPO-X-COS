@@ -86,7 +86,19 @@ public final class MainActivity extends Activity {
                 + " overlapping display modules. AOD availability changes may require reopening its"
                 + " settings or restarting its scopes.")
         .setPositiveButton("Close", null)
+        .setNeutralButton("GitHub Releases", (dialog, which) -> openReleases())
         .show();
+  }
+
+  private void openReleases() {
+    try {
+      startActivity(
+          new Intent(
+              Intent.ACTION_VIEW,
+              android.net.Uri.parse("https://github.com/xizt159/LTPO-X-COS/releases")));
+    } catch (ActivityNotFoundException error) {
+      Toast.makeText(this, "No app is available to open GitHub Releases.", Toast.LENGTH_LONG).show();
+    }
   }
 
   private void openSupportedApps() {
@@ -259,7 +271,25 @@ public final class MainActivity extends Activity {
   }
 
   private void applyPreset(String preset) {
-    write(Config.preset(preset));
+    if ("custom".equals(preset)) {
+      if (!state.getBoolean("custom_profile_saved", false)) {
+        Toast.makeText(this, "Save a Custom profile first.", Toast.LENGTH_LONG).show();
+        return;
+      }
+      state =
+          getContentResolver()
+              .call(Config.URI, "load_custom_profile", null, null);
+      if (state == null) throw new IllegalStateException("Could not load custom profile");
+    } else {
+      write(Config.preset(preset));
+    }
+    renderPreservingScroll();
+  }
+
+  private void saveCurrentProfile() {
+    state = getContentResolver().call(Config.URI, "save_custom_profile", null, null);
+    if (state == null) throw new IllegalStateException("Could not save custom profile");
+    Toast.makeText(this, "Custom profile saved.", Toast.LENGTH_SHORT).show();
     renderPreservingScroll();
   }
 
@@ -282,6 +312,32 @@ public final class MainActivity extends Activity {
     t.setTextColor(color);
     t.setPadding(0, dp(3), 0, dp(3));
     return t;
+  }
+
+  private TextView badge(String value) {
+    TextView badge = text(value, 9, 0xff20505a);
+    badge.setTypeface(null, Typeface.BOLD);
+    badge.setGravity(Gravity.CENTER);
+    badge.setIncludeFontPadding(false);
+    badge.setPadding(dp(6), dp(4), dp(6), dp(4));
+    badge.setBackground(shape(0xffdcebed, 8));
+    return badge;
+  }
+
+  private void titleWithBadge(LinearLayout labels, String title, String requirement) {
+    if (requirement == null) {
+      labels.addView(text(title, 16, ink));
+      return;
+    }
+    LinearLayout titleRow = new LinearLayout(this);
+    titleRow.setGravity(Gravity.CENTER_VERTICAL);
+    TextView label = text(title, 16, ink);
+    titleRow.addView(label, new LinearLayout.LayoutParams(-2, -2));
+    TextView chip = badge(requirement);
+    LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, -2);
+    chipParams.setMargins(dp(7), 0, 0, 0);
+    titleRow.addView(chip, chipParams);
+    labels.addView(titleRow);
   }
 
   private LinearLayout vertical() {
@@ -320,10 +376,15 @@ public final class MainActivity extends Activity {
     title.setPadding(0, 0, 0, 0);
     title.setGravity(Gravity.CENTER_VERTICAL);
     header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1));
+    TextView rootBadge = badge("ROOT");
+    LinearLayout.LayoutParams rootBadgeParams =
+        new LinearLayout.LayoutParams(-2, -2);
+    rootBadgeParams.setMargins(0, 0, dp(6), 0);
+    header.addView(rootBadge, rootBadgeParams);
     ImageButton restart = new ImageButton(this);
     restart.setImageDrawable(new ToolbarIcon(ink));
     restart.setBackground(shape(card, 21));
-    restart.setContentDescription("Restart scopes");
+    restart.setContentDescription("Restart scopes (root required)");
     restart.setPadding(dp(11), dp(11), dp(11), dp(11));
     restart.setOnClickListener(v -> restartScopes());
     header.addView(restart, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -426,13 +487,23 @@ public final class MainActivity extends Activity {
 
   private void action(
       LinearLayout group, String title, String subtitle, boolean selection, Runnable click) {
+    action(group, title, subtitle, selection, null, click);
+  }
+
+  private void action(
+      LinearLayout group,
+      String title,
+      String subtitle,
+      boolean selection,
+      String requirement,
+      Runnable click) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, dp(10), 0, dp(10));
     group.addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    labels.addView(text(title, 16, ink));
+    titleWithBadge(labels, title, requirement);
     labels.addView(text(subtitle, 12, muted));
     View mark;
     if (selection) {
@@ -441,21 +512,32 @@ public final class MainActivity extends Activity {
       icon.setContentDescription("Select");
       mark = icon;
     } else {
-      TextView icon = text("↗", 24, ink);
+      TextView icon = text("↗", 20, ink);
       icon.setIncludeFontPadding(false);
       icon.setGravity(Gravity.CENTER);
       icon.setPadding(0, 0, 0, 0);
       icon.setContentDescription("Open");
       mark = icon;
     }
-    row.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    row.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
     row.setOnClickListener(v -> click.run());
   }
 
   private void displayRate(LinearLayout group, String key, String title, String summary) {
+    displayRate(group, key, title, summary, null);
+  }
+
+  private void displayRate(
+      LinearLayout group, String key, String title, String summary, String requirement) {
     int current = state.getInt(key, 0);
     String currentLabel = current == 0 ? "Automatic" : current + " Hz";
-    action(group, title + ": " + currentLabel, summary, true, () -> selectDisplayRate(key, title));
+    action(
+        group,
+        title + ": " + currentLabel,
+        summary,
+        true,
+        requirement,
+        () -> selectDisplayRate(key, title));
   }
 
   private void animationRate(LinearLayout group) {
@@ -529,17 +611,16 @@ public final class MainActivity extends Activity {
 
   private void profileSegment(LinearLayout group) {
     final String active = state.getString("preset", "custom");
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, dp(6));
-    group.addView(row);
     LinearLayout labels = vertical();
-    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     labels.addView(text("Profile", 16, ink));
-    labels.addView(text("Battery saves power; Performance keeps 165 Hz", 12, muted));
+    labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
+    labels.setPadding(0, dp(8), 0, dp(8));
+    group.addView(labels);
     LinearLayout seg = new LinearLayout(this);
     seg.setOrientation(LinearLayout.HORIZONTAL);
-    String[][] options = {{"battery", "Battery"}, {"performance", "Performance"}};
+    String[][] options = {
+      {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
+    };
     for (String[] option : options) {
       boolean selected = active.equals(option[0]);
       TextView button = text(option[1], 14, selected ? 0xff102327 : muted);
@@ -547,11 +628,31 @@ public final class MainActivity extends Activity {
       button.setBackground(shape(selected ? accent : card, 18));
       button.setContentDescription(option[1] + " profile");
       button.setOnClickListener(v -> applyPreset(option[0]));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(94), dp(40));
-      lp.setMargins(dp(6), 0, 0, 0);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+      lp.setMargins(dp(3), 0, dp(3), 0);
       seg.addView(button, lp);
     }
-    row.addView(seg);
+    group.addView(seg);
+    LinearLayout saveRow = new LinearLayout(this);
+    saveRow.setGravity(Gravity.CENTER_VERTICAL);
+    saveRow.setPadding(0, dp(8), 0, dp(4));
+    TextView save = text("Save Current", 14, ink);
+    save.setGravity(Gravity.CENTER);
+    save.setBackground(shape(card, 14));
+    save.setContentDescription("Save current settings as the Custom profile");
+    save.setOnClickListener(v -> saveCurrentProfile());
+    saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
+    TextView saveHint =
+        text(
+            state.getBoolean("custom_profile_saved", false)
+                ? "Overwrites saved Custom"
+                : "Creates saved Custom",
+            11,
+            muted);
+    LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
+    hintParams.setMargins(dp(10), 0, 0, 0);
+    saveRow.addView(saveHint, hintParams);
+    group.addView(saveRow);
   }
 
   private void display() {
@@ -639,12 +740,13 @@ public final class MainActivity extends Activity {
           l,
           "shade_rate",
           "Notification shade rate",
-          "Optional rate for the notification shade and Quick Settings. Enable the accessibility service below to detect it.");
+          "Optional service detects when the notification shade is open.",
+          "ACCESS");
       animationRate(l);
       action(
           l,
           "Notification shade accessibility",
-          "Detects the open system window only; it does not read notifications.",
+          "Detects shade state; never reads notifications.",
           false,
           this::openNotificationShadeAccessibility);
       info(
@@ -849,11 +951,10 @@ public final class MainActivity extends Activity {
     group.addView(row);
     LinearLayout labels = vertical();
     row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    labels.addView(text("Show refresh rate", 16, ink));
+    titleWithBadge(labels, "Show refresh rate", "ROOT");
     labels.addView(
         text(
-            "Show the green display refresh-rate indicator in the top-left corner. Root access is"
-                + " required.",
+            "Green indicator in the top-left corner.",
             12,
             muted));
     row.addView(overlay);
