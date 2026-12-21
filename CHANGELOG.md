@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- Combine the animation enable switch and rate picker into one **Animation rate** selector with an **Off** option, grouped with surface and launcher rates.
+
 ### Fixed
 
-- Queue restoration of promoted OEM launcher-animation votes when Android Battery Saver changes state, preventing stale refresh-rate requests from persisting across overnight saver transitions.
+- Queue restoration of promoted OEM launcher-animation votes when Android Battery Saver changes state.
 
 ## v1.0.3 — 2026-12-20
 

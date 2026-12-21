@@ -458,6 +458,45 @@ public final class MainActivity extends Activity {
     action(group, title + ": " + currentLabel, summary, true, () -> selectDisplayRate(key, title));
   }
 
+  private void animationRate(LinearLayout group) {
+    boolean enabled = state.getBoolean("animation", Config.defaultOn("animation"));
+    int current = state.getInt("animation_cap", 90);
+    String currentLabel = enabled ? current + " Hz" : "Off";
+    action(
+        group,
+        "Animation rate: " + currentLabel,
+        "Off leaves supported launcher and transition animations to native policy. Otherwise sets"
+            + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
+        true,
+        () -> {
+          int[] rates = {165, 120, 90, 60};
+          String[] choices = {"Off", "165 Hz", "120 Hz", "90 Hz", "60 Hz"};
+          int selected = 0;
+          if (enabled) {
+            selected = 1;
+            for (int i = 0; i < rates.length; i++) {
+              if (rates[i] == current) selected = i + 1;
+            }
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("Animation rate")
+              .setSingleChoiceItems(
+                  choices,
+                  selected,
+                  (dialog, index) -> {
+                    Bundle update = new Bundle();
+                    update.putBoolean("animation", index != 0);
+                    if (index != 0) update.putInt("animation_cap", rates[index - 1]);
+                    update.putString("preset", "custom");
+                    write(update);
+                    dialog.dismiss();
+                    renderPreservingScroll();
+                  })
+              .setNegativeButton("Cancel", null)
+              .show();
+        });
+  }
+
   private void selectDisplayRate(String key, String title) {
     int current = state.getInt(key, 0);
     String[] choices = new String[hz.length + 1];
@@ -582,7 +621,7 @@ public final class MainActivity extends Activity {
           "Per-app refresh controls in system settings",
           false,
           this::openSupportedApps);
-      l = group("Surface and launcher rates");
+      l = group("Surface, launcher, and animation rates");
       displayRate(
           l,
           "lock_rate",
@@ -603,6 +642,7 @@ public final class MainActivity extends Activity {
           "shade_rate",
           "Notification shade rate",
           "Optional rate for the notification shade and Quick Settings. Enable the accessibility service below to detect it.");
+      animationRate(l);
       action(
           l,
           "Notification shade accessibility",
@@ -640,38 +680,6 @@ public final class MainActivity extends Activity {
           "Shorter idle timeout",
           "600 ms instead of 2500 ms for the known default profile; no forced sequence",
           "refresh");
-      toggle(
-          l,
-          "animation",
-          "Animations at the selected rate",
-          "Supported transition paths may exceed the default maximum; thermal and fingerprint"
-              + " policies remain effective",
-          "refresh");
-      final int animCap = state.getInt("animation_cap", 165);
-      action(
-          l,
-          "Animation rate: " + animCap + " Hz",
-          "Ceiling for supported launcher/transition animations; may exceed the default maximum",
-          true,
-          () -> {
-            int selected =
-                animCap == 120 ? 1 : animCap == 90 ? 2 : animCap == 60 ? 3 : 0;
-            new AlertDialog.Builder(this)
-                .setTitle("Animation rate")
-                .setSingleChoiceItems(
-                    new String[] {"165 Hz", "120 Hz", "90 Hz", "60 Hz"},
-                    Math.max(0, selected),
-                    (d, n) -> {
-                      Bundle b = new Bundle();
-                      b.putInt("animation_cap", new int[] {165, 120, 90, 60}[n]);
-                      b.putString("preset", "custom");
-                      write(b);
-                      d.dismiss();
-                      renderPreservingScroll();
-                    })
-                .setNegativeButton("Cancel", null)
-                .show();
-          });
       toggle(
           l,
           "ime",
