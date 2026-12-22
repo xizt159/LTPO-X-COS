@@ -1,5 +1,5 @@
 """Reproducible Windows SDK build. Requires JDK17+, Python3, Android SDK34+.
-Usage: python build_windows.py --android-jar PATH --build-tools PATH [--out PATH]
+Usage: python scripts/build_windows.py --android-jar PATH --build-tools PATH [--out PATH]
 Self-signed test APK; the local key is never included in source exports.
 """
 import argparse, hashlib, os, subprocess, zipfile
@@ -15,7 +15,7 @@ def main():
     ap.add_argument('--build-tools',required=True,type=Path)
     ap.add_argument('--out',type=Path)
     a=ap.parse_args()
-    root=Path(__file__).resolve().parent
+    root=Path(__file__).resolve().parent.parent
     out=(a.out or root/'out-windows').resolve()
     if (out/'classes').exists():
         raise SystemExit('Use a fresh --out directory; build never recursively deletes files.')

@@ -2,6 +2,7 @@
 # Bump the version: ./scripts/bump.sh patch|minor|major
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
 F="$ROOT/version.properties"
 PART="${1:-patch}"
 
@@ -22,5 +23,5 @@ sed -i.bak "s/^versionName=.*/versionName=$newname/; s/^versionCode=.*/versionCo
 rm -f "$F.bak"
 
 echo "Version: $name ($code) -> $newname ($newcode)"
-echo "Build: ./build.sh"
+echo "Build: ./scripts/build.sh"
 echo "Release: git commit -am \"v$newname\" && git tag v$newname && git push --tags"
