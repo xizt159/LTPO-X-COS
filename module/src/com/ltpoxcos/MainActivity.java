@@ -18,6 +18,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
@@ -736,28 +737,34 @@ public final class MainActivity extends Activity {
       seg.addView(button, lp);
     }
     profileCard.addView(seg);
-    if (!customMatches && !presetMatches) {
-      LinearLayout saveRow = new LinearLayout(this);
-      saveRow.setGravity(Gravity.CENTER_VERTICAL);
-      saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
-      TextView save = text("Save Current", 14, ink);
-      save.setGravity(Gravity.CENTER);
-      save.setBackground(ripple(card, 14));
-      save.setContentDescription("Save current settings as the Custom profile");
-      save.setOnClickListener(v -> saveCurrentProfile());
-      saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
-      TextView saveHint =
-          text(
-              state.getBoolean("custom_profile_saved", false)
-                  ? "Overwrites saved Custom"
-                  : "Creates saved Custom",
-              11,
-              muted);
-      LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
-      hintParams.setMargins(dp(10), 0, 0, 0);
-      saveRow.addView(saveHint, hintParams);
-      profileCard.addView(saveRow);
-    }
+    boolean canSave = !customMatches && !presetMatches;
+    LinearLayout saveRow = new LinearLayout(this);
+    saveRow.setGravity(Gravity.CENTER_VERTICAL);
+    saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
+    TextView save = text("Save Current", 14, ink);
+    save.setGravity(Gravity.CENTER);
+    save.setBackground(ripple(card, 14));
+    save.setEnabled(canSave);
+    save.setAlpha(canSave ? 1f : 0.45f);
+    save.setContentDescription(
+        canSave ? "Save current settings as the Custom profile" : "Current profile is up to date");
+    if (canSave) save.setOnClickListener(v -> saveCurrentProfile());
+    saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
+    TextView saveHint =
+        text(
+            canSave
+                ? state.getBoolean("custom_profile_saved", false)
+                    ? "Overwrites saved Custom"
+                    : "Creates saved Custom"
+                : "No unsaved changes",
+            11,
+            muted);
+    saveHint.setSingleLine(true);
+    saveHint.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
+    hintParams.setMargins(dp(10), 0, 0, 0);
+    saveRow.addView(saveHint, hintParams);
+    profileCard.addView(saveRow);
   }
 
   private void display() {
