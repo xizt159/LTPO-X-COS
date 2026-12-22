@@ -1,11 +1,11 @@
-"""Host JVM regression tests: python run_tests.py [output-directory]."""
+"""Host JVM regression tests: python scripts/run_tests.py [output-directory]."""
 import subprocess
 import sys
 from pathlib import Path
 
 
 def main():
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parent.parent
     output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "test-out"
     output.mkdir(parents=True, exist_ok=True)
 

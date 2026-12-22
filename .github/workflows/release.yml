@@ -109,7 +109,7 @@ jobs:
           echo "ANDROID_JAR=$ANDROID_SDK_ROOT/platforms/android-34/android.jar" >> "$GITHUB_ENV"
       - name: Run host regression suites
         run: |
-          python run_tests.py "$RUNNER_TEMP/test-pure"
+          python scripts/run_tests.py "$RUNNER_TEMP/test-pure"
           python tests/run_lifecycle.py "$RUNNER_TEMP/test-lifecycle"
           python tests/provider_check.py "$RUNNER_TEMP/test-provider"
           python tests/settings_check.py "$RUNNER_TEMP/test-settings"
@@ -133,7 +133,7 @@ jobs:
           OUT: ${{ runner.temp }}/ltpo-x-cos-release-build
           BUILD_TOOLS: ${{ env.ANDROID_HOME }}/build-tools/34.0.0
         run: |
-          APK_NAME="LTPO-X-COS-${RELEASE_TAG}.apk" bash build.sh
+          APK_NAME="LTPO-X-COS-${RELEASE_TAG}.apk" bash scripts/build.sh
       - name: Publish APK asset to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

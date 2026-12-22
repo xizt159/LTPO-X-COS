@@ -3,7 +3,7 @@
 # Requirements: JDK 17+ and Android SDK (build-tools 34+, platform android-34+).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MOD="$ROOT/module"
 VERSION_FILE="$ROOT/version.properties"
 
