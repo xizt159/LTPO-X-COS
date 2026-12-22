@@ -32,6 +32,10 @@ public final class MainActivity extends Activity {
   private boolean refreshRateOverlayUpdating;
   private boolean refreshRateOverlaySyncing;
   private boolean refreshRateOverlayStateLoading;
+  private boolean refreshRateOverlayStateRead;
+  private boolean refreshRateOverlayStateKnown;
+  private boolean refreshRateOverlayEnabled;
+  private boolean refreshRateOverlayRequested;
   private static final String SUPPORTED_APPS_FRAGMENT =
       "com.oplus.settings.feature.display.refreshhigh.ScreenRefreshHighAppNewFragment";
   private static final String REFRESH_RATE_FRAGMENT =
@@ -42,6 +46,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
   }
 
@@ -1077,7 +1082,10 @@ public final class MainActivity extends Activity {
     Switch overlay = new Switch(this);
     refreshRateOverlaySwitch = overlay;
     overlay.setContentDescription("Show refresh rate");
-    overlay.setEnabled(false);
+    overlay.setChecked(
+        refreshRateOverlayUpdating ? refreshRateOverlayRequested : refreshRateOverlayEnabled);
+    overlay.setEnabled(
+        refreshRateOverlayStateRead && !refreshRateOverlayUpdating && !refreshRateOverlayStateLoading);
     overlay.setOnCheckedChangeListener(
         (button, enabled) -> {
           if (!refreshRateOverlaySyncing) setRefreshRateOverlay(overlay, enabled);
@@ -1105,6 +1113,13 @@ public final class MainActivity extends Activity {
   private void syncRefreshRateOverlayState() {
     Switch toggle = refreshRateOverlaySwitch;
     if (toggle == null || refreshRateOverlayUpdating || refreshRateOverlayStateLoading) return;
+    if (refreshRateOverlayStateRead) {
+      refreshRateOverlaySyncing = true;
+      if (refreshRateOverlayStateKnown) toggle.setChecked(refreshRateOverlayEnabled);
+      refreshRateOverlaySyncing = false;
+      toggle.setEnabled(true);
+      return;
+    }
     refreshRateOverlayStateLoading = true;
     toggle.setEnabled(false);
     new Thread(
@@ -1121,10 +1136,16 @@ public final class MainActivity extends Activity {
               runOnUiThread(
                   () -> {
                     refreshRateOverlayStateLoading = false;
+                    refreshRateOverlayStateRead = true;
+                    if (error == null) {
+                      refreshRateOverlayStateKnown = true;
+                      refreshRateOverlayEnabled = actual;
+                    }
                     Switch current = refreshRateOverlaySwitch;
                     if (isFinishing() || current == null) return;
                     refreshRateOverlaySyncing = true;
-                    current.setChecked(actual);
+                    if (refreshRateOverlayStateKnown)
+                      current.setChecked(refreshRateOverlayEnabled);
                     refreshRateOverlaySyncing = false;
                     current.setEnabled(true);
                     if (error != null) {
@@ -1146,6 +1167,7 @@ public final class MainActivity extends Activity {
   private void setRefreshRateOverlay(Switch toggle, boolean enabled) {
     if (refreshRateOverlayUpdating) return;
     refreshRateOverlayUpdating = true;
+    refreshRateOverlayRequested = enabled;
     toggle.setEnabled(false);
     new Thread(
             () -> {
@@ -1159,10 +1181,15 @@ public final class MainActivity extends Activity {
               runOnUiThread(
                   () -> {
                     refreshRateOverlayUpdating = false;
+                    refreshRateOverlayStateRead = true;
+                    if (error == null) {
+                      refreshRateOverlayStateKnown = true;
+                      refreshRateOverlayEnabled = enabled;
+                    }
                     Switch current = refreshRateOverlaySwitch;
                     if (isFinishing() || current == null) return;
                     refreshRateOverlaySyncing = true;
-                    current.setChecked(error == null ? enabled : !enabled);
+                    current.setChecked(refreshRateOverlayEnabled);
                     refreshRateOverlaySyncing = false;
                     current.setEnabled(true);
                     if (error != null) {
