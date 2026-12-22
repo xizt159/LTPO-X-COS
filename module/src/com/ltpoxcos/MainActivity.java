@@ -36,6 +36,7 @@ public final class MainActivity extends Activity {
   private boolean refreshRateOverlayStateKnown;
   private boolean refreshRateOverlayEnabled;
   private boolean refreshRateOverlayRequested;
+  private Runnable pendingToggleRefresh;
   private static final String SUPPORTED_APPS_FRAGMENT =
       "com.oplus.settings.feature.display.refreshhigh.ScreenRefreshHighAppNewFragment";
   private static final String REFRESH_RATE_FRAGMENT =
@@ -371,6 +372,7 @@ public final class MainActivity extends Activity {
   }
 
   private void render() {
+    cancelPendingToggleRefresh();
     refreshRateOverlaySwitch = null;
     profileCard = null;
     load();
@@ -481,6 +483,7 @@ public final class MainActivity extends Activity {
   }
 
   private void renderPreservingScroll() {
+    cancelPendingToggleRefresh();
     ScrollView oldScroll = contentScroll;
     if (oldScroll == null || body == null) {
       render();
@@ -512,6 +515,26 @@ public final class MainActivity extends Activity {
             adjustedScrollY += newProfileCard.getHeight() - priorCardHeight;
           scroll.scrollTo(0, adjustedScrollY);
         });
+  }
+
+  private void cancelPendingToggleRefresh() {
+    Runnable pending = pendingToggleRefresh;
+    pendingToggleRefresh = null;
+    if (pending != null && root != null) root.removeCallbacks(pending);
+  }
+
+  private void scheduleToggleRefresh() {
+    cancelPendingToggleRefresh();
+    if (root == null) {
+      renderPreservingScroll();
+      return;
+    }
+    pendingToggleRefresh =
+        () -> {
+          pendingToggleRefresh = null;
+          renderPreservingScroll();
+        };
+    root.postDelayed(pendingToggleRefresh, 250L);
   }
 
   private LinearLayout group(String title) {
@@ -597,7 +620,8 @@ public final class MainActivity extends Activity {
     sw.setOnCheckedChangeListener(
         (button, value) -> {
           save(key, value);
-          renderPreservingScroll();
+          if ("refresh".equals(key) || "aod".equals(key)) scheduleToggleRefresh();
+          else refreshProfileCard();
         });
     row.setOnClickListener(
         v -> {
@@ -731,10 +755,20 @@ public final class MainActivity extends Activity {
   }
 
   private void profileSegment(LinearLayout group) {
+    profileCard = addSettingCard(group);
+    populateProfileCard(profileCard);
+  }
+
+  private void refreshProfileCard() {
+    if (profileCard == null) return;
+    profileCard.removeAllViews();
+    populateProfileCard(profileCard);
+  }
+
+  private void populateProfileCard(LinearLayout profileCard) {
     final String active = state.getString("preset", "custom");
     final boolean customMatches = state.getBoolean("custom_profile_matches", false);
     final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
-    profileCard = addSettingCard(group);
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
