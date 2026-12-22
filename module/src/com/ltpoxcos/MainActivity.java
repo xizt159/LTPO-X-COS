@@ -642,8 +642,8 @@ public final class MainActivity extends Activity {
             + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
         true,
         () -> {
-          int[] rates = {165, 144, 120, 90, 60};
-          String[] choices = {"Off", "165 Hz", "144 Hz", "120 Hz", "90 Hz", "60 Hz"};
+          int[] rates = {60, 90, 120, 144, 165};
+          String[] choices = {"Off", "60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
           int selected = 0;
           if (current != 0) {
             selected = 1;
