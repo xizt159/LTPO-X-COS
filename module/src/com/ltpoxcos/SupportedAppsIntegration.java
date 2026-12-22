@@ -171,6 +171,10 @@ final class SupportedAppsIntegration {
       SKIPPED_PACKAGE.incrementAndGet();
       return;
     }
+    try {
+      XposedHelpers.callMethod(pref, "refreshUiData");
+    } catch (Throwable ignored) {
+    }
     Context c = row.getContext();
     View sw = toggle instanceof View ? (View) toggle : null;
     if (sw == null) SKIPPED_SWITCH.incrementAndGet();
@@ -202,10 +206,6 @@ final class SupportedAppsIntegration {
     if (label != null) {
       label.setOnClickListener(click);
       label.setClickable(true);
-    }
-    try {
-      XposedHelpers.callMethod(pref, "refreshUiData");
-    } catch (Throwable ignored) {
     }
     APPLIED.incrementAndGet();
   }

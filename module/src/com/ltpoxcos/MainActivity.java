@@ -453,13 +453,35 @@ public final class MainActivity extends Activity {
     body = vertical();
     body.setPadding(dp(20), 0, dp(20), dp(24));
     scroll.addView(body);
+    renderContent();
+  }
+
+  private void renderContent() {
+    LinearLayout currentBody = body;
+    LinearLayout nextBody = vertical();
+    body = nextBody;
+    refreshRateOverlaySwitch = null;
+    profileCard = null;
+    lastSettingGroup = null;
+    lastSettingCard = null;
     if (tab == 0) display();
     else aod();
+    currentBody.removeAllViews();
+    while (nextBody.getChildCount() > 0) {
+      View child = nextBody.getChildAt(0);
+      nextBody.removeViewAt(0);
+      currentBody.addView(child);
+    }
+    body = currentBody;
   }
 
   private void renderPreservingScroll() {
     ScrollView oldScroll = contentScroll;
-    int scrollY = oldScroll == null ? 0 : oldScroll.getScrollY();
+    if (oldScroll == null || body == null) {
+      render();
+      return;
+    }
+    int scrollY = oldScroll.getScrollY();
     LinearLayout oldProfileCard = profileCard;
     int oldProfileCardHeight = oldProfileCard == null ? 0 : oldProfileCard.getHeight();
     int oldProfileCardTop = 0;
@@ -470,8 +492,9 @@ public final class MainActivity extends Activity {
       oldProfileCard.getLocationInWindow(cardLocation);
       oldProfileCardTop = cardLocation[1] - scrollLocation[1] + scrollY;
     }
-    render();
-    ScrollView scroll = contentScroll;
+    load();
+    renderContent();
+    ScrollView scroll = oldScroll;
     LinearLayout newProfileCard = profileCard;
     int priorCardTop = oldProfileCardTop;
     int priorCardHeight = oldProfileCardHeight;
