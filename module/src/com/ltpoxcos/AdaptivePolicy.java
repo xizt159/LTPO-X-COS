@@ -791,6 +791,10 @@ final class AdaptivePolicy {
     launcherPackages = Collections.unmodifiableSet(found);
   }
 
+  static boolean isLauncherPackage(String packageName) {
+    return packageName != null && launcherPackages.contains(packageName);
+  }
+
   static int animationSurfaceRate() {
     return specialRateActive ? activeSpecialRate : 0;
   }

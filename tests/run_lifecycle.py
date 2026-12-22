@@ -39,6 +39,9 @@ files['android/content/Context.java']=files['android/content/Context.java'].repl
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  '  AdaptivePolicy.install(LifecycleTest.class.getClassLoader());',
  '  AdaptivePolicy.install(LifecycleTest.class.getClassLoader());try{Method watch=AdaptivePolicy.class.getDeclaredMethod("watchCameraActivity",android.content.Context.class);watch.setAccessible(true);watch.invoke(null,new android.content.Context());android.app.AppOpsManager.listener.onOpActiveChanged("android:camera",42,"com.example.camera",true);Method inUse=AdaptivePolicy.class.getDeclaredMethod("cameraInUse",String.class);inUse.setAccessible(true);yes((Boolean)inUse.invoke(null,"com.example.camera"));yes(!(Boolean)inUse.invoke(null,"com.example.other"));android.app.AppOpsManager.listener.onOpActiveChanged("android:camera",42,"com.example.camera",false);yes(!(Boolean)inUse.invoke(null,"com.example.camera"));}catch(Exception e){throw new AssertionError(e);}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ '  AnimationPolicy.install(LifecycleTest.class.getClassLoader());',
+ '  set("launcherPackages",new HashSet<>(Arrays.asList("com.android.launcher123","com.android.launcher10303")));\n  AnimationPolicy.install(LifecycleTest.class.getClassLoader());')
 
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
