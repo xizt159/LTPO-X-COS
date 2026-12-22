@@ -16,11 +16,10 @@ public final class ConfigProvider extends ContentProvider {
     "ime",
     "disable_ltpo",
     "battery_saver_cap",
-    "lock_camera_120",
     "gate144"
   };
   private static final String[] CUSTOM_PROFILE_INTEGER_KEYS = {
-    "rate", "animation_rate", "lock_rate", "camera_rate", "launcher_rate"
+    "rate", "animation_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"
   };
   private android.content.SharedPreferences prefs;
   private static volatile boolean shadeOpen;
@@ -130,8 +129,11 @@ public final class ConfigProvider extends ContentProvider {
     editor.putInt(
         "animation_rate",
         Config.validAnimationRate(prefs.getInt("custom_profile_animation_rate", 90)));
-    for (String key : new String[] {"lock_rate", "camera_rate", "launcher_rate"})
-      editor.putInt(key, validSurfaceRate(prefs.getInt("custom_profile_" + key, 0)));
+    for (String key : new String[] {"lock_rate", "camera_rate", "shade_rate", "launcher_rate"}) {
+      String savedKey = "custom_profile_" + key;
+      if ("shade_rate".equals(key) && !prefs.contains(savedKey)) continue;
+      editor.putInt(key, validSurfaceRate(prefs.getInt(savedKey, 0)));
+    }
     editor.putString("preset", "custom");
     if (!editor.commit()) throw new IllegalStateException("Cannot restore custom profile");
   }
