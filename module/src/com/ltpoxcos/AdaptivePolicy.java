@@ -57,8 +57,14 @@ final class AdaptivePolicy {
   private static boolean imeHidePending;
   private static boolean userPresentPending;
   private static final Runnable wakeDeadline = AdaptivePolicy::recompute;
-  private static final Runnable vendorRateRetry = AdaptivePolicy::recompute;
+  private static volatile long vendorRetryScheduledAt;
+  private static final Runnable vendorRateRetry =
+      () -> {
+        vendorRetryScheduledAt = 0;
+        recompute();
+      };
   private static volatile String imeSource = "unknown";
+  private static String lastPublishedRateStatus = "";
 
   private static final class Scene {
     final String pkg;
@@ -445,7 +451,6 @@ final class AdaptivePolicy {
     powerRegistered = true;
     interactive = isInteractive();
     recompute();
-    DiagnosticsReporter.publish(context, "system_server", diagnosticSnapshot());
   }
 
   static void updateBatterySaverMode(boolean enabled) {
@@ -689,10 +694,14 @@ final class AdaptivePolicy {
     int vendorRateId = vendorRateActive ? Hook.rateId(Config.effectiveRate()) : 0;
     VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
     scheduleVendorRateRetry();
-    if (next == cap && policy.equals(appliedAppPolicy)) return;
+    if (next == cap && policy.equals(appliedAppPolicy)) {
+      publishRateStatusIfChanged();
+      return;
+    }
     appliedAppPolicy = policy;
     cap = next;
     policyChanges++;
+    publishRateStatusIfChanged();
     Hook.refreshVideoPolicy();
     if (ime && !imeScrollOverride) reason = "ime-ceiling60";
     else if (imeScrollOverride) reason = "ime-scroll-interaction";
@@ -717,9 +726,31 @@ final class AdaptivePolicy {
   private static void scheduleVendorRateRetry() {
     Handler h = worker;
     if (h == null) return;
-    h.removeCallbacks(vendorRateRetry);
     long delay = VendorAppRatePolicy.retryDelayMs();
-    if (delay > 0) h.postDelayed(vendorRateRetry, delay);
+    long deadline = delay == 0 ? 0 : SystemClock.elapsedRealtime() + delay;
+    if (deadline == vendorRetryScheduledAt) return;
+    if (vendorRetryScheduledAt != 0) h.removeCallbacks(vendorRateRetry);
+    vendorRetryScheduledAt = deadline;
+    if (delay > 0 && !h.postDelayed(vendorRateRetry, delay)) {
+      vendorRetryScheduledAt = 0;
+      fault = "vendor-retry-schedule-failed";
+    }
+  }
+
+  private static void publishRateStatusIfChanged() {
+    Context c = context;
+    if (c == null) return;
+    String status =
+        Config.rate()
+            + ":"
+            + Config.effectiveRate()
+            + ":"
+            + (cap > 0 ? cap : "none")
+            + ":"
+            + VendorAppRatePolicy.diagnosticStatus();
+    if (status.equals(lastPublishedRateStatus)) return;
+    lastPublishedRateStatus = status;
+    DiagnosticsReporter.publish(c, "system_server", diagnosticSnapshot());
   }
 
   private static void refreshPanelState() {
@@ -988,7 +1019,15 @@ final class AdaptivePolicy {
         + Hook.bindingStatus()
         + ",animation={"
         + AnimationPolicy.status()
-        + "}";
+        + "},rateStatus{requestedDefaultMax="
+        + Config.rate()
+        + ";effectiveAppRate="
+        + Config.effectiveRate()
+        + ";systemPolicyCap="
+        + (cap > 0 ? cap : "none")
+        + ";vendorAppRequest="
+        + VendorAppRatePolicy.diagnosticStatus()
+        + ";panelRate=unverified}";
   }
 
   private static int integer(Class<?> c, String name) throws Exception {

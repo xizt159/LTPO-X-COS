@@ -28,7 +28,7 @@ import java.util.Date;
 
 public final class DiagnosticsActivity extends Activity {
   private int background, card, ink, muted, accent;
-  private TextView report;
+  private TextView rateSummary, report;
 
   @Override
   protected void onCreate(Bundle state) {
@@ -185,6 +185,20 @@ public final class DiagnosticsActivity extends Activity {
     noteParams.setMargins(0, dp(8), 0, dp(16));
     root.addView(note, noteParams);
 
+    LinearLayout rateCard = new LinearLayout(this);
+    rateCard.setOrientation(LinearLayout.VERTICAL);
+    rateCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+    rateCard.setBackground(shape(card, 12));
+    TextView rateTitle = text("Rate status", 15, ink);
+    rateTitle.setTypeface(null, Typeface.BOLD);
+    rateCard.addView(rateTitle);
+    rateSummary = text("", 13, muted);
+    rateSummary.setPadding(0, dp(6), 0, 0);
+    rateCard.addView(rateSummary);
+    LinearLayout.LayoutParams rateCardParams = new LinearLayout.LayoutParams(-1, -2);
+    rateCardParams.setMargins(0, 0, 0, dp(12));
+    root.addView(rateCard, rateCardParams);
+
     ScrollView scroll = new ScrollView(this);
     scroll.setBackground(shape(card, 12));
     scroll.setClipToOutline(true);
@@ -216,14 +230,56 @@ public final class DiagnosticsActivity extends Activity {
           getContentResolver().call(Config.URI, "diagnostics_read", null, null);
       if (snapshots == null) throw new IllegalStateException("Diagnostics are unavailable");
       StringBuilder value = new StringBuilder();
+      String systemServerStatus = snapshots.getString("system_server_status", "");
+      rateSummary.setText(
+          rateStatusSummary(systemServerStatus)
+              + "\nLast reported: "
+              + formatTime(snapshots.getString("system_server_at", "")));
       append(value, snapshots, "system_server", "System server");
       append(value, snapshots, "systemui", "SystemUI");
       append(value, snapshots, "aod", "OPlus AOD");
       report.setText(value.toString());
       return true;
     } catch (RuntimeException error) {
+      rateSummary.setText("Rate status unavailable.");
       report.setText("Unable to load diagnostics: " + error.getClass().getSimpleName());
       return false;
+    }
+  }
+
+  private String rateStatusSummary(String status) {
+    return "Requested default maximum: "
+        + rateLabel(rateStatusField(status, "requestedDefaultMax"))
+        + "\nApp policy rate: "
+        + rateLabel(rateStatusField(status, "effectiveAppRate"))
+        + "\nSystem cap: "
+        + rateLabel(rateStatusField(status, "systemPolicyCap"))
+        + "\nVendor app vote: "
+        + rateStatusField(status, "vendorAppRequest")
+        + "\nPanel rate: "
+        + ("unverified".equals(rateStatusField(status, "panelRate"))
+            ? "Unverified"
+            : rateStatusField(status, "panelRate"));
+  }
+
+  private String rateStatusField(String status, String name) {
+    int blockStart = status.indexOf("rateStatus{");
+    if (blockStart < 0) return "Unknown";
+    int blockEnd = status.indexOf('}', blockStart);
+    int valueStart = status.indexOf(name + "=", blockStart);
+    if (blockEnd < 0 || valueStart < 0 || valueStart >= blockEnd) return "Unknown";
+    valueStart += name.length() + 1;
+    int valueEnd = status.indexOf(';', valueStart);
+    if (valueEnd < 0 || valueEnd > blockEnd) valueEnd = blockEnd;
+    return status.substring(valueStart, valueEnd);
+  }
+
+  private String rateLabel(String value) {
+    if ("none".equals(value)) return "None";
+    try {
+      return Integer.parseInt(value) + " Hz";
+    } catch (NumberFormatException ignored) {
+      return value;
     }
   }
 

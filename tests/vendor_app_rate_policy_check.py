@@ -69,6 +69,8 @@ files = {
 
                 VendorAppRatePolicy.update("com.test.alpha", 7);
                 yes(fake.calls.size() == 1 && fake.calls.get(0).equals("com.test.alpha=7"));
+                yes(VendorAppRatePolicy.diagnosticStatus().equals("active@7Hz"));
+                yes(!VendorAppRatePolicy.diagnosticStatus().contains("com.test.alpha"));
                 yes(ServiceManager.requestedName.equals("oplusscreenmode"));
                 VendorAppRatePolicy.update("com.test.alpha", 7);
                 yes(fake.calls.size() == 1);

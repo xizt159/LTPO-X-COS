@@ -39,7 +39,7 @@ Open **Settings → Display & brightness → Screen refresh rate → Supported a
 | Follow current                | Follows LTPO-X's selected maximum rate.                                                                                   |
 | System default                | Removes the app-specific policy.                                                                                          |
 
-The vendor request is released on app switch, screen-off, or when another LTPO-X policy lowers the rate. Variable policies do not use this request and retain native adaptive idle. Keyboard, video, thermal, and system limits still take precedence. Builds without the vendor interface continue using LTPO-X's Android display-policy vote.
+LTPO-X attempts to release the vendor request on app switch, screen-off, or when another policy lowers the rate. Failed vendor operations are retried up to five times with backoff; Diagnostics reports if release ultimately fails. Variable policies do not use this request and retain native adaptive idle. Keyboard, video, thermal, and system limits still take precedence. Builds without the vendor interface continue using LTPO-X's Android display-policy vote.
 
 The three-dot menu can apply a policy to all listed apps, clear LTPO-X overrides, or follow the current maximum rate. Disabling the per-app policy switch retains saved selections without applying them. The **Settings** Xposed scope is required for these choices to appear. If some app or system UI remains capped, try **Fixed 165 Hz** for that app; on some firmware, **Standard** system mode may avoid vendor caps that remain in **High** mode.
 
@@ -75,12 +75,13 @@ The in-app **Restart scopes** action requires root and does not reload `system_s
 
 ## Known limitations
 
-| Area                | Limitation                                                                              |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| Idle refresh        | 1 Hz is not guaranteed in every scene; 144 Hz to 1 Hz remains experimental.             |
-| 165 Hz mode         | Idle floor varies between firmware versions.                                            |
-| System restrictions | Thermal policy and unsupported modes may reduce the requested rate.                     |
-| Refresh measurement | The app's FPS indicator and rendered frame rate may differ from physical panel refresh. |
+| Area                | Limitation                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Idle refresh        | 1 Hz is not guaranteed in every scene; 144 Hz to 1 Hz remains experimental.                                                       |
+| 165 Hz mode         | Idle floor varies between firmware versions.                                                                                      |
+| System restrictions | Thermal policy and unsupported modes may reduce the requested rate.                                                               |
+| Refresh measurement | The app's FPS indicator and rendered frame rate may differ from physical panel refresh.                                           |
+| Other modules       | Xposed modules or OEM tools that also change refresh-rate policy, display votes, or AOD may conflict; avoid overlapping controls. |
 
 ## Reporting issues
 

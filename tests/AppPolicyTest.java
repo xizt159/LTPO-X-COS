@@ -42,6 +42,13 @@ public class AppPolicyTest {
   yes(animationStatus.contains("boostBinding:bound:1"));
   yes(animationStatus.contains("launcherRateIdBinding:bound:1"));
   yes(animationStatus.contains("defaultMaxBinding:bound:1"));
+  Method diagnosticSnapshot = AdaptivePolicy.class.getDeclaredMethod("diagnosticSnapshot");
+  diagnosticSnapshot.setAccessible(true);
+  String rateSnapshot = (String) diagnosticSnapshot.invoke(null);
+  yes(rateSnapshot.contains("requestedDefaultMax="));
+  yes(rateSnapshot.contains("effectiveAppRate="));
+  yes(rateSnapshot.contains("vendorAppRequest="));
+  yes(rateSnapshot.contains("panelRate=unverified"));
   System.out.println("PASS "+checks+" per-app profiles / foreground isolation / copied user votes / fixed-variable / thermal-FOD / IME / hook-binding assertions");
  }
 }

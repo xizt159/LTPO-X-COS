@@ -859,8 +859,8 @@ public final class MainActivity extends Activity {
     if (enabled) {
       action(
           l,
-          "Default maximum refresh rate: " + state.getInt("rate", 165) + " Hz",
-          "Default for apps without a more specific policy; explicit surface, launcher, and animation rates may exceed it.",
+          "Default maximum: " + state.getInt("rate", 165) + " Hz",
+          "Requested rate, not measured panel refresh",
           true,
           () -> {
             int selected = Arrays.binarySearch(hz, state.getInt("rate", 165));
@@ -882,11 +882,11 @@ public final class MainActivity extends Activity {
           });
       info(
           l,
-          "LTPO-X applies this default regardless of the system refresh mode. Explicit per-app,"
-              + " lock-screen, camera, shade, launcher, and animation rates can override it."
-              + " Idle minimum:"
-              + " 1 Hz at 60/90/120 Hz; at 144 Hz, enable “144 → 120 while idle” to reach 1 Hz."
-              + " At 165 Hz, the idle floor is firmware-dependent (about 33–55 Hz).");
+          "App, surface, launcher, and animation rates can override this default."
+              + " System limits may reduce refresh. See Diagnostics for rate status."
+              + " Idle minimum: 1 Hz at 60/90/120 Hz; enable “144 → 120 while idle”"
+              + " for 1 Hz at 144 Hz. At 165 Hz, the idle floor depends on firmware"
+              + " (about 33–55 Hz).");
       toggle(
           l,
           "disable_ltpo",
