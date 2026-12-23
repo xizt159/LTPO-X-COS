@@ -23,7 +23,7 @@ final class AdaptivePolicy {
   private static volatile Object director;
   private static volatile Context context;
   private static Handler worker;
-  private static volatile boolean voteHook, sceneHook, focusHook, ready, ime, interactive;
+  private static volatile boolean voteHook, sceneHook, focusHook, dumpHook, ready, ime, interactive;
   private static volatile boolean specialRateActive, animationOverrideActive;
   private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
@@ -267,6 +267,7 @@ final class AdaptivePolicy {
     } catch (Throwable t) {
       fault = "vote-adapter-" + t.getClass().getSimpleName();
     }
+    Hook.recordBinding("display.votes", voteHook ? "bound:2" : "hook-failed");
     try {
       Class<?> dc = Class.forName("com.android.server.wm.DisplayContent", false, cl);
       XC_MethodHook capture =
@@ -278,16 +279,19 @@ final class AdaptivePolicy {
           };
       Method traversal = dc.getDeclaredMethod("applySurfaceChangesTransaction");
       sceneHook = XposedBridge.hookMethod(traversal, capture) != null;
+      Hook.recordBinding("display.scene", sceneHook ? "bound:1" : "hook-failed");
       if (sceneHook) XposedBridge.deoptimize(traversal);
       // Ordinary app focus changes may finish without a later WM surface traversal.
       // Read after the verified ColorOS17 focus method has committed mCurrentFocus.
+      String focusBinding = "not-found";
       try {
         Method focus =
             dc.getDeclaredMethod("updateFocusedWindowLocked", int.class, boolean.class, int.class);
         if (focus.getReturnType() == boolean.class) {
           focusHook = XposedBridge.hookMethod(focus, capture) != null;
+          focusBinding = focusHook ? "bound:1" : "hook-failed";
           if (focusHook) XposedBridge.deoptimize(focus);
-        }
+        } else focusBinding = "signature-mismatch:" + focus.getReturnType().getSimpleName();
         for (String owner :
             new String[] {
               "com.android.server.wm.RootWindowContainer",
@@ -299,25 +303,39 @@ final class AdaptivePolicy {
                     .getDeclaredMethod("updateFocusedWindowLocked", int.class, boolean.class));
           } catch (Throwable ignored) {
           }
-      } catch (Throwable ignored) {
+      } catch (NoSuchMethodException ignored) {
+        focusBinding = "not-found";
+      } catch (Throwable error) {
+        focusBinding = "adapter-error:" + error.getClass().getSimpleName();
       }
+      Hook.recordBinding("display.focus", focusBinding);
 
     } catch (Throwable t) {
       fault = "scene-adapter-" + t.getClass().getSimpleName();
+      Hook.recordBinding(
+          "display.scene",
+          sceneHook ? "bound:1" : "adapter-error:" + t.getClass().getSimpleName());
+      Hook.recordBinding(
+          "display.focus",
+          focusHook ? "bound:1" : "adapter-error:" + t.getClass().getSimpleName());
     }
     VideoIdlePolicy.installInput(cl);
     // Diagnostics are query-only and never include media titles/URIs.
     try {
       Class<?> d = Class.forName("com.android.server.display.mode.DisplayModeDirector", false, cl);
-      XposedBridge.hookMethod(
-          d.getDeclaredMethod("dump", PrintWriter.class),
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              ((PrintWriter) p.args[0]).println(status());
-            }
-          });
-    } catch (Throwable ignored) {
+      dumpHook =
+          XposedBridge.hookMethod(
+                  d.getDeclaredMethod("dump", PrintWriter.class),
+                  new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                      ((PrintWriter) p.args[0]).println(status());
+                    }
+                  })
+              != null;
+      Hook.recordBinding("display.dump", dumpHook ? "bound:1" : "hook-failed");
+    } catch (Throwable error) {
+      Hook.recordBinding("display.dump", "adapter-error:" + error.getClass().getSimpleName());
     }
   }
 

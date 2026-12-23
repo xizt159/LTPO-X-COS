@@ -50,6 +50,9 @@ public class SupportedAppsTest {
 f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'].replace(
  'AlertDialog.last.select(1);yes(Config.profile(a.pkg).wire().equals("f144"));',
  'AlertDialog.last.select(1);yes(Config.profile(a.pkg).wire().equals("f144"));h.label.setText("stale row value");android.os.Handler.runPending();yes(h.label.getText().toString().contains("Fixed 144 Hz"));')
+f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'].replace(
+ 'SupportedAppsIntegration.install(SupportedAppsTest.class.getClassLoader());',
+ 'SupportedAppsIntegration.install(SupportedAppsTest.class.getClassLoader());yes(SupportedAppsIntegration.status().contains("preference-row=bound:"));')
 for name,text in f.items():p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 out.mkdir(parents=True,exist_ok=True)
 actual=[r/'module/src/com/ltpoxcos'/n for n in ['SupportedAppsIntegration.java','AppProfiles.java']]

@@ -10,6 +10,7 @@ import java.util.*;
 final class SettingsIntegration {
   private static final Map<Object, Object[]> ORIGINAL =
       Collections.synchronizedMap(new WeakHashMap<>());
+  private static volatile String bindingStatus = "not-started";
 
   static void install(ClassLoader cl) {
     try {
@@ -113,10 +114,19 @@ final class SettingsIntegration {
               }
             }
           };
-      XposedBridge.hookAllMethods(fragment, "onResume", callback);
-      XposedBridge.hookAllMethods(fragment, "refreshRateSettingSummary", callback);
-    } catch (Throwable ignored) {
+      String resume = XposedBridge.hookAllMethodsStatus(fragment, "onResume", callback);
+      String summary =
+          XposedBridge.hookAllMethodsStatus(fragment, "refreshRateSettingSummary", callback);
+      bindingStatus = "onResume=" + resume + ",summary=" + summary;
+      XposedBridge.log("settings integration bindings " + bindingStatus);
+    } catch (Throwable error) {
+      bindingStatus = "adapter-error:" + error.getClass().getSimpleName();
+      XposedBridge.log("settings integration bindings " + bindingStatus);
     }
+  }
+
+  static String status() {
+    return bindingStatus;
   }
 
   private static Object get(Object o, String m) {

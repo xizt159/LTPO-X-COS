@@ -54,6 +54,7 @@ final class Config {
   private static boolean observerRegistered;
   private static volatile long successfulLoads, failedLoads;
   private static volatile String loadFault = "not-loaded";
+  private static volatile String attachHookBinding = "not-installed";
   private static boolean retryPending;
 
   static String debugStatus() {
@@ -64,6 +65,8 @@ final class Config {
         + failedLoads
         + ",fault:"
         + loadFault
+        + ",attachHook:"
+        + attachHookBinding
         + ",profiles:"
         + profiles.size()
         + ",enabled:"
@@ -306,7 +309,8 @@ final class Config {
 
   static void bootstrap(ClassLoader cl) {
     try {
-      com.ltpoxcos.xp.XposedBridge.hookMethod(
+      Object attachHook =
+          com.ltpoxcos.xp.XposedBridge.hookMethod(
           ApplicationAttach.method(),
           new com.ltpoxcos.xp.XC_MethodHook() {
             @Override
@@ -314,11 +318,21 @@ final class Config {
               if (p.args[0] instanceof Context) init((Context) p.args[0]);
             }
           });
+      attachHookBinding = attachHook == null ? "hook-failed" : "bound:1";
+      if (attachHook == null)
+        com.ltpoxcos.xp.XposedBridge.log("config bootstrap hook binding " + attachHookBinding);
+    } catch (Throwable error) {
+      attachHookBinding = "adapter-error:" + error.getClass().getSimpleName();
+      com.ltpoxcos.xp.XposedBridge.log("config bootstrap hook binding " + attachHookBinding);
+    }
+    try {
       Object app =
           com.ltpoxcos.xp.XposedHelpers.callStaticMethod(
               Class.forName("android.app.ActivityThread", false, cl), "currentApplication");
       if (app instanceof Context) init((Context) app);
-    } catch (Throwable ignored) {
+    } catch (Throwable error) {
+      com.ltpoxcos.xp.XposedBridge.log(
+          "config bootstrap current application unavailable: " + error.getClass().getSimpleName());
     }
   }
 

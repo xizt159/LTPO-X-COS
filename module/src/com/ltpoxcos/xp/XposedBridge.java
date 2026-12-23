@@ -6,6 +6,8 @@ import io.github.libxposed.api.XposedInterface;
 public final class XposedBridge {
   private static volatile XposedInterface sModule;
   private static volatile ClassLoader sClassLoader;
+  private static final java.util.Set<String> LOGGED_HOOK_FAILURES =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
 
   public static void init(XposedInterface module, ClassLoader cl) {
     sModule = module;
@@ -30,14 +32,26 @@ public final class XposedBridge {
   }
 
   public static void hookAllMethods(Class<?> clazz, String methodName, XC_MethodHook callback) {
-    if (clazz == null) return;
+    hookAllMethodsStatus(clazz, methodName, callback);
+  }
+
+  public static String hookAllMethodsStatus(
+      Class<?> clazz, String methodName, XC_MethodHook callback) {
+    if (clazz == null) return "not-found";
     Class<?> c = clazz;
+    int matches = 0, installed = 0;
     while (c != null) {
       for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
-        if (m.getName().equals(methodName)) hookExecutable(m, callback);
+        if (m.getName().equals(methodName)) {
+          matches++;
+          if (hookExecutable(m, callback) != null) installed++;
+        }
       }
       c = c.getSuperclass();
     }
+    return matches == 0
+        ? "not-found"
+        : installed == matches ? "bound:" + installed : "partial:" + installed + "/" + matches;
   }
 
   public static XC_MethodHook.Unhook hookMethod(
@@ -79,10 +93,21 @@ public final class XposedBridge {
                       return p.result;
                     }
                   });
+      if (handle == null) {
+        logHookFailure(ex, "hook-returned-null");
+        return null;
+      }
       return new XC_MethodHook.Unhook(handle);
     } catch (Throwable ignored) {
+      logHookFailure(ex, ignored.getClass().getSimpleName());
       return null;
     }
+  }
+
+  private static void logHookFailure(java.lang.reflect.Executable executable, String reason) {
+    String target = executable.getDeclaringClass().getName() + "#" + executable.getName();
+    if (LOGGED_HOOK_FAILURES.add(target))
+      log("hook binding failed " + target + ": " + reason);
   }
 
   private XposedBridge() {}
