@@ -61,7 +61,7 @@ Availability depends on the device's native AOD implementation.
 
 1. Remove an older `com.refresh165` installation before installing this package; its settings do not migrate.
 2. Install the release APK and enable **LTPO-X (COS)** in a compatible module manager.
-3. Enable the recommended scopes: Android/System (`android` or `system`), Settings (`com.android.settings`), SystemUI (`com.android.systemui`), and OPlus AOD (`com.oplus.aod`).
+3. Enable the recommended scopes: Android/System (`android` or `system`), Settings (`com.android.settings`), SystemUI (`com.android.systemui`), System Launcher (`com.android.launcher`), and OPlus AOD (`com.oplus.aod`).
 4. Reboot after installing or updating the APK.
 5. LTPO-X manages the selected maximum regardless of the system refresh mode.
 6. To apply a notification-shade rate, optionally enable **LTPO-X - Notification shade** in Android Accessibility settings. It checks system-window metadata only and does not read notifications.
