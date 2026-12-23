@@ -208,7 +208,10 @@ final class AdaptivePolicy {
                   // Only the captured director's storage; never another display/director.
                   if (p.thisObject != field(director, "mVotesStorage")) return;
                   try {
-                    SparseArray<Object> copy = ((SparseArray<Object>) p.getResult()).clone();
+                    SparseArray<?> original = (SparseArray<?>) p.getResult();
+                    SparseArray<Object> copy = new SparseArray<>();
+                    for (int i = 0; i < original.size(); i++)
+                      copy.put(original.keyAt(i), original.valueAt(i));
                     boolean raisedDefault =
                         (specialRateActive || animationOverrideActive)
                             && limit > Config.effectiveRate();
