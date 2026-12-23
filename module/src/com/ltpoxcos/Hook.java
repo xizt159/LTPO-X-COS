@@ -75,6 +75,7 @@ public final class Hook implements IXposedHookLoadPackage {
       new java.util.concurrent.atomic.AtomicBoolean();
 
   private static volatile int selectedSettingMode = -1;
+  private static volatile String rateMapStatus = "not-checked";
   private static final Set<String> STOCK_LOW_RATE_PACKAGES =
       new HashSet<>(
           Arrays.asList(
@@ -110,6 +111,13 @@ public final class Hook implements IXposedHookLoadPackage {
 
     if (!INSTALLED.compareAndSet(false, true)) return;
     rateMapCompatible = hasExpectedRateMap(lp.classLoader);
+    android.util.Log.i(
+        "LTPO-X-COS",
+        "system refresh adapter="
+            + (rateMapCompatible ? "ready" : "disabled")
+            + " ("
+            + rateMapStatus
+            + ")");
     if (rateMapCompatible) {
       hookVendorRateClamp(lp.classLoader);
       hookDefaultRateMapping(lp.classLoader);
@@ -126,7 +134,12 @@ public final class Hook implements IXposedHookLoadPackage {
   private static volatile int labelFixed;
   private static volatile boolean rateMapCompatible;
 
+  static String rateMapStatus() {
+    return rateMapStatus;
+  }
+
   private static boolean hasExpectedRateMap(ClassLoader cl) {
+    rateMapStatus = "checking";
     try {
       Class<?> utils = XposedHelpers.findClass("com.android.server.wm.OplusRefreshRateUtils", cl);
       rateUtils = utils;
@@ -147,7 +160,10 @@ public final class Hook implements IXposedHookLoadPackage {
       for (int i = 0; i < ids.length; i++) {
         Object value = XposedHelpers.callStaticMethod(utils, "getRefreshRateById", ids[i]);
         if (!(value instanceof Number)
-            || Math.abs(((Number) value).floatValue() - rates[i]) >= 0.1f) return false;
+            || Math.abs(((Number) value).floatValue() - rates[i]) >= 0.1f) {
+          rateMapStatus = "unexpected-rate-id-" + ids[i] + ":" + value;
+          return false;
+        }
       }
       highRateId =
           RateProfile.highRateId(
@@ -155,9 +171,14 @@ public final class Hook implements IXposedHookLoadPackage {
                 Object value = XposedHelpers.callStaticMethod(utils, "getRefreshRateById", id);
                 return value instanceof Number ? ((Number) value).floatValue() : Float.NaN;
               });
-      if (highRateId < 0) return false;
+      if (highRateId < 0) {
+        rateMapStatus = "high-rate-id-not-found";
+        return false;
+      }
+      rateMapStatus = "ready:highRateId=" + highRateId + ",ids=" + rateIds;
       return true;
     } catch (Throwable ignored) {
+      rateMapStatus = "adapter-error:" + ignored.getClass().getSimpleName();
       return false;
     }
   }

@@ -473,6 +473,13 @@ public final class MainActivity extends Activity {
     lastSettingCard = null;
     if (tab == 0) display();
     else aod();
+    LinearLayout diagnostics = group("Diagnostics");
+    action(
+        diagnostics,
+        "View diagnostics",
+        "Hook and adapter status reported by system components",
+        false,
+        () -> startActivity(new Intent(this, DiagnosticsActivity.class)));
     currentBody.removeAllViews();
     while (nextBody.getChildCount() > 0) {
       View child = nextBody.getChildAt(0);

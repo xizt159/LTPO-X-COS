@@ -25,6 +25,11 @@ files['android/content/pm/ActivityInfo.java']='package android.content.pm;public
 files['android/content/pm/ResolveInfo.java']='package android.content.pm;public class ResolveInfo {public ActivityInfo activityInfo=new ActivityInfo();}'
 files['android/content/pm/PackageManager.java']='package android.content.pm;public class PackageManager {public static final int MATCH_DEFAULT_ONLY=65536;public java.util.List<ResolveInfo> queryIntentActivities(android.content.Intent i,int flags){return java.util.Collections.emptyList();}}'
 files['com/android/server/wm/OplusRefreshRateUtils.java']=files['com/android/server/wm/OplusRefreshRateUtils.java'].replace('case 7:return 165f;', 'case 7:return 165f;case 8:return 185f;')
+files['android/content/ContentResolver.java']='package android.content; public class ContentResolver {public android.os.Bundle call(Object uri,String method,String arg,android.os.Bundle data){return android.os.Bundle.EMPTY;}}'
+files['android/os/Bundle.java']='package android.os; public class Bundle {public static final Bundle EMPTY=new Bundle();public void putString(String key,String value){}public String getString(String key,String fallback){return fallback;}}'
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
+ 'public final class Config {',
+ 'public final class Config {static final Object URI=new Object();')
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  '  Handler h=new Handler();set("worker",h);',
  '  Field ids=Hook.class.getDeclaredField("rateIds");ids.setAccessible(true);ids.set(null,java.util.Map.of(60,2,90,1,120,3,144,4,165,7,185,8));Field selected=Hook.class.getDeclaredField("selectedSettingMode");selected.setAccessible(true);selected.setInt(null,3);Handler h=new Handler();set("worker",h);')
@@ -69,7 +74,7 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")

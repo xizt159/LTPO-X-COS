@@ -11,6 +11,8 @@ final class AodPolicy {
   private static final android.os.Handler MAIN =
       new android.os.Handler(android.os.Looper.getMainLooper());
   private static final ThreadLocal<Initial> INITIAL = new ThreadLocal<>();
+  private static volatile int hookAttempts, hooksInstalled, hookFailures;
+  private static volatile String lastHookFailure = "none";
 
   private static final class Initial {
     final int level;
@@ -35,6 +37,7 @@ final class AodPolicy {
               if (Config.aod("all_day")) p.setResult(1);
             }
           });
+      logHookStatus(pkg);
       return;
     }
     AodBackdropPolicy.install(cl);
@@ -195,6 +198,35 @@ final class AodPolicy {
             if (AodTapPolicy.block(p.thisObject, p.args[0])) p.setResult(true);
           }
         });
+    logHookStatus(pkg);
+  }
+
+  static String hookStatus() {
+    return "exactHooks="
+        + hooksInstalled
+        + "/"
+        + hookAttempts
+        + ",failures="
+        + hookFailures
+        + ",lastFailure="
+        + lastHookFailure;
+  }
+
+  private static void logHookStatus(String pkg) {
+    String status = hookStatus();
+    android.util.Log.i("LTPO-X-COS", "aod-hook-status pkg=" + pkg + " " + status);
+    String source = "com.oplus.aod".equals(pkg) ? "aod" : "systemui";
+    MAIN.post(() -> DiagnosticsReporter.publish(Config.context(), source, status));
+  }
+
+  private static synchronized void recordHook(String type, String name, String failure) {
+    hookAttempts++;
+    if (failure == null) {
+      hooksInstalled++;
+    } else {
+      hookFailures++;
+      lastHookFailure = type + "." + name + ":" + failure;
+    }
   }
 
   private static void applySupport(Object o) {
@@ -239,10 +271,15 @@ final class AodPolicy {
       Class<?> result,
       Class<?>[] args,
       XC_MethodHook callback) {
+    String failure = null;
     try {
       Method m = Class.forName(type, false, cl).getDeclaredMethod(name, args);
-      if (m.getReturnType() == result) XposedBridge.hookMethod(m, callback);
-    } catch (Throwable ignored) {
+      if (m.getReturnType() != result)
+        failure = "return-type-" + m.getReturnType().getSimpleName();
+      else if (XposedBridge.hookMethod(m, callback) == null) failure = "hook-returned-null";
+    } catch (Throwable error) {
+      failure = error.getClass().getSimpleName();
     }
+    recordHook(type, name, failure);
   }
 }

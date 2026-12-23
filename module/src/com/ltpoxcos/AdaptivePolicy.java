@@ -423,6 +423,7 @@ final class AdaptivePolicy {
     powerRegistered = true;
     interactive = isInteractive();
     recompute();
+    DiagnosticsReporter.publish(context, "system_server", diagnosticSnapshot());
   }
 
   static void updateBatterySaverMode(boolean enabled) {
@@ -891,6 +892,8 @@ final class AdaptivePolicy {
         + resolvedPhysicalMax
         + " resolvedRenderMax="
         + resolvedRenderMax
+        + " rateMap="
+        + Hook.rateMapStatus()
         + " animation="
         + AnimationPolicy.status()
         + " idle144="
@@ -933,6 +936,22 @@ final class AdaptivePolicy {
         + reason
         + " fault="
         + fault;
+  }
+
+  private static String diagnosticSnapshot() {
+    return "ready="
+        + ready
+        + ",voteHook="
+        + voteHook
+        + ",sceneHook="
+        + sceneHook
+        + ",focusHook="
+        + focusHook
+        + ",rateMap="
+        + Hook.rateMapStatus()
+        + ",animation={"
+        + AnimationPolicy.status()
+        + "}";
   }
 
   private static int integer(Class<?> c, String name) throws Exception {

@@ -2,7 +2,7 @@
 
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS.
 
-**Current release:** `1.0.5` · **Package:** `com.ltpoxcos`
+**Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
 
 [Download APK](https://github.com/xizt159/LTPO-X-COS/releases/latest) · [Releases](https://github.com/xizt159/LTPO-X-COS/releases) · [Changelog](CHANGELOG.md)
 
@@ -84,7 +84,9 @@ The in-app **Restart scopes** action requires root and does not reload `system_s
 
 ## Reporting issues
 
-Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. Do not publish private device dumps, account data, or signing keys.
+Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. The app's **Diagnostics** view shows the latest sanitized hook-status snapshots without reading system logcat. Do not publish private device dumps, account data, or signing keys.
+
+For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 
 ## Credits and license
 

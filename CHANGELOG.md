@@ -1,10 +1,24 @@
 # Changelog
 
+## Unreleased
+
+## v1.0.6 — 2026-12-23
+
+### Added
+
+- Add a separate, no-root Diagnostics view with the latest system-server, SystemUI, and AOD hook-status snapshots.
+
+### Release
+
+- Set version to `1.0.6` (`versionCode` `1000006`) so it installs as an update to v1.0.5.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.5 — 2026-12-23
 
 ### Added
 
 - Add the System Launcher (`com.android.launcher`) Xposed scope and dynamically recognize the active launcher for launcher-rate and animation controls.
+- Log system refresh-adapter compatibility and direct AOD exact-method hook outcomes to aid diagnosis across firmware/runtime updates.
 
 ### Changed
 
