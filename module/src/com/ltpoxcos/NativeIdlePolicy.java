@@ -30,7 +30,20 @@ final class NativeIdlePolicy {
       Method send = sf.getDeclaredMethod("setTouchIdleConfig", bean);
       if (configure.getReturnType() != void.class
           || support.getReturnType() != boolean.class
-          || send.getReturnType() != void.class) return;
+          || send.getReturnType() != void.class) {
+        String failure =
+            "signature-mismatch:"
+                + configure.getReturnType().getSimpleName()
+                + "/"
+                + support.getReturnType().getSimpleName()
+                + "/"
+                + send.getReturnType().getSimpleName();
+        Hook.recordBinding("native-idle.configure", failure);
+        Hook.recordBinding("native-idle.support", failure);
+        Hook.recordBinding("native-idle.send", failure);
+        Hook.recordBinding("native-idle.backlight-recheck", failure);
+        return;
+      }
       supportHook =
           XposedBridge.hookMethod(
                   support,
@@ -49,6 +62,8 @@ final class NativeIdlePolicy {
                     }
                   })
               != null;
+      Hook.recordBinding(
+          "native-idle.support", supportHook ? "bound:1" : "hook-failed");
       sendHook =
           XposedBridge.hookMethod(
                   send,
@@ -102,7 +117,12 @@ final class NativeIdlePolicy {
                     }
                   })
               != null;
-      if (!supportHook || !sendHook) return;
+      Hook.recordBinding("native-idle.send", sendHook ? "bound:1" : "hook-failed");
+      if (!supportHook || !sendHook) {
+        Hook.recordBinding("native-idle.configure", "skipped:required-hook-unbound");
+        Hook.recordBinding("native-idle.backlight-recheck", "skipped:required-hook-unbound");
+        return;
+      }
       configHook =
           XposedBridge.hookMethod(
                   configure,
@@ -130,8 +150,10 @@ final class NativeIdlePolicy {
                     }
                   })
               != null;
+      Hook.recordBinding("native-idle.configure", configHook ? "bound:1" : "hook-failed");
       if (configHook)
-        XposedBridge.hookAllMethods(
+        Hook.hookAll(
+            "native-idle.backlight-recheck",
             manager,
             "handleBacklightChange",
             new XC_MethodHook() {
@@ -152,8 +174,15 @@ final class NativeIdlePolicy {
                 }
               }
             });
+      else Hook.recordBinding("native-idle.backlight-recheck", "skipped:configure-unbound");
     } catch (Throwable ignored) {
       reason = "adapter-unavailable";
+      String failure = "adapter-error:" + ignored.getClass().getSimpleName();
+      Hook.recordBinding(
+          "native-idle.configure", configHook ? "bound:1" : failure);
+      Hook.recordBinding("native-idle.support", supportHook ? "bound:1" : failure);
+      Hook.recordBinding("native-idle.send", sendHook ? "bound:1" : failure);
+      Hook.recordBinding("native-idle.backlight-recheck", failure);
     }
   }
 

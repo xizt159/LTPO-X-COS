@@ -30,6 +30,18 @@ public class AppPolicyTest {
   scene("com.test.follow",true);yes(Config.effectiveRate()==120&&!Config.fixed());Config.hz=144;scene("com.test.follow",true);yes(Config.effectiveRate()==144&&!Config.fixed());scene("com.test.fixed",false);yes(Config.effectiveRate()==144);scene("com.test.system",true);yes(!Config.explicitProfile()&&!Config.fixed());copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(9)==nativePeak);scene("com.test.other",true);yes(Config.effectiveRate()==144&&Config.fixed());
   Config.flags.put("app_policies",false);scene("com.test.fixed",true);yes(Config.effectiveRate()==144);Config.flags.put("refresh",false);copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(10)==nativePeak);yes(copy.get(21)==thermal);
   Config.flags.put("refresh",true);Config.flags.put("app_policies",true);Config.profiles=AppProfiles.parse("com.test.variable=v90;com.test.fixed=f90");Method preferredRate=pickerPolicy.getClass().getDeclaredMethod("getWindowPreferredModeId",int.class);scene("com.test.variable",true);pickerPolicy.mPickRefreshRateData.name="com.test.variable";yes((Integer)XposedBridge.call(preferredRate,pickerPolicy,4)==4);scene("com.test.fixed",true);pickerPolicy.mPickRefreshRateData.name="com.test.fixed";yes((Integer)XposedBridge.call(preferredRate,pickerPolicy,4)==1);
-  System.out.println("PASS "+checks+" per-app profiles / foreground isolation / copied user votes / fixed-variable / thermal-FOD / IME assertions");
+  yes(Hook.bindingStatus().contains("native-idle.configure=bound:1"));
+  yes(Hook.bindingStatus().contains("native-idle.backlight-recheck=bound:1"));
+  yes(Hook.bindingStatus().contains("video-idle.input="));
+  NativeReservePolicy.install(AppPolicyTest.class.getClassLoader());
+  yes(Hook.bindingStatus().contains("native-reserve.panel-write=adapter-error:ClassNotFoundException"));
+  yes(Hook.bindingStatus().contains("native-reserve.config=bound:1"));
+  AnimationPolicy.install(AppPolicyTest.class.getClassLoader());
+  String animationStatus=AnimationPolicy.status();
+  yes(animationStatus.contains("requestBinding:bound:1"));
+  yes(animationStatus.contains("boostBinding:bound:1"));
+  yes(animationStatus.contains("launcherRateIdBinding:bound:1"));
+  yes(animationStatus.contains("defaultMaxBinding:bound:1"));
+  System.out.println("PASS "+checks+" per-app profiles / foreground isolation / copied user votes / fixed-variable / thermal-FOD / IME / hook-binding assertions");
  }
 }

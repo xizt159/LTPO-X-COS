@@ -71,8 +71,12 @@ final class VideoIdlePolicy {
                     }
                   })
               != null;
-    } catch (Throwable ignored) {
+      Hook.recordBinding("video-idle.input", inputHook ? "bound:1" : "hook-failed");
+    } catch (Throwable error) {
+      inputHook = false;
       reason = "input-hook-unavailable";
+      Hook.recordBinding(
+          "video-idle.input", "adapter-error:" + error.getClass().getSimpleName());
     }
   }
 

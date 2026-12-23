@@ -26,13 +26,13 @@ public final class Hook implements IXposedHookLoadPackage {
       java.util.Collections.emptyMap();
   private static final Map<String, String> SYSTEM_BINDINGS = new LinkedHashMap<>();
 
-  private static synchronized void recordBinding(String name, String result) {
+  static synchronized void recordBinding(String name, String result) {
     SYSTEM_BINDINGS.put(name, result);
     if (!result.startsWith("bound:"))
       XposedBridge.log("hook binding " + name + " " + result);
   }
 
-  private static void hookAll(
+  static String hookAll(
       String name, Class<?> type, String methodName, XC_MethodHook callback) {
     int matches = 0;
     int installed = 0;
@@ -42,19 +42,20 @@ public final class Hook implements IXposedHookLoadPackage {
           matches++;
           if (XposedBridge.hookMethod(method, callback) != null) installed++;
         }
-    recordBinding(
-        name,
+    String result =
         matches == 0
             ? "not-found"
             : installed == matches
                 ? "bound:" + installed
-                : "partial:" + installed + "/" + matches);
+                : "partial:" + installed + "/" + matches;
+    recordBinding(name, result);
+    return result;
   }
 
-  private static void hookExact(String name, Method method, XC_MethodHook callback) {
-    recordBinding(
-        name,
-        XposedBridge.hookMethod(method, callback) == null ? "hook-failed" : "bound:1");
+  static boolean hookExact(String name, Method method, XC_MethodHook callback) {
+    boolean installed = XposedBridge.hookMethod(method, callback) != null;
+    recordBinding(name, installed ? "bound:1" : "hook-failed");
+    return installed;
   }
 
   static synchronized String bindingStatus() {

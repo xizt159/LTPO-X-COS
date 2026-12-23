@@ -22,6 +22,10 @@ final class AnimationPolicy {
   private static volatile Object promotedCore, thermalCore;
   private static volatile boolean restoreRequested;
   private static volatile String voteHookStatus = "not-installed";
+  private static volatile String requestBinding = "not-attempted";
+  private static volatile String boostBinding = "not-attempted";
+  private static volatile String launcherRateIdBinding = "not-attempted";
+  private static volatile String defaultMaxBinding = "not-attempted";
   private static final Map<Integer, OriginalVote> originals = new HashMap<>();
 
   private static final class OriginalVote {
@@ -272,13 +276,18 @@ final class AnimationPolicy {
               : selected == null
                   ? "ambiguous:" + candidates.size()
                   : installed.size() + "/" + candidates.size() + ":" + String.join(",", installed);
+      Hook.recordBinding(
+          "animation.thermal-vote",
+          thermalHook ? "bound:" + String.join(",", installed) : voteHookStatus);
       if (selected == null && !candidates.isEmpty())
         XposedBridge.log("ambiguous updateVoteLocked signatures; animation vote hook skipped");
     } catch (Throwable ignored) {
       thermalHook = false;
       voteHookStatus = "error:" + ignored.getClass().getSimpleName();
+      Hook.recordBinding("animation.thermal-vote", voteHookStatus);
       XposedBridge.log("animation vote hook failed: " + ignored.getClass().getSimpleName());
     }
+    int requestMatches = 0, requestInstalled = 0, boostMatches = 0, boostInstalled = 0;
     try {
       Class<?> policy =
           Class.forName("com.android.server.wm.OplusRefreshRatePolicyImpl", false, cl);
@@ -288,6 +297,7 @@ final class AnimationPolicy {
             && method.getParameterCount() == 4
             && method.getParameterTypes()[0] == int.class
             && method.getParameterTypes()[2] == float.class) {
+          requestMatches++;
           boolean hooked =
               XposedBridge.hookMethod(
                       method,
@@ -325,69 +335,97 @@ final class AnimationPolicy {
                         }
                       })
                   != null;
+          if (hooked) requestInstalled++;
           requestHook |= hooked;
         }
         if (method.getName().equals("startAppSwitchBoost") && method.getParameterCount() == 1) {
-          XposedBridge.hookMethod(
-              method,
-              new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam p) {
-                  boolean yes = false;
-                  if (allowed(90))
-                    try {
-                      yes =
-                          Boolean.FALSE.equals(
-                              XposedHelpers.callMethod(
-                                  p.thisObject, "isActivityDisableBoostForHome", p.args[0]));
-                    } catch (Throwable ignored) {
+          boostMatches++;
+          boolean hooked =
+              XposedBridge.hookMethod(
+                  method,
+                  new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam p) {
+                      boolean yes = false;
+                      if (allowed(90))
+                        try {
+                          yes =
+                              Boolean.FALSE.equals(
+                                  XposedHelpers.callMethod(
+                                      p.thisObject, "isActivityDisableBoostForHome", p.args[0]));
+                        } catch (Throwable ignored) {
+                        }
+                      push(yes ? 90 : 0);
                     }
-                  push(yes ? 90 : 0);
-                }
 
-                @Override
-                protected void afterHookedMethod(MethodHookParam p) {
-                  pop();
-                }
-              });
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                      pop();
+                    }
+                  })
+              != null;
+          if (hooked) boostInstalled++;
         }
       }
+      requestBinding = bindingResult(requestMatches, requestInstalled);
+      boostBinding = bindingResult(boostMatches, boostInstalled);
+      Hook.recordBinding("animation.request-refresh", requestBinding);
+      Hook.recordBinding("animation.app-switch-boost", boostBinding);
       // Restore only helper mappings scoped by native ordinary animation requests.
-      XposedBridge.hookAllMethods(
-          policy,
-          "getLauncherRateId",
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              if (insideLow()
-                  && p.getThrowable() == null
-                  && Integer.valueOf(3).equals(p.getResult())
-                  && p.args.length == 1
-                  && (Integer.valueOf(3).equals(p.args[0])
-                      || Integer.valueOf(7).equals(p.args[0])
-                      || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
-                p.setResult(Hook.rateId(targetRate()));
-            }
-          });
-      XposedBridge.hookAllMethods(
-          policy,
-          "adjustRefreshForDefaultMax",
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              if (insideLow()
-                  && p.getThrowable() == null
-                  && Integer.valueOf(3).equals(p.getResult())
-                  && p.args.length == 2
-                  && "limit appSwitchBoost".equals(p.args[1])
-                  && (Integer.valueOf(3).equals(p.args[0])
-                      || Integer.valueOf(7).equals(p.args[0])
-                      || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
-                p.setResult(Hook.rateId(targetRate()));
-            }
-          });
-    } catch (Throwable ignored) {
+      launcherRateIdBinding =
+          Hook.hookAll(
+              "animation.launcher-rate-map",
+              policy,
+              "getLauncherRateId",
+              new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                  if (insideLow()
+                      && p.getThrowable() == null
+                      && Integer.valueOf(3).equals(p.getResult())
+                      && p.args.length == 1
+                      && (Integer.valueOf(3).equals(p.args[0])
+                          || Integer.valueOf(7).equals(p.args[0])
+                          || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
+                    p.setResult(Hook.rateId(targetRate()));
+                }
+              });
+      defaultMaxBinding =
+          Hook.hookAll(
+              "animation.default-max-map",
+              policy,
+              "adjustRefreshForDefaultMax",
+              new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                  if (insideLow()
+                      && p.getThrowable() == null
+                      && Integer.valueOf(3).equals(p.getResult())
+                      && p.args.length == 2
+                      && "limit appSwitchBoost".equals(p.args[1])
+                      && (Integer.valueOf(3).equals(p.args[0])
+                          || Integer.valueOf(7).equals(p.args[0])
+                          || Integer.valueOf(Hook.highRateId()).equals(p.args[0])))
+                    p.setResult(Hook.rateId(targetRate()));
+                }
+              });
+    } catch (Throwable error) {
+      String failure = "adapter-error:" + error.getClass().getSimpleName();
+      if ("not-attempted".equals(requestBinding)) requestBinding = failure;
+      if ("not-attempted".equals(boostBinding)) boostBinding = failure;
+      if ("not-attempted".equals(launcherRateIdBinding)) launcherRateIdBinding = failure;
+      if ("not-attempted".equals(defaultMaxBinding)) defaultMaxBinding = failure;
+      Hook.recordBinding("animation.request-refresh", requestBinding);
+      Hook.recordBinding("animation.app-switch-boost", boostBinding);
+      Hook.recordBinding("animation.launcher-rate-map", launcherRateIdBinding);
+      Hook.recordBinding("animation.default-max-map", defaultMaxBinding);
     }
+  }
+
+  private static String bindingResult(int matches, int installed) {
+    if (matches == 0) return "not-found";
+    if (installed == matches) return "bound:" + installed;
+    return "partial:" + installed + "/" + matches;
   }
 
   // Restore inside the next native vote callback, under its owning WM lock.
@@ -402,6 +440,14 @@ final class AnimationPolicy {
         + thermalHook
         + ",voteHooks:"
         + voteHookStatus
+        + ",requestBinding:"
+        + requestBinding
+        + ",boostBinding:"
+        + boostBinding
+        + ",launcherRateIdBinding:"
+        + launcherRateIdBinding
+        + ",defaultMaxBinding:"
+        + defaultMaxBinding
         + ",thermalKnown:"
         + thermalKnown
         + ",thermalMax:"
