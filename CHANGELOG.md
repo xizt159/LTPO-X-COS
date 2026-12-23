@@ -18,6 +18,7 @@
 
 - Apply OEM per-app refresh requests consistently for fixed and special-rate policies while preserving adaptive behavior for variable policies.
 - Keep refresh and notification-shade rate settings synchronized with their saved profile state.
+- Reload and reapply persisted policies when the display wakes, so recovery after sleep or reboot does not depend on changing a setting.
 
 ### Release
 

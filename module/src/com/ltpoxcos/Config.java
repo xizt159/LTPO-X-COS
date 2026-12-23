@@ -236,6 +236,12 @@ final class Config {
     initialize(c, true);
   }
 
+  static void reload() {
+    Handler h = handler;
+    if (h == null || !h.post(Config::load))
+      throw new IllegalStateException("Configuration loader is unavailable");
+  }
+
   private static void initialize(Context c, boolean loadImmediately) {
     if (c == null) return;
     if (context == null) {

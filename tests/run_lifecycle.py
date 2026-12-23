@@ -46,6 +46,18 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  'h.until(SystemClock.now+349);cap(60);h.until(SystemClock.now+2);cap(165);',
  'h.until(SystemClock.now+99);cap(60);h.until(SystemClock.now+2);cap(165);')
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
+ 'static int hz=165,lockHz=',
+ 'static int reloads=0;static void reload(){reloads++;}static int hz=165,lockHz=')
+files['android/content/Context.java']=files['android/content/Context.java'].replace(
+ 'public class Context {',
+ 'public class Context {public static java.util.List<BroadcastReceiver> receivers=new java.util.ArrayList<>();')
+files['android/content/Context.java']=files['android/content/Context.java'].replace(
+ 'registerReceiver(BroadcastReceiver b,IntentFilter f,Object p,android.os.Handler h,int i){return null;}',
+ 'registerReceiver(BroadcastReceiver b,IntentFilter f,Object p,android.os.Handler h,int i){receivers.add(b);return null;}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ 'System.out.println("PASS "+checks+" production callback/thermal/IME/native-idle/DC assertions (Android and OEM mocked)");',
+ 'try{android.content.Context.receivers.clear();Method init=AdaptivePolicy.class.getDeclaredMethod("initialize");init.setAccessible(true);init.invoke(null);int before=Config.reloads;for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_ON));((Handler)get("worker")).until(SystemClock.now);yes(Config.reloads==before+1);}catch(Exception e){throw new AssertionError(e);}System.out.println("PASS "+checks+" production callback/thermal/IME/native-idle/DC assertions (Android and OEM mocked)");')
 
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')

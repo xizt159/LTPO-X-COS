@@ -401,6 +401,7 @@ final class AdaptivePolicy {
           public void onReceive(Context c, android.content.Intent i) {
             worker.post(
                 () -> {
+                  if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) Config.reload();
                   updateBatterySaverMode(isPowerSaveMode());
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
