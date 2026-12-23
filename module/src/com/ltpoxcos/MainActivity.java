@@ -463,7 +463,7 @@ public final class MainActivity extends Activity {
     scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
     root.addView(scroll, scrollParams);
     body = vertical();
-    body.setPadding(dp(20), 0, dp(20), 0);
+    body.setPadding(dp(20), 0, dp(20), dp(12));
     scroll.addView(body);
     renderContent();
   }
