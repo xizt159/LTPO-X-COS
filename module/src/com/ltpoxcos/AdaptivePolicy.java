@@ -57,6 +57,7 @@ final class AdaptivePolicy {
   private static boolean imeHidePending;
   private static boolean userPresentPending;
   private static final Runnable wakeDeadline = AdaptivePolicy::recompute;
+  private static final Runnable vendorRateRetry = AdaptivePolicy::recompute;
   private static volatile String imeSource = "unknown";
 
   private static final class Scene {
@@ -675,20 +676,23 @@ final class AdaptivePolicy {
       NativeIdlePolicy.refresh();
       NativeReservePolicy.refresh();
     }
-    if (next == cap && policy.equals(appliedAppPolicy)) return;
-    appliedAppPolicy = policy;
-    cap = next;
-    policyChanges++;
-    AppProfiles.Rule appProfile=Config.profile(pkg);
-        boolean vendorRateActive=appProfile != null && appProfile.fixed()
+    AppProfiles.Rule appProfile = Config.profile(pkg);
+    boolean vendorRateActive =
+        appProfile != null
+            && appProfile.fixed()
             && Config.foregroundOwner(pkg)
             && interactive
             && !activeRequest()
             && !specialRateActive
             && !animationOverrideActive
-            && next==Config.effectiveRate();
-        int vendorRateId=vendorRateActive?Hook.rateId(Config.effectiveRate()):0;
-        VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
+            && next == Config.effectiveRate();
+    int vendorRateId = vendorRateActive ? Hook.rateId(Config.effectiveRate()) : 0;
+    VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
+    scheduleVendorRateRetry();
+    if (next == cap && policy.equals(appliedAppPolicy)) return;
+    appliedAppPolicy = policy;
+    cap = next;
+    policyChanges++;
     Hook.refreshVideoPolicy();
     if (ime && !imeScrollOverride) reason = "ime-ceiling60";
     else if (imeScrollOverride) reason = "ime-scroll-interaction";
@@ -708,6 +712,14 @@ final class AdaptivePolicy {
     } catch (Throwable t) {
       fault = "notify-" + t.getClass().getSimpleName();
     }
+  }
+
+  private static void scheduleVendorRateRetry() {
+    Handler h = worker;
+    if (h == null) return;
+    h.removeCallbacks(vendorRateRetry);
+    long delay = VendorAppRatePolicy.retryDelayMs();
+    if (delay > 0) h.postDelayed(vendorRateRetry, delay);
   }
 
   private static void refreshPanelState() {

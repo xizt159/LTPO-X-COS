@@ -9,6 +9,13 @@ src = root / "src"
 classes = root / "classes"
 
 files = {
+    "android/os/SystemClock.java": """
+        package android.os;
+        public final class SystemClock {
+            public static long now;
+            public static long elapsedRealtime() { return now; }
+        }
+    """,
     "android/os/IBinder.java": "package android.os; public interface IBinder {}",
     "android/os/ServiceManager.java": """
         package android.os;
@@ -36,6 +43,7 @@ files = {
         package com.ltpoxcos;
         import android.os.IBinder;
         import android.os.ServiceManager;
+        import android.os.SystemClock;
         import com.oplus.screenmode.IOplusScreenMode;
         import java.util.ArrayList;
         import java.util.List;
@@ -76,9 +84,47 @@ files = {
                 fake.accept = false;
                 VendorAppRatePolicy.update("com.test.refused", 7);
                 yes(VendorAppRatePolicy.status().contains("request-failed-refused"));
+                int requestAttempts = fake.calls.size();
+                VendorAppRatePolicy.update("com.test.refused", 7);
+                yes(fake.calls.size() == requestAttempts);
+                SystemClock.now += 1000;
                 fake.accept = true;
+                VendorAppRatePolicy.update("com.test.refused", 7);
+                yes(VendorAppRatePolicy.status().equals("active:com.test.refused@7"));
                 VendorAppRatePolicy.update("com.test.recovered", 7);
                 yes(VendorAppRatePolicy.status().equals("active:com.test.recovered@7"));
+
+                fake.accept = false;
+                VendorAppRatePolicy.update("", 0);
+                yes(VendorAppRatePolicy.status().contains("release-failed-refused"));
+                int releaseAttempts = fake.calls.size();
+                VendorAppRatePolicy.update("", 0);
+                yes(fake.calls.size() == releaseAttempts);
+                yes(VendorAppRatePolicy.retryDelayMs() == 1000);
+                SystemClock.now += 1000;
+                fake.accept = true;
+                VendorAppRatePolicy.update("", 0);
+                yes(VendorAppRatePolicy.status().equals("inactive"));
+                yes(fake.calls.get(fake.calls.size() - 1).equals("com.test.recovered=0"));
+
+                VendorAppRatePolicy.update("com.test.final", 7);
+                fake.accept = false;
+                VendorAppRatePolicy.update("", 0);
+                yes(VendorAppRatePolicy.status().contains("release-failed-refused"));
+                int exhaustedStart = fake.calls.size();
+                for (int delay : new int[] {1000, 2000, 4000, 8000}) {
+                    yes(VendorAppRatePolicy.retryDelayMs() == delay);
+                    SystemClock.now += delay;
+                    VendorAppRatePolicy.update("", 0);
+                }
+                yes(fake.calls.size() == exhaustedStart + 4);
+                yes(VendorAppRatePolicy.status().contains("release-gave-up-after-5-refused"));
+                yes(VendorAppRatePolicy.retryDelayMs() == 0);
+                exhaustedStart = fake.calls.size();
+                fake.accept = true;
+                SystemClock.now += 60000;
+                VendorAppRatePolicy.update("", 0);
+                yes(fake.calls.size() == exhaustedStart);
                 System.out.println("PASS " + checks + " vendor rate request / release assertions");
             }
         }

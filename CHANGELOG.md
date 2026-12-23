@@ -11,6 +11,11 @@
 ### Changed
 
 - Support unambiguous alternate OPlus animation-vote signatures and report the selected, missing, or ambiguous hook binding in Diagnostics.
+- Report missing and failed hook bindings across display, Settings, and supported-app integrations.
+
+### Fixed
+
+- Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
 
 ### Release
 
