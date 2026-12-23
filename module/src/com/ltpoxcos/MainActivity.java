@@ -958,7 +958,7 @@ public final class MainActivity extends Activity {
           l,
           "ime",
           "Keyboard: 60 Hz ceiling",
-          "Start 300 ms after the keyboard appears, then restore the previous policy",
+          "Start 300 ms after the keyboard appears; scrolling restores normal rate, then idle returns to 60 Hz",
           "refresh");
       toggle(
           l,

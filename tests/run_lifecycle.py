@@ -43,6 +43,10 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
  '  AnimationPolicy.install(LifecycleTest.class.getClassLoader());',
  '  set("launcherPackages",new HashSet<>(Arrays.asList("com.android.launcher123","com.android.launcher10303")));\n  AnimationPolicy.install(LifecycleTest.class.getClassLoader());')
 
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ 'h.until(SystemClock.now+349);cap(60);h.until(SystemClock.now+2);cap(165);',
+ 'h.until(SystemClock.now+99);cap(60);h.until(SystemClock.now+2);cap(165);')
+
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]

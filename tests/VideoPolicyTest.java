@@ -103,7 +103,12 @@ public class VideoPolicyTest {
         arm();recompute.invoke(null);call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(2));main.until(SystemClock.now);yes((Integer)get(AdaptivePolicy.class,"cap")==165);
         arm();set(AdaptivePolicy.class,"rawIme",true);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==165);yes(!VideoIdlePolicy.watching());
         set(AdaptivePolicy.class,"rawIme",false);
-        arm();set(AdaptivePolicy.class,"ime",true);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==60);yes(!VideoIdlePolicy.watching());
+        ImeLatch imeLatch=(ImeLatch)get(AdaptivePolicy.class,"IME");imeLatch.clear();
+        imeLatch.observe(true,SystemClock.now);SystemClock.now+=ImeLatch.SHOW_DELAY_MS;imeLatch.value(SystemClock.now);
+        arm();set(AdaptivePolicy.class,"rawIme",true);set(AdaptivePolicy.class,"ime",true);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==60);yes(!VideoIdlePolicy.watching());
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE));main.until(SystemClock.now);yes((Integer)get(AdaptivePolicy.class,"cap")==165);
+        main.until(SystemClock.now+ImeLatch.SCROLL_GRACE_MS);yes((Integer)get(AdaptivePolicy.class,"cap")==60);
+        set(AdaptivePolicy.class,"rawIme",false);imeLatch.clear();
         set(AdaptivePolicy.class,"ime",false);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==165);
         arm();set(AdaptivePolicy.class,"sceneFull",false);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==165);
         System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate assertions");
