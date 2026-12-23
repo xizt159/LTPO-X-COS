@@ -2,7 +2,7 @@
 Usage: python scripts/build_windows.py --android-jar PATH --build-tools PATH [--out PATH]
 Self-signed test APK; the local key is never included in source exports.
 """
-import argparse, hashlib, os, subprocess, zipfile
+import argparse, hashlib, os, subprocess, sys, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -54,6 +54,7 @@ def main():
     run('java','-jar',bt/'lib/apksigner.jar','sign','--ks',key,'--ks-key-alias','op15','--ks-pass','pass:op15test','--key-pass','pass:op15test','--out',apk,out/'apk/aligned.apk')
     run('java','-jar',bt/'lib/apksigner.jar','verify','--verbose','--print-certs',apk)
     run(bt/'zipalign.exe','-c','-p','4',apk)
+    run(sys.executable,root/'scripts/check_apk_resources.py',apk)
     print(hashlib.sha256(apk.read_bytes()).hexdigest(),apk.name)
 
 if __name__=='__main__':main()
