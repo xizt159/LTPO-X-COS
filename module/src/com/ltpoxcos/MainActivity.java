@@ -463,7 +463,7 @@ public final class MainActivity extends Activity {
     scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
     root.addView(scroll, scrollParams);
     body = vertical();
-    body.setPadding(dp(20), 0, dp(20), dp(24));
+    body.setPadding(dp(20), 0, dp(20), 0);
     scroll.addView(body);
     renderContent();
   }
@@ -479,6 +479,9 @@ public final class MainActivity extends Activity {
     if (tab == 0) display();
     else aod();
     LinearLayout diagnostics = group("Diagnostics");
+    LinearLayout.LayoutParams diagnosticsParams =
+        (LinearLayout.LayoutParams) diagnostics.getLayoutParams();
+    diagnosticsParams.bottomMargin = 0;
     action(
         diagnostics,
         "View diagnostics",

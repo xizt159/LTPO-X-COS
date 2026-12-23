@@ -3,13 +3,22 @@ package com.ltpoxcos;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -35,6 +44,63 @@ public final class DiagnosticsActivity extends Activity {
 
   private int dp(float value) {
     return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+  }
+
+  private static final class BackArrow extends Drawable {
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int size;
+
+    BackArrow(int color, int size) {
+      this.size = size;
+      paint.setColor(color);
+      paint.setStrokeWidth(2);
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeCap(Paint.Cap.ROUND);
+      paint.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+      Rect bounds = getBounds();
+      int save = canvas.save();
+      canvas.translate(bounds.left, bounds.top);
+      canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
+      Path path = new Path();
+      path.moveTo(13, 2);
+      path.lineTo(3, 12);
+      path.lineTo(13, 22);
+      path.moveTo(3, 12);
+      path.lineTo(21, 12);
+      canvas.drawPath(path, paint);
+      canvas.restoreToCount(save);
+    }
+
+    @Override
+    public int getIntrinsicWidth() {
+      return size;
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+      return size;
+    }
+
+    @Override
+    public void setAlpha(int alpha) {
+      paint.setAlpha(alpha);
+      invalidateSelf();
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter filter) {
+      paint.setColorFilter(filter);
+      invalidateSelf();
+    }
+
+    @Override
+    public int getOpacity() {
+      return PixelFormat.TRANSLUCENT;
+    }
   }
 
   private TextView text(String value, int size, int color) {
@@ -70,9 +136,10 @@ public final class DiagnosticsActivity extends Activity {
 
     LinearLayout header = new LinearLayout(this);
     header.setGravity(Gravity.CENTER_VERTICAL);
-    TextView back = text("‹", 28, ink);
-    back.setIncludeFontPadding(false);
-    back.setGravity(Gravity.CENTER);
+    ImageButton back = new ImageButton(this);
+    back.setImageDrawable(new BackArrow(ink, dp(24)));
+    back.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+    back.setPadding(dp(11), dp(11), dp(11), dp(11));
     back.setBackground(buttonRipple(card, 21));
     back.setContentDescription("Back");
     back.setOnClickListener(v -> finish());
@@ -95,7 +162,7 @@ public final class DiagnosticsActivity extends Activity {
     refresh.setOnClickListener(
         v -> {
           refresh.setEnabled(false);
-          refresh.postDelayed(() -> refresh.setEnabled(true), 500L);
+          refresh.postDelayed(() -> refresh.setEnabled(true), 1000L);
           boolean reloaded = refresh();
           Toast.makeText(
                   this,
