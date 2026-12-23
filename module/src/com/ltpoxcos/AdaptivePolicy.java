@@ -51,6 +51,8 @@ final class AdaptivePolicy {
       new java.util.concurrent.atomic.AtomicReference<>();
   private static final java.util.concurrent.atomic.AtomicBoolean SCENE_POSTED =
       new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicBoolean IME_SCROLL_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
   private static boolean userPresentPending;
@@ -77,6 +79,28 @@ final class AdaptivePolicy {
   static void systemModeChanged() {
     Handler h = worker;
     if (h != null) h.post(AdaptivePolicy::recompute);
+  }
+
+  static void imeScrollInteraction() {
+    long now = SystemClock.elapsedRealtime();
+    if (!Config.refresh("ime") || !ime || !IME.scrollInteraction(now)) return;
+    Handler h = worker;
+    if (h == null || !IME_SCROLL_POSTED.compareAndSet(false, true)) return;
+    h.post(
+        () -> {
+          IME_SCROLL_POSTED.set(false);
+          long at = SystemClock.elapsedRealtime();
+          ime = Config.refresh("ime") && IME.value(at);
+          if (ime && IME.scrolling(at)) {
+            long deadline = IME.deadline();
+            if (deadline >= 0 && !imeHidePending) {
+              imeHidePending = true;
+              worker.postDelayed(
+                  AdaptivePolicy::settleIme, Math.max(1, deadline - at));
+            }
+            recompute();
+          }
+        });
   }
 
   static void install(ClassLoader cl) {
@@ -169,7 +193,7 @@ final class AdaptivePolicy {
                 protected void afterHookedMethod(MethodHookParam p) {
                   int limit = cap;
                   if (limit > 0
-                      && !ime
+                      && (!ime || IME.scrolling(SystemClock.elapsedRealtime()))
                       && !specialRateActive
                       && !animationOverrideActive
                       && VideoIdlePolicy.recentInteraction())
@@ -377,6 +401,7 @@ final class AdaptivePolicy {
           public void onReceive(Context c, android.content.Intent i) {
             worker.post(
                 () -> {
+                if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) Config.reload();
                   updateBatterySaverMode(isPowerSaveMode());
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
@@ -575,12 +600,13 @@ final class AdaptivePolicy {
       }
     }
     int next = 0;
+    boolean imeScrollOverride = ime && IME.scrolling(SystemClock.elapsedRealtime());
     if (ready && Config.on("refresh")) {
       if (interactive) {
         next =
             Math.min(
                 requestedRate,
-                ime || VideoIdlePolicy.watching()
+                ime && !imeScrollOverride || VideoIdlePolicy.watching()
                     ? 60
                     : Idle144Policy.active() ? 120 : requestedRate);
       } else if (lockActive
@@ -642,7 +668,8 @@ final class AdaptivePolicy {
         int vendorRateId=vendorRateActive?Hook.rateId(Config.effectiveRate()):0;
         VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
     Hook.refreshVideoPolicy();
-    if (ime) reason = "ime-ceiling60";
+    if (ime && !imeScrollOverride) reason = "ime-ceiling60";
+    else if (imeScrollOverride) reason = "ime-scroll-interaction";
     else if (VideoIdlePolicy.watching()) reason = "watching-idle-ceiling60-native30";
     else if (lockActive) reason = "lock-rate-" + lockRate;
     else if (cameraActive) reason = "camera-rate-" + cameraRate;
@@ -789,6 +816,10 @@ final class AdaptivePolicy {
       launcherLookupStatus = "error:" + error.getClass().getSimpleName();
     }
     launcherPackages = Collections.unmodifiableSet(found);
+  }
+
+  static boolean isLauncherPackage(String packageName) {
+    return packageName != null && launcherPackages.contains(packageName);
   }
 
   static int animationSurfaceRate() {

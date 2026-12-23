@@ -2,4 +2,5 @@ android
 system
 com.android.settings
 com.android.systemui
+com.android.launcher
 com.oplus.aod

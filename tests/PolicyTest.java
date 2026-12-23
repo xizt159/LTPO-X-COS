@@ -70,10 +70,12 @@ public class PolicyTest {
   eq(165,AdaptiveState.effective(true,false));eq(60,AdaptiveState.effective(true,true));
   eq(0,AdaptiveState.effective(false,true));eq(0,AdaptiveState.effective(false,false));
   ImeLatch ime=new ImeLatch();yes(!ime.observe(true,0));eq(300,(int)ime.deadline());yes(!ime.observe(true,100));yes(!ime.value(299));yes(ime.value(300));
-  yes(ime.observe(false,310));yes(ime.value(659));yes(!ime.value(660));
-  yes(!ime.observe(true,1000));yes(!ime.observe(false,1100));eq(-1,(int)ime.deadline());yes(!ime.value(1200));
-  yes(!ime.observe(true,1300));yes(!ime.value(1599));yes(ime.value(1600));
-  for(int key=0;key<20;key++){long at=1700+100*key;yes(ime.observe(true,at));yes(ime.observe(false,at+5));yes(ime.observe(true,at+20));}
+  yes(ime.observe(false,310));yes(ime.value(409));yes(!ime.value(410));
+  yes(!ime.observe(true,1000));yes(ime.value(1300));yes(ime.scrollInteraction(1350));
+  yes(ime.scrolling(1849));yes(!ime.scrolling(1850));eq(-1,(int)ime.deadline());
+  yes(ime.observe(false,1900));eq(2000,(int)ime.deadline());yes(ime.value(1999));yes(!ime.value(2000));
+  yes(!ime.observe(true,2100));yes(!ime.value(2399));yes(ime.value(2400));
+  for(int key=0;key<20;key++){long at=2500+100*key;yes(ime.observe(true,at));yes(ime.observe(false,at+5));yes(ime.observe(true,at+20));}
   ime.clear();yes(!ime.value(10000));eq(-1,(int)ime.deadline());
   yes(!ime.observe(true,11000));ime.clear();yes(!ime.value(12000));
   System.out.println("PASS "+checks+" profile/IME assertions");

@@ -59,6 +59,7 @@ final class VideoIdlePolicy {
                           && action != MotionEvent.ACTION_SCROLL
                           && action != MotionEvent.ACTION_POINTER_DOWN
                           && action != MotionEvent.ACTION_POINTER_UP) return;
+                      if (action == MotionEvent.ACTION_MOVE) AdaptivePolicy.imeScrollInteraction();
                       Idle144Policy.interaction();
                       lastInput = SystemClock.elapsedRealtime();
                       if (action == MotionEvent.ACTION_DOWN) held = true;

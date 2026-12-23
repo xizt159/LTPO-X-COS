@@ -134,7 +134,7 @@ final class AnimationPolicy {
                         boolean launcher =
                             priority == 85
                                 && source instanceof String
-                                && ((String) source).matches("com\\.android\\.launcher[0-9]+");
+                                && AdaptivePolicy.isLauncherPackage((String) source);
                         if (rate instanceof Number
                             && Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
                             && (launcher || priority == 90 && inside())) {
@@ -210,8 +210,7 @@ final class AnimationPolicy {
                                       utils, "getRequestSource", field(p.thisObject, "mContext"));
                               eligible =
                                   source instanceof String
-                                      && ((String) source)
-                                          .matches("com\\.android\\.launcher[0-9]+");
+                                      && AdaptivePolicy.isLauncherPackage((String) source);
                             } catch (Throwable ignored) {
                             }
                           }

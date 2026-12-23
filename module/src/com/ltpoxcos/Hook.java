@@ -304,6 +304,7 @@ public final class Hook implements IXposedHookLoadPackage {
               if (appRule != null) {
                 if (!Config.foregroundOwner(selectedPkg)) return;
                 if (appRule.explicit()
+                    && (appRule.fixed() || AdaptivePolicy.hasSpecialRateFor(selectedPkg))
                     && (picked == 1 || picked == 2 || picked == 3 || picked == 4 || picked == 7))
                   p.args[0] = rateId(AdaptivePolicy.rateForPackage(selectedPkg));
                 return;

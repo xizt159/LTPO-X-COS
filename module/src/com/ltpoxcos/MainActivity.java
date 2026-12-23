@@ -18,6 +18,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
@@ -31,6 +32,11 @@ public final class MainActivity extends Activity {
   private boolean refreshRateOverlayUpdating;
   private boolean refreshRateOverlaySyncing;
   private boolean refreshRateOverlayStateLoading;
+  private boolean refreshRateOverlayStateRead;
+  private boolean refreshRateOverlayStateKnown;
+  private boolean refreshRateOverlayEnabled;
+  private boolean refreshRateOverlayRequested;
+  private Runnable pendingToggleRefresh;
   private static final String SUPPORTED_APPS_FRAGMENT =
       "com.oplus.settings.feature.display.refreshhigh.ScreenRefreshHighAppNewFragment";
   private static final String REFRESH_RATE_FRAGMENT =
@@ -41,6 +47,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
   }
 
@@ -365,6 +372,7 @@ public final class MainActivity extends Activity {
   }
 
   private void render() {
+    cancelPendingToggleRefresh();
     refreshRateOverlaySwitch = null;
     profileCard = null;
     load();
@@ -452,13 +460,36 @@ public final class MainActivity extends Activity {
     body = vertical();
     body.setPadding(dp(20), 0, dp(20), dp(24));
     scroll.addView(body);
+    renderContent();
+  }
+
+  private void renderContent() {
+    LinearLayout currentBody = body;
+    LinearLayout nextBody = vertical();
+    body = nextBody;
+    refreshRateOverlaySwitch = null;
+    profileCard = null;
+    lastSettingGroup = null;
+    lastSettingCard = null;
     if (tab == 0) display();
     else aod();
+    currentBody.removeAllViews();
+    while (nextBody.getChildCount() > 0) {
+      View child = nextBody.getChildAt(0);
+      nextBody.removeViewAt(0);
+      currentBody.addView(child);
+    }
+    body = currentBody;
   }
 
   private void renderPreservingScroll() {
+    cancelPendingToggleRefresh();
     ScrollView oldScroll = contentScroll;
-    int scrollY = oldScroll == null ? 0 : oldScroll.getScrollY();
+    if (oldScroll == null || body == null) {
+      render();
+      return;
+    }
+    int scrollY = oldScroll.getScrollY();
     LinearLayout oldProfileCard = profileCard;
     int oldProfileCardHeight = oldProfileCard == null ? 0 : oldProfileCard.getHeight();
     int oldProfileCardTop = 0;
@@ -469,8 +500,9 @@ public final class MainActivity extends Activity {
       oldProfileCard.getLocationInWindow(cardLocation);
       oldProfileCardTop = cardLocation[1] - scrollLocation[1] + scrollY;
     }
-    render();
-    ScrollView scroll = contentScroll;
+    load();
+    renderContent();
+    ScrollView scroll = oldScroll;
     LinearLayout newProfileCard = profileCard;
     int priorCardTop = oldProfileCardTop;
     int priorCardHeight = oldProfileCardHeight;
@@ -483,6 +515,26 @@ public final class MainActivity extends Activity {
             adjustedScrollY += newProfileCard.getHeight() - priorCardHeight;
           scroll.scrollTo(0, adjustedScrollY);
         });
+  }
+
+  private void cancelPendingToggleRefresh() {
+    Runnable pending = pendingToggleRefresh;
+    pendingToggleRefresh = null;
+    if (pending != null && root != null) root.removeCallbacks(pending);
+  }
+
+  private void scheduleToggleRefresh() {
+    cancelPendingToggleRefresh();
+    if (root == null) {
+      renderPreservingScroll();
+      return;
+    }
+    pendingToggleRefresh =
+        () -> {
+          pendingToggleRefresh = null;
+          renderPreservingScroll();
+        };
+    root.postDelayed(pendingToggleRefresh, 250L);
   }
 
   private LinearLayout group(String title) {
@@ -568,7 +620,8 @@ public final class MainActivity extends Activity {
     sw.setOnCheckedChangeListener(
         (button, value) -> {
           save(key, value);
-          renderPreservingScroll();
+          if ("refresh".equals(key) || "aod".equals(key)) scheduleToggleRefresh();
+          else refreshProfileCard();
         });
     row.setOnClickListener(
         v -> {
@@ -642,8 +695,8 @@ public final class MainActivity extends Activity {
             + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
         true,
         () -> {
-          int[] rates = {165, 144, 120, 90, 60};
-          String[] choices = {"Off", "165 Hz", "144 Hz", "120 Hz", "90 Hz", "60 Hz"};
+          int[] rates = {60, 90, 120, 144, 165};
+          String[] choices = {"Off", "60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
           int selected = 0;
           if (current != 0) {
             selected = 1;
@@ -702,10 +755,20 @@ public final class MainActivity extends Activity {
   }
 
   private void profileSegment(LinearLayout group) {
+    profileCard = addSettingCard(group);
+    populateProfileCard(profileCard);
+  }
+
+  private void refreshProfileCard() {
+    if (profileCard == null) return;
+    profileCard.removeAllViews();
+    populateProfileCard(profileCard);
+  }
+
+  private void populateProfileCard(LinearLayout profileCard) {
     final String active = state.getString("preset", "custom");
     final boolean customMatches = state.getBoolean("custom_profile_matches", false);
     final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
-    profileCard = addSettingCard(group);
     LinearLayout labels = vertical();
     labels.addView(text("Profile", 16, ink));
     labels.addView(text("Choose a preset or restore your saved Custom profile.", 12, muted));
@@ -736,28 +799,34 @@ public final class MainActivity extends Activity {
       seg.addView(button, lp);
     }
     profileCard.addView(seg);
-    if (!customMatches && !presetMatches) {
-      LinearLayout saveRow = new LinearLayout(this);
-      saveRow.setGravity(Gravity.CENTER_VERTICAL);
-      saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
-      TextView save = text("Save Current", 14, ink);
-      save.setGravity(Gravity.CENTER);
-      save.setBackground(ripple(card, 14));
-      save.setContentDescription("Save current settings as the Custom profile");
-      save.setOnClickListener(v -> saveCurrentProfile());
-      saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
-      TextView saveHint =
-          text(
-              state.getBoolean("custom_profile_saved", false)
-                  ? "Overwrites saved Custom"
-                  : "Creates saved Custom",
-              11,
-              muted);
-      LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
-      hintParams.setMargins(dp(10), 0, 0, 0);
-      saveRow.addView(saveHint, hintParams);
-      profileCard.addView(saveRow);
-    }
+    boolean canSave = !customMatches && !presetMatches;
+    LinearLayout saveRow = new LinearLayout(this);
+    saveRow.setGravity(Gravity.CENTER_VERTICAL);
+    saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
+    TextView save = text("Save Current", 14, ink);
+    save.setGravity(Gravity.CENTER);
+    save.setBackground(ripple(card, 14));
+    save.setEnabled(canSave);
+    save.setAlpha(canSave ? 1f : 0.45f);
+    save.setContentDescription(
+        canSave ? "Save current settings as the Custom profile" : "Current profile is up to date");
+    if (canSave) save.setOnClickListener(v -> saveCurrentProfile());
+    saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
+    TextView saveHint =
+        text(
+            canSave
+                ? state.getBoolean("custom_profile_saved", false)
+                    ? "Overwrites saved Custom"
+                    : "Creates saved Custom"
+                : "No unsaved changes",
+            11,
+            muted);
+    saveHint.setSingleLine(true);
+    saveHint.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
+    hintParams.setMargins(dp(10), 0, 0, 0);
+    saveRow.addView(saveHint, hintParams);
+    profileCard.addView(saveRow);
   }
 
   private void display() {
@@ -889,7 +958,7 @@ public final class MainActivity extends Activity {
           l,
           "ime",
           "Keyboard: 60 Hz ceiling",
-          "Start 300 ms after the keyboard appears, then restore the previous policy",
+          "Start 300 ms after the keyboard appears; scrolling restores normal rate, then idle returns to 60 Hz",
           "refresh");
       toggle(
           l,
@@ -1047,7 +1116,10 @@ public final class MainActivity extends Activity {
     Switch overlay = new Switch(this);
     refreshRateOverlaySwitch = overlay;
     overlay.setContentDescription("Show refresh rate");
-    overlay.setEnabled(false);
+    overlay.setChecked(
+        refreshRateOverlayUpdating ? refreshRateOverlayRequested : refreshRateOverlayEnabled);
+    overlay.setEnabled(
+        refreshRateOverlayStateRead && !refreshRateOverlayUpdating && !refreshRateOverlayStateLoading);
     overlay.setOnCheckedChangeListener(
         (button, enabled) -> {
           if (!refreshRateOverlaySyncing) setRefreshRateOverlay(overlay, enabled);
@@ -1075,6 +1147,13 @@ public final class MainActivity extends Activity {
   private void syncRefreshRateOverlayState() {
     Switch toggle = refreshRateOverlaySwitch;
     if (toggle == null || refreshRateOverlayUpdating || refreshRateOverlayStateLoading) return;
+    if (refreshRateOverlayStateRead) {
+      refreshRateOverlaySyncing = true;
+      if (refreshRateOverlayStateKnown) toggle.setChecked(refreshRateOverlayEnabled);
+      refreshRateOverlaySyncing = false;
+      toggle.setEnabled(true);
+      return;
+    }
     refreshRateOverlayStateLoading = true;
     toggle.setEnabled(false);
     new Thread(
@@ -1091,10 +1170,16 @@ public final class MainActivity extends Activity {
               runOnUiThread(
                   () -> {
                     refreshRateOverlayStateLoading = false;
+                    refreshRateOverlayStateRead = true;
+                    if (error == null) {
+                      refreshRateOverlayStateKnown = true;
+                      refreshRateOverlayEnabled = actual;
+                    }
                     Switch current = refreshRateOverlaySwitch;
                     if (isFinishing() || current == null) return;
                     refreshRateOverlaySyncing = true;
-                    current.setChecked(actual);
+                    if (refreshRateOverlayStateKnown)
+                      current.setChecked(refreshRateOverlayEnabled);
                     refreshRateOverlaySyncing = false;
                     current.setEnabled(true);
                     if (error != null) {
@@ -1116,6 +1201,7 @@ public final class MainActivity extends Activity {
   private void setRefreshRateOverlay(Switch toggle, boolean enabled) {
     if (refreshRateOverlayUpdating) return;
     refreshRateOverlayUpdating = true;
+    refreshRateOverlayRequested = enabled;
     toggle.setEnabled(false);
     new Thread(
             () -> {
@@ -1129,10 +1215,15 @@ public final class MainActivity extends Activity {
               runOnUiThread(
                   () -> {
                     refreshRateOverlayUpdating = false;
+                    refreshRateOverlayStateRead = true;
+                    if (error == null) {
+                      refreshRateOverlayStateKnown = true;
+                      refreshRateOverlayEnabled = enabled;
+                    }
                     Switch current = refreshRateOverlaySwitch;
                     if (isFinishing() || current == null) return;
                     refreshRateOverlaySyncing = true;
-                    current.setChecked(error == null ? enabled : !enabled);
+                    current.setChecked(refreshRateOverlayEnabled);
                     refreshRateOverlaySyncing = false;
                     current.setEnabled(true);
                     if (error != null) {

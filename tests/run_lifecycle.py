@@ -39,6 +39,33 @@ files['android/content/Context.java']=files['android/content/Context.java'].repl
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  '  AdaptivePolicy.install(LifecycleTest.class.getClassLoader());',
  '  AdaptivePolicy.install(LifecycleTest.class.getClassLoader());try{Method watch=AdaptivePolicy.class.getDeclaredMethod("watchCameraActivity",android.content.Context.class);watch.setAccessible(true);watch.invoke(null,new android.content.Context());android.app.AppOpsManager.listener.onOpActiveChanged("android:camera",42,"com.example.camera",true);Method inUse=AdaptivePolicy.class.getDeclaredMethod("cameraInUse",String.class);inUse.setAccessible(true);yes((Boolean)inUse.invoke(null,"com.example.camera"));yes(!(Boolean)inUse.invoke(null,"com.example.other"));android.app.AppOpsManager.listener.onOpActiveChanged("android:camera",42,"com.example.camera",false);yes(!(Boolean)inUse.invoke(null,"com.example.camera"));}catch(Exception e){throw new AssertionError(e);}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ '  AnimationPolicy.install(LifecycleTest.class.getClassLoader());',
+ '  set("launcherPackages",new HashSet<>(Arrays.asList("com.android.launcher123","com.android.launcher10303")));\n  AnimationPolicy.install(LifecycleTest.class.getClassLoader());')
+
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ 'h.until(SystemClock.now+349);cap(60);h.until(SystemClock.now+2);cap(165);',
+ 'h.until(SystemClock.now+99);cap(60);h.until(SystemClock.now+2);cap(165);')
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
+ 'static int hz=165,lockHz=',
+ 'static int reloads=0;static void reload(){reloads++;}static int hz=165,lockHz=')
+files['android/content/Context.java']=files['android/content/Context.java'].replace(
+ 'public class Context {',
+ 'public class Context {public static java.util.List<BroadcastReceiver> receivers=new java.util.ArrayList<>();')
+files['android/content/Context.java']=files['android/content/Context.java'].replace(
+ 'registerReceiver(BroadcastReceiver b,IntentFilter f,Object p,android.os.Handler h,int i){return null;}',
+ 'registerReceiver(BroadcastReceiver b,IntentFilter f,Object p,android.os.Handler h,int i){receivers.add(b);return null;}')
+files['android/content/Intent.java']=files['android/content/Intent.java'].replace(
+ 'public class Intent {',
+ 'public class Intent {private String action;')
+files['android/content/Intent.java']=files['android/content/Intent.java'].replace(
+ 'public Intent(String action){}',
+ 'public Intent(String action){this.action=action;}').replace(
+ 'public String getAction(){return "on";}',
+ 'public String getAction(){return action;}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ 'System.out.println("PASS "+checks+" production callback/thermal/IME/native-idle/DC assertions (Android and OEM mocked)");',
+ 'try{android.content.Context.receivers.clear();set("powerRegistered",false);Method init=AdaptivePolicy.class.getDeclaredMethod("initialize");init.setAccessible(true);init.invoke(null);int before=Config.reloads;for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_ON));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before)throw new AssertionError("screen-on reloaded config");for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before+1)throw new AssertionError("user-present did not reload config");before=Config.reloads;for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF));((Handler)get("worker")).until(SystemClock.now);for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_ON));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before)throw new AssertionError("screen-on after wake reloaded config");for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before+1)throw new AssertionError("unlock after wake did not reload config");checks+=4;}catch(Exception e){throw new AssertionError(e);}System.out.println("PASS "+checks+" production callback/thermal/IME/native-idle/DC assertions (Android and OEM mocked)");')
 
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')

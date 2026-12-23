@@ -202,18 +202,18 @@ final class Config {
     Bundle b = new Bundle();
     b.putString("preset", battery ? "battery" : "performance");
     b.putInt("rate", battery ? 120 : 165);
-    b.putInt("animation_rate", battery ? 90 : 165);
-    b.putBoolean("fast_idle", true);
-    b.putBoolean("tables", true);
-    b.putBoolean("low_light", true);
-    b.putBoolean("video", true);
-    b.putBoolean("ime", true);
     b.putBoolean("disable_ltpo", false);
-    b.putBoolean("battery_saver_cap", battery);
-    b.putBoolean("lock_camera_120", battery);
     b.putInt("lock_rate", battery ? 120 : 0);
-    b.putInt("camera_rate", battery ? 120 : 0);
     b.putInt("launcher_rate", battery ? 120 : 0);
+    b.putInt("animation_rate", battery ? 90 : 165);
+    b.putInt("camera_rate", battery ? 90 : 0);
+    b.putInt("shade_rate", battery ? 90 : 0);
+    b.putBoolean("battery_saver_cap", battery);
+    b.putBoolean("low_light", true);
+    b.putBoolean("tables", true);
+    b.putBoolean("fast_idle", true);
+    b.putBoolean("ime", true);
+    b.putBoolean("video", true);
     b.putBoolean("gate144", !battery);
     return b;
   }
@@ -234,6 +234,12 @@ final class Config {
 
   static synchronized void initForSystemServer(Context c) {
     initialize(c, true);
+  }
+
+  static void reload() {
+    Handler h = handler;
+    if (h == null || !h.post(Config::load))
+      throw new IllegalStateException("Configuration loader is unavailable");
   }
 
   private static void initialize(Context c, boolean loadImmediately) {

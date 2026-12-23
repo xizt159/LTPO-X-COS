@@ -29,7 +29,7 @@ local.properties
 .env
 .env.*
 !.env.example
-test-out/
-lifecycle-out/
-provider-out/
 classes/
+test-out
+lifecycle-out
+provider-out
