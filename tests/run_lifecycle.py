@@ -131,3 +131,5 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.SystemVersionTest"],check=Tr
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.BatteryDisplayPolicyTest"],check=True)
 
 subprocess.run([sys.executable,str(repo/"tests/vendor_app_rate_policy_check.py"),str(root/"vendor-app-rate")],check=True)
+
+subprocess.run([sys.executable,str(repo/"tests/diagnostics_reporter_check.py"),str(root/"diagnostics-reporter")],check=True)

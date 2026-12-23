@@ -1,0 +1,107 @@
+"""Exercise diagnostic write coalescing with a fake content provider."""
+from pathlib import Path
+import subprocess
+import sys
+
+repo = Path(__file__).resolve().parents[1]
+root = Path(sys.argv[1]).resolve()
+src = root / "src"
+classes = root / "classes"
+
+files = {
+    "android/os/Bundle.java": """
+        package android.os;
+        public class Bundle {
+            public String status;
+            public void putString(String key, String value) { status = value; }
+        }
+    """,
+    "android/util/Log.java": """
+        package android.util;
+        public class Log {
+            public static int i(String tag, String message) { return 0; }
+        }
+    """,
+    "android/content/Context.java": """
+        package android.content;
+        public class Context {
+            public final ContentResolver resolver = new ContentResolver();
+            public ContentResolver getContentResolver() { return resolver; }
+        }
+    """,
+    "android/content/ContentResolver.java": """
+        package android.content;
+        import android.os.Bundle;
+        import java.util.*;
+        import java.util.concurrent.CountDownLatch;
+        public class ContentResolver {
+            public final Map<String, String> reports = Collections.synchronizedMap(new HashMap<>());
+            public final CountDownLatch written = new CountDownLatch(2);
+            public volatile CountDownLatch nextWrite;
+            public int calls;
+            public synchronized Bundle call(Object uri, String method, String source, Bundle data) {
+                calls++;
+                reports.put(source, data.status);
+                written.countDown();
+                if (nextWrite != null) nextWrite.countDown();
+                return new Bundle();
+            }
+        }
+    """,
+    "com/ltpoxcos/Config.java": """
+        package com.ltpoxcos;
+        final class Config { static final Object URI = new Object(); }
+    """,
+    "com/ltpoxcos/DiagnosticsReporterTest.java": """
+        package com.ltpoxcos;
+        import android.content.Context;
+        import java.util.concurrent.CountDownLatch;
+        import java.util.concurrent.TimeUnit;
+        public final class DiagnosticsReporterTest {
+            public static void main(String[] args) throws Exception {
+                Context context = new Context();
+                for (int i = 0; i < 100; i++)
+                    DiagnosticsReporter.publish(context, "system_server", "status-" + i);
+                DiagnosticsReporter.publish(context, "systemui", "systemui-status");
+                if (!context.resolver.written.await(5, TimeUnit.SECONDS))
+                    throw new AssertionError("diagnostics were not written");
+                if (context.resolver.calls != 2
+                        || !"status-99".equals(context.resolver.reports.get("system_server"))
+                        || !"systemui-status".equals(context.resolver.reports.get("systemui")))
+                    throw new AssertionError("diagnostic writes were not coalesced");
+                context.resolver.nextWrite = new CountDownLatch(1);
+                DiagnosticsReporter.publish(context, "system_server", "later-status");
+                if (!context.resolver.nextWrite.await(5, TimeUnit.SECONDS)
+                        || context.resolver.calls != 3
+                        || !"later-status".equals(context.resolver.reports.get("system_server")))
+                    throw new AssertionError("subsequent report was not written");
+                System.out.println("PASS diagnostic writes coalesce by source");
+            }
+        }
+    """,
+}
+
+for name, content in files.items():
+    path = src / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+classes.mkdir(parents=True, exist_ok=True)
+subprocess.run(
+    [
+        "javac",
+        "--release",
+        "11",
+        "-encoding",
+        "UTF-8",
+        "-d",
+        str(classes),
+        *(str(path) for path in src.rglob("*.java")),
+        str(repo / "module/src/com/ltpoxcos/DiagnosticsReporter.java"),
+    ],
+    check=True,
+)
+subprocess.run(
+    ["java", "-cp", str(classes), "com.ltpoxcos.DiagnosticsReporterTest"],
+    check=True,
+)

@@ -27,6 +27,7 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 | Other controls            | Low-brightness idle, recognized idle tables, shorter idle timeout, passive-video ceiling, and fixed interaction rate. The keyboard's 60 Hz ceiling lifts during scrolling, returns after 500 ms idle, and releases 100 ms after the keyboard hides.                                                                                                                                                                                                                  |
 
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
+During sustained static content, the experimental 144 Hz idle path samples less often; touch still immediately releases its idle cap.
 
 ## Per-app refresh policies
 

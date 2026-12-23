@@ -178,7 +178,7 @@ final class VendorAppRatePolicy {
 
   static synchronized String diagnosticStatus() {
     if (activePackage.isEmpty()) return state;
-    String active = "active@" + activeRate + "Hz";
+    String active = "active (rate ID " + activeRate + ")";
     return "active".equals(state) ? active : state + "/" + active;
   }
 }

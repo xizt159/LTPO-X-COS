@@ -11,6 +11,8 @@ import java.util.concurrent.atomic.AtomicLong;
 final class Idle144Policy {
   private static final long IDLE_CONFIRM_MS = 1200, FIRST_SAMPLE_MS = 500;
   private static final long MOVING_SAMPLE_MS = 1000, IDLE_SAMPLE_MS = 2000;
+  private static final long SUSTAINED_IDLE_SAMPLE_MS = 3000;
+  private static final int SUSTAINED_IDLE_SAMPLES = 3;
   private static final long FAILURE_BACKOFF_MS = 1000, MAX_FAILURE_BACKOFF_MS = 30000;
   private static final AtomicLong GEN = new AtomicLong();
   private static final AtomicBoolean INTERACTION_CHECK_PENDING = new AtomicBoolean();
@@ -26,6 +28,7 @@ final class Idle144Policy {
   private static RootFrame previous;
   private static volatile long samples, parsed, nextSampleDelayMs;
   private static volatile int failureStreak;
+  private static int stableSamples;
   private static volatile String reason = "initializing";
 
   static synchronized void start(Handler owner, Runnable callback) {
@@ -92,6 +95,7 @@ final class Idle144Policy {
           () -> {
             cancelSample();
             previous = null;
+            stableSamples = 0;
             failureStreak = 0;
             if (enabled) schedule(firstSampleDelay());
             else {
@@ -141,6 +145,7 @@ final class Idle144Policy {
     }
     INTERACTION_CHECK_PENDING.set(false);
     previous = null;
+    stableSamples = 0;
     failureStreak = 0;
     cancelSample();
     schedule(0);
@@ -151,11 +156,13 @@ final class Idle144Policy {
     nextSampleDelayMs = 0;
     if (!enabled) {
       previous = null;
+      stableSamples = 0;
       return;
     }
     long quiet = SystemClock.elapsedRealtime() - interactionAt;
     if (VideoIdlePolicy.pointerHeld() || quiet < IDLE_CONFIRM_MS) {
       previous = null;
+      stableSamples = 0;
       return;
     }
     long token = GEN.get();
@@ -169,13 +176,19 @@ final class Idle144Policy {
       }
       parsed++;
       failureStreak = 0;
-      boolean stable = RootFrame.same(previous, now);
+      boolean stable = token == GEN.get() && RootFrame.same(previous, now);
       previous = now;
+      stableSamples = stable ? Math.min(stableSamples + 1, SUSTAINED_IDLE_SAMPLES) : 0;
       reason = stable ? "static-root-request120" : "root-changing-or-first-sample";
       if (token == GEN.get() && enabled && !VideoIdlePolicy.playingVideo()) {
         setIdle(stable);
       }
-      schedule(stable ? IDLE_SAMPLE_MS : MOVING_SAMPLE_MS);
+      schedule(
+          !stable
+              ? MOVING_SAMPLE_MS
+              : stableSamples >= SUSTAINED_IDLE_SAMPLES
+                  ? SUSTAINED_IDLE_SAMPLE_MS
+                  : IDLE_SAMPLE_MS);
     } catch (Throwable ignored) {
       unavailable("snapshot-unavailable");
     }
@@ -184,6 +197,7 @@ final class Idle144Policy {
   private static void unavailable(String why) {
     reason = why;
     previous = null;
+    stableSamples = 0;
     failureStreak = Math.min(failureStreak + 1, 6);
     setIdle(false);
     int exponent = Math.min(failureStreak - 1, 5);

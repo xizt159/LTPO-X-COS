@@ -13,6 +13,7 @@
 - Clarify requested refresh-rate limits and distinguish app policy, system cap, vendor vote, and unverified panel rate in Diagnostics.
 - Support unambiguous alternate OPlus animation-vote signatures and report the selected, missing, or ambiguous hook binding in Diagnostics.
 - Report missing and failed hook bindings across display, Settings, and supported-app integrations.
+- Reduce idle sampling during sustained static content at 144 Hz.
 
 ### Fixed
 

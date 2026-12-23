@@ -69,7 +69,7 @@ files = {
 
                 VendorAppRatePolicy.update("com.test.alpha", 7);
                 yes(fake.calls.size() == 1 && fake.calls.get(0).equals("com.test.alpha=7"));
-                yes(VendorAppRatePolicy.diagnosticStatus().equals("active@7Hz"));
+                yes(VendorAppRatePolicy.diagnosticStatus().equals("active (rate ID 7)"));
                 yes(!VendorAppRatePolicy.diagnosticStatus().contains("com.test.alpha"));
                 yes(ServiceManager.requestedName.equals("oplusscreenmode"));
                 VendorAppRatePolicy.update("com.test.alpha", 7);
@@ -99,6 +99,7 @@ files = {
                 fake.accept = false;
                 VendorAppRatePolicy.update("", 0);
                 yes(VendorAppRatePolicy.status().contains("release-failed-refused"));
+                yes(VendorAppRatePolicy.diagnosticStatus().contains("active (rate ID 7)"));
                 int releaseAttempts = fake.calls.size();
                 VendorAppRatePolicy.update("", 0);
                 yes(fake.calls.size() == releaseAttempts);

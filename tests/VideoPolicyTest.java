@@ -66,6 +66,10 @@ public class VideoPolicyTest {
 
         arm();Method input=com.android.server.wm.PointerEventDispatcher.class.getDeclaredMethod("onInputEvent",InputEvent.class);
         Object dispatcher=new com.android.server.wm.PointerEventDispatcher();
+        io.tasks.clear();
+        for(int i=0;i<20;i++) XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE));
+        yes(io.tasks.size()==1&&io.tasks.firstEntry().getValue().size()==1);
+        io.until(SystemClock.now);
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN));yes(!VideoIdlePolicy.watching());yes(VideoIdlePolicy.recentInteraction());
         SystemClock.now+=5000;yes(VideoIdlePolicy.recentInteraction()); // A finger held still must not be capped.
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_UP));yes(VideoIdlePolicy.recentInteraction());

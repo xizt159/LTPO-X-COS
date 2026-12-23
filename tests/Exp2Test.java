@@ -19,6 +19,12 @@ public class Exp2Test {
   Config.flags.put("disable_ltpo",true);yes(!Idle144Policy.active());Config.flags.remove("disable_ltpo");yes(Idle144Policy.active());
   Idle144Policy.interaction();yes(!Idle144Policy.active());yes((Integer)call(nativePolicy,"getWindowPreferredModeId",new Class<?>[]{int.class},4)==4);io.until(15000);yes(Idle144Policy.active());SurfaceSnapshot.dump=root.replace("frame=100","frame=101");io.until(15500);yes(Idle144Policy.active());io.until(16700);yes(!Idle144Policy.active());io.until(17700);yes(Idle144Policy.active());
   SurfaceSnapshot.dump="unrecognized dump";Idle144Policy.interaction();io.until(18900);yes(!Idle144Policy.active());yes(Idle144Policy.status().contains("failureStreak:1"));yes(Idle144Policy.status().contains("nextSampleDelayMs:1000"));io.until(19900);yes(Idle144Policy.status().contains("failureStreak:2"));yes(Idle144Policy.status().contains("nextSampleDelayMs:2000"));SurfaceSnapshot.dump=root+root;Idle144Policy.interaction();io.until(21100);yes(Idle144Policy.status().contains("failureStreak:0"));yes(Idle144Policy.status().contains("nextSampleDelayMs:1000"));Idle144Policy.scene("test.app",42,true,false);yes(!Idle144Policy.active());Config.hz=165;Config.flags.clear();
+  io.until(30000);Config.hz=144;Config.flags.put("gate144",true);Idle144Policy.interaction();Idle144Policy.scene("test.app",42,true,true);
+  io.until(32200);yes(Idle144Policy.active());yes(Idle144Policy.status().contains("nextSampleDelayMs:2000"));
+  io.until(36200);yes(Idle144Policy.active());yes(Idle144Policy.status().contains("nextSampleDelayMs:3000"));
+  SurfaceSnapshot.dump=root.replace("frame=100","frame=101");io.until(39200);yes(!Idle144Policy.active());yes(Idle144Policy.status().contains("nextSampleDelayMs:1000"));
+  SurfaceSnapshot.dump=root;io.until(41200);yes(Idle144Policy.active());Idle144Policy.interaction();yes(!Idle144Policy.active());
+  Idle144Policy.scene("test.app",42,true,false);Config.hz=165;Config.flags.clear();
   yes(!ScopeRestart.COMMAND.contains("system_server"));yes(ScopeRestart.COMMAND.contains("com.android.systemui"));
   System.out.println("PASS "+checks+" exp2 ambient/144-transition/wallpaper/double-tap assertions");
  }
