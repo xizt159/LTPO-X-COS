@@ -322,6 +322,11 @@ public final class MainActivity extends Activity {
         ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
   }
 
+  private RippleDrawable controlRipple(int color, int radius) {
+    return new RippleDrawable(
+        ColorStateList.valueOf(0x6656c8d7), shape(color, radius), shape(Color.WHITE, radius));
+  }
+
   private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
     GradientDrawable content = shape(color, radius);
     content.setStroke(dp(1), strokeColor);
@@ -412,7 +417,7 @@ public final class MainActivity extends Activity {
     header.addView(rootBadge, rootBadgeParams);
     ImageButton restart = new ImageButton(this);
     restart.setImageDrawable(new ToolbarIcon(ink));
-    restart.setBackground(ripple(card, 21));
+    restart.setBackground(controlRipple(card, 21));
     restart.setContentDescription("Restart scopes (root required)");
     restart.setPadding(dp(11), dp(11), dp(11), dp(11));
     restart.setOnClickListener(v -> restartScopes());
@@ -421,7 +426,7 @@ public final class MainActivity extends Activity {
     helpButton.setIncludeFontPadding(false);
     helpButton.setGravity(Gravity.CENTER);
     helpButton.setPadding(0, 0, 0, 0);
-    helpButton.setBackground(ripple(card, 21));
+    helpButton.setBackground(controlRipple(card, 21));
     helpButton.setContentDescription("Help");
     helpButton.setOnClickListener(v -> help());
     LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(dp(42), dp(42));
@@ -579,9 +584,9 @@ public final class MainActivity extends Activity {
             : addSettingCard(group);
     TextView disclosure = text("", 12, muted);
     disclosure.setIncludeFontPadding(false);
-    disclosure.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-    disclosure.setPadding(dp(12), dp(6), dp(12), dp(6));
-    disclosure.setMinHeight(dp(36));
+    disclosure.setGravity(Gravity.START);
+    int verticalPadding = dp(6);
+    disclosure.setPadding(dp(12), verticalPadding, dp(12), verticalPadding);
     disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
     disclosure.setClickable(true);
     disclosure.setFocusable(true);
