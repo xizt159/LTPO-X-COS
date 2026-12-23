@@ -37,7 +37,7 @@ def main():
     manifest.getroot().set('{'+ns+'}versionName',values['versionName'])
     manifest.write(out/'AndroidManifest.xml',encoding='utf-8',xml_declaration=True)
     run(bt/'aapt2.exe','link','-o',out/'apk/base.apk','-I',android,'--manifest',out/'AndroidManifest.xml',out/'res.zip')
-    with zipfile.ZipFile(out/'apk/base.apk') as base,zipfile.ZipFile(out/'apk/unsigned.apk','w',zipfile.ZIP_STORED) as dst:
+    with zipfile.ZipFile(out/'apk/base.apk') as base,zipfile.ZipFile(out/'apk/unsigned.apk','w',zipfile.ZIP_DEFLATED) as dst:
         for i in base.infolist():dst.writestr(i,base.read(i.filename))
         dst.write(out/'dex/classes.dex','classes.dex')
         for f in (mod/'assets').rglob('*'):

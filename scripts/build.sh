@@ -59,7 +59,7 @@ from pathlib import Path
 import sys, zipfile
 mod, out = map(Path, sys.argv[1:])
 with zipfile.ZipFile(out/"apk"/"base.apk") as src, \
-     zipfile.ZipFile(out/"apk"/"unsigned.apk", "w", zipfile.ZIP_STORED) as dst:
+     zipfile.ZipFile(out/"apk"/"unsigned.apk", "w", zipfile.ZIP_DEFLATED) as dst:
     for name in src.namelist():
         dst.writestr(name, src.read(name))
     dst.write(out/"dex"/"classes.dex", "classes.dex")
