@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## v1.0.5 — 2026-12-23
+
+### Added
+
+- Add the System Launcher (`com.android.launcher`) Xposed scope and dynamically recognize the active launcher for launcher-rate and animation controls.
+
+### Changed
+
+- Make the keyboard 60 Hz ceiling responsive to scrolling: restore the normal refresh policy during movement, return to 60 Hz after 500 ms idle, and release the cap 100 ms after the keyboard hides.
+- Set the Battery preset's active-camera and notification-shade ceilings to 90 Hz; include the shade rate in saved and restored Custom profiles.
+- Improve settings toggle and list responsiveness while preserving scroll position and avoiding unnecessary refreshes.
+
+### Fixed
+
+- Apply OEM per-app refresh requests consistently for fixed and special-rate policies while preserving adaptive behavior for variable policies.
+- Keep refresh and notification-shade rate settings synchronized with their saved profile state.
+
+### Release
+
+- Set version to `1.0.5` (`versionCode` `1000005`) so it installs as an update to v1.0.4.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.4 — 2026-12-21
 
 ### Added
