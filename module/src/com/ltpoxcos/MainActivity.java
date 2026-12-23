@@ -870,7 +870,7 @@ public final class MainActivity extends Activity {
           "LTPO-X applies this default regardless of the system refresh mode. Explicit per-app,"
               + " lock-screen, camera, shade, launcher, and animation rates can override it."
               + " Idle minimum:"
-              + " 1 Hz at 60 / 90 / 120 Hz; at 144 Hz, enable “144 → 120 while idle” to reach 1 Hz."
+              + " 1 Hz at 60/90/120 Hz; at 144 Hz, enable “144 → 120 while idle” to reach 1 Hz."
               + " At 165 Hz, the idle floor is firmware-dependent (about 33–55 Hz).");
       toggle(
           l,
@@ -946,7 +946,7 @@ public final class MainActivity extends Activity {
           l,
           "tables",
           "1 Hz idle tables",
-          "Adapt known 60 / 90 / 120 / 165 Hz tables; hardware confirmation is required",
+          "Adapt known 60/90/120/165 Hz tables; hardware confirmation is required",
           "refresh");
       toggle(
           l,
@@ -963,7 +963,7 @@ public final class MainActivity extends Activity {
       toggle(
           l,
           "video",
-          "Video: 60 / 30 Hz while watching",
+          "Video: 30–60 Hz while watching",
           "After content settles and input stops; scrolling immediately restores the interaction"
               + " ceiling",
           "refresh");
