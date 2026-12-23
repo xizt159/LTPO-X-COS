@@ -1,6 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?><resources>
-<string name="app_name">LTPO-X (COS)</string><string name="module_desc">LTPO-X (COS): Advanced display control module for compatible OnePlus and OPPO devices running OxygenOS or ColorOS. Global high refresh rate management, dynamic input/video throttling, and AOD optimization.</string>
-<string name="module_author">LTPO-X (COS)</string>
-<string name="notification_shade_service">LTPO-X - Notification shade</string>
-<string name="notification_shade_description">Detects whether the notification shade or Quick Settings window is open. Does not read notifications.</string>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LTPO-X (COS)</string>
+    <string name="module_desc">LTPO-X (COS): Advanced display control module for compatible OnePlus and OPPO devices running OxygenOS or ColorOS. Global high refresh rate management, dynamic input/video throttling, and AOD optimization.</string>
+    <string name="module_author">LTPO-X (COS)</string>
+    <string name="notification_shade_service">LTPO-X - Notification shade</string>
+    <string name="notification_shade_description">Detects whether the notification shade or Quick Settings window is open. Does not read notifications.</string>
 </resources>
