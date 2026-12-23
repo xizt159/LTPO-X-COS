@@ -897,6 +897,8 @@ final class AdaptivePolicy {
         + resolvedRenderMax
         + " rateMap="
         + Hook.rateMapStatus()
+        + " oemHooks="
+        + Hook.bindingStatus()
         + " animation="
         + AnimationPolicy.status()
         + " idle144="
@@ -952,6 +954,8 @@ final class AdaptivePolicy {
         + focusHook
         + ",rateMap="
         + Hook.rateMapStatus()
+        + ",oemHooks="
+        + Hook.bindingStatus()
         + ",animation={"
         + AnimationPolicy.status()
         + "}";

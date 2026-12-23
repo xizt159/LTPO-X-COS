@@ -9,6 +9,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 // No module file writes. Detailed status is available through dumpsys.
@@ -22,6 +24,47 @@ public final class Hook implements IXposedHookLoadPackage {
   private static volatile Class<?> rateUtils;
   private static volatile java.util.Map<Integer, Integer> rateIds =
       java.util.Collections.emptyMap();
+  private static final Map<String, String> SYSTEM_BINDINGS = new LinkedHashMap<>();
+
+  private static synchronized void recordBinding(String name, String result) {
+    SYSTEM_BINDINGS.put(name, result);
+    if (!result.startsWith("bound:"))
+      XposedBridge.log("hook binding " + name + " " + result);
+  }
+
+  private static void hookAll(
+      String name, Class<?> type, String methodName, XC_MethodHook callback) {
+    int matches = 0;
+    int installed = 0;
+    for (Class<?> current = type; current != null; current = current.getSuperclass())
+      for (Method method : current.getDeclaredMethods())
+        if (method.getName().equals(methodName)) {
+          matches++;
+          if (XposedBridge.hookMethod(method, callback) != null) installed++;
+        }
+    recordBinding(
+        name,
+        matches == 0
+            ? "not-found"
+            : installed == matches
+                ? "bound:" + installed
+                : "partial:" + installed + "/" + matches);
+  }
+
+  private static void hookExact(String name, Method method, XC_MethodHook callback) {
+    recordBinding(
+        name,
+        XposedBridge.hookMethod(method, callback) == null ? "hook-failed" : "bound:1");
+  }
+
+  static synchronized String bindingStatus() {
+    StringBuilder status = new StringBuilder();
+    for (Map.Entry<String, String> binding : SYSTEM_BINDINGS.entrySet()) {
+      if (status.length() > 0) status.append(',');
+      status.append(binding.getKey()).append('=').append(binding.getValue());
+    }
+    return status.length() == 0 ? "not-started" : status.toString();
+  }
 
   static int idleAwareRateId() {
     return Idle144Policy.active() ? 3 : highRateId();
@@ -204,14 +247,17 @@ public final class Hook implements IXposedHookLoadPackage {
   }
 
   private static void preserveFullBrightnessDc(ClassLoader cl) {
+    String binding = "dc-brightness-preserve";
     try {
       Class<?> manager =
           XposedHelpers.findClass("com.oplus.vrr.OPlusExternalRefreshRateManager", cl);
       Method reset = manager.getDeclaredMethod("handleDcModeStatus");
       if (reset.getReturnType() != Void.TYPE) {
+        recordBinding(binding, "signature-mismatch:" + reset.getReturnType().getSimpleName());
         return;
       }
-      XposedBridge.hookMethod(
+      hookExact(
+          binding,
           reset,
           new XC_MethodHook() {
             @Override
@@ -232,16 +278,20 @@ public final class Hook implements IXposedHookLoadPackage {
               }
             }
           });
-    } catch (Throwable ignored) {
-      // Unknown builds/classes keep their original behavior; no module logs.
+    } catch (Throwable error) {
+      recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
+      // Unknown builds/classes keep their original behavior.
     }
   }
 
   private static void removeDcRateCap(ClassLoader cl) {
+    String setBinding = "dc-set-cap";
+    String getBinding = "dc-get-cap";
     try {
       Class<?> dc =
           XposedHelpers.findClass("com.android.server.wm.OplusRefreshRateDCController", cl);
-      XposedBridge.hookAllMethods(
+      hookAll(
+          setBinding,
           dc,
           "setLimitMaxRefreshRateId",
           new XC_MethodHook() {
@@ -260,7 +310,8 @@ public final class Hook implements IXposedHookLoadPackage {
               }
             }
           });
-      XposedBridge.hookAllMethods(
+      hookAll(
+          getBinding,
           dc,
           "getDCLimitRefreshRateId",
           new XC_MethodHook() {
@@ -275,16 +326,20 @@ public final class Hook implements IXposedHookLoadPackage {
               }
             }
           });
-    } catch (Throwable ignored) {
-      // No logging; leave any unavailable vendor entry unmodified.
+    } catch (Throwable error) {
+      recordBinding(setBinding, "adapter-error:" + error.getClass().getSimpleName());
+      recordBinding(getBinding, "adapter-error:" + error.getClass().getSimpleName());
+      // Leave any unavailable vendor entry unmodified.
     }
   }
 
   private static void hookDefaultWindowRate(ClassLoader cl) {
+    String binding = "default-window-rate";
     try {
       Class<?> policy =
           XposedHelpers.findClass("com.android.server.wm.OplusRefreshRatePolicyImpl", cl);
-      XposedBridge.hookAllMethods(
+      hookAll(
+          binding,
           policy,
           "getWindowPreferredModeId",
           new XC_MethodHook() {
@@ -355,7 +410,8 @@ public final class Hook implements IXposedHookLoadPackage {
               p.args[0] = Integer.valueOf(configuredRateId());
             }
           });
-    } catch (Throwable ignored) {
+    } catch (Throwable error) {
+      recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
       // Preserve system behavior if a vendor hook cannot be installed.
     }
   }
@@ -413,10 +469,12 @@ public final class Hook implements IXposedHookLoadPackage {
   }
 
   private static void hookVendorRateClamp(ClassLoader cl) {
+    String binding = "vendor-rate-clamp";
     try {
       Class<?> policy =
           XposedHelpers.findClass("com.android.server.wm.OplusRefreshRatePolicyImpl", cl);
-      XposedBridge.hookAllMethods(
+      hookAll(
+          binding,
           policy,
           "forceMaxRefreshRateSettings",
           new XC_MethodHook() {
@@ -435,16 +493,19 @@ public final class Hook implements IXposedHookLoadPackage {
               p.setResult(Integer.valueOf(configuredRateId()));
             }
           });
-    } catch (Throwable ignored) {
+    } catch (Throwable error) {
+      recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
       // Preserve system behavior if a vendor hook cannot be installed.
     }
   }
 
   private static void hookDefaultRateMapping(ClassLoader cl) {
+    String binding = "default-rate-mapping";
     try {
       Class<?> configs =
           XposedHelpers.findClass("com.android.server.wm.OplusRefreshRateConfigs", cl);
-      XposedBridge.hookAllMethods(
+      hookAll(
+          binding,
           configs,
           "getDefaultRateId",
           new XC_MethodHook() {
@@ -458,7 +519,8 @@ public final class Hook implements IXposedHookLoadPackage {
               }
             }
           });
-    } catch (Throwable ignored) {
+    } catch (Throwable error) {
+      recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
       // Preserve system behavior if a vendor hook cannot be installed.
     }
   }
