@@ -48,7 +48,7 @@ final class AnimationPolicy {
   }
 
   private static boolean allowed(int priority) {
-    if (priority == 40 || priority == 90) Idle144Policy.interaction();
+    if (priority == 40 || priority == 85 || priority == 90) Idle144Policy.interaction();
     if (!Config.animationEnabled() || AdaptivePolicy.activeRequest()) return false;
     if (priority == 40) return true;
     boolean yes =

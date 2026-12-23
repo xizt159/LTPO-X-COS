@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## v1.0.5 — 2026-12-23
 
 ### Added
@@ -19,6 +17,7 @@
 - Apply OEM per-app refresh requests consistently for fixed and special-rate policies while preserving adaptive behavior for variable policies.
 - Keep refresh and notification-shade rate settings synchronized with their saved profile state.
 - Reload and reapply persisted refresh settings after unlocking following boot or sleep, without requiring a manual settings toggle.
+- Clear the 144 Hz idle ceiling when a native launcher animation request arrives, allowing the configured animation rate to take effect.
 
 ### Release
 

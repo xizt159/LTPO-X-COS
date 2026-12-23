@@ -572,7 +572,7 @@ public final class MainActivity extends Activity {
             : addSettingCard(group);
     TextView disclosure = text("", 12, muted);
     disclosure.setIncludeFontPadding(false);
-    disclosure.setGravity(Gravity.TOP | Gravity.START);
+    disclosure.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
     disclosure.setPadding(dp(12), dp(6), dp(12), dp(6));
     disclosure.setMinHeight(dp(36));
     disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
