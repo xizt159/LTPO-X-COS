@@ -49,6 +49,17 @@ public class AppPolicyTest {
   yes(rateSnapshot.contains("effectiveAppRate="));
   yes(rateSnapshot.contains("vendorAppRequest="));
   yes(rateSnapshot.contains("panelRate=unverified"));
+  Method finishReport = AdaptivePolicy.class.getDeclaredMethod("finishRateStatusPublication", String.class, boolean.class);
+  finishReport.setAccessible(true);
+  set("pendingRateStatus", "current");
+  finishReport.invoke(null, "old", true);
+  yes(get("pendingRateStatus").equals("current"));
+  finishReport.invoke(null, "current", false);
+  yes(get("pendingRateStatus").equals("") && get("failedRateStatus").equals("current"));
+  yes((Long)get("nextRateStatusAttempt") == SystemClock.elapsedRealtime() + 60000);
+  set("pendingRateStatus", "current");
+  finishReport.invoke(null, "current", true);
+  yes(get("lastPublishedRateStatus").equals("current") && get("failedRateStatus").equals(""));
   System.out.println("PASS "+checks+" per-app profiles / foreground isolation / copied user votes / fixed-variable / thermal-FOD / IME / hook-binding assertions");
  }
 }

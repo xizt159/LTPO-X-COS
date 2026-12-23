@@ -38,9 +38,18 @@ files = {
             public final Map<String, String> reports = Collections.synchronizedMap(new HashMap<>());
             public final CountDownLatch written = new CountDownLatch(2);
             public volatile CountDownLatch nextWrite;
+            public volatile CountDownLatch failedAttempt;
             public int calls;
+            public int failuresRemaining;
+            public boolean throwFailure;
             public synchronized Bundle call(Object uri, String method, String source, Bundle data) {
                 calls++;
+                if (failuresRemaining > 0) {
+                    failuresRemaining--;
+                    if (failedAttempt != null) failedAttempt.countDown();
+                    if (throwFailure) throw new IllegalStateException("unavailable");
+                    return null;
+                }
                 reports.put(source, data.status);
                 written.countDown();
                 if (nextWrite != null) nextWrite.countDown();
@@ -75,7 +84,32 @@ files = {
                         || context.resolver.calls != 3
                         || !"later-status".equals(context.resolver.reports.get("system_server")))
                     throw new AssertionError("subsequent report was not written");
-                System.out.println("PASS diagnostic writes coalesce by source");
+
+                context.resolver.failuresRemaining = 1;
+                context.resolver.throwFailure = true;
+                context.resolver.failedAttempt = new CountDownLatch(1);
+                CountDownLatch recovered = new CountDownLatch(1);
+                DiagnosticsReporter.publish(context, "system_server", "failed-status");
+                if (!context.resolver.failedAttempt.await(5, TimeUnit.SECONDS))
+                    throw new AssertionError("first write did not fail");
+                DiagnosticsReporter.publish(context, "system_server", "recovered-status",
+                    success -> { if (success) recovered.countDown(); });
+                if (!recovered.await(5, TimeUnit.SECONDS)
+                        || context.resolver.calls != 5
+                        || !"recovered-status".equals(context.resolver.reports.get("system_server")))
+                    throw new AssertionError("retry did not publish the newest status");
+
+                context.resolver.failuresRemaining = 20;
+                context.resolver.throwFailure = false;
+                CountDownLatch exhausted = new CountDownLatch(1);
+                DiagnosticsReporter.publish(context, "system_server", "unavailable",
+                    success -> { if (!success) exhausted.countDown(); });
+                if (!exhausted.await(20, TimeUnit.SECONDS) || context.resolver.calls != 10)
+                    throw new AssertionError("failed writes did not stop after five attempts");
+                Thread.sleep(1200);
+                if (context.resolver.calls != 10)
+                    throw new AssertionError("diagnostic retries continued after exhaustion");
+                System.out.println("PASS diagnostic coalescing, recovery and bounded retries");
             }
         }
     """,

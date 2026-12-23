@@ -7,10 +7,12 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 final class DiagnosticsReporter {
   private static final long COALESCE_MS = 500;
-  private static final Map<String, Report> PENDING = new HashMap<>();
+  private static final int MAX_ATTEMPTS = 5;
+  private static final Map<String, Pending> PENDING = new HashMap<>();
   private static final ScheduledExecutorService WRITER =
       Executors.newSingleThreadScheduledExecutor(
           task -> {
@@ -24,42 +26,70 @@ final class DiagnosticsReporter {
   private static final class Report {
     final Context context;
     final String status;
+    final Consumer<Boolean> completion;
 
-    Report(Context context, String status) {
+    Report(Context context, String status, Consumer<Boolean> completion) {
       this.context = context;
       this.status = status;
+      this.completion = completion;
+    }
+  }
+
+  private static final class Pending {
+    Report report;
+    int attempts;
+
+    Pending(Report report) {
+      this.report = report;
     }
   }
 
   static void publish(Context context, String source, String status) {
+    publish(context, source, status, null);
+  }
+
+  static void publish(
+      Context context, String source, String status, Consumer<Boolean> completion) {
     if (context == null) {
       android.util.Log.i(
           "LTPO-X-COS",
           "diagnostics report skipped source=" + source + " context unavailable");
+      if (completion != null) completion.accept(false);
       return;
     }
     synchronized (PENDING) {
-      boolean scheduled = PENDING.containsKey(source);
-      PENDING.put(source, new Report(context, status));
-      if (!scheduled) {
-        try {
-          WRITER.schedule(() -> writePending(source), COALESCE_MS, TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.RejectedExecutionException error) {
-          PENDING.remove(source);
-          android.util.Log.i(
-              "LTPO-X-COS", "diagnostics scheduling failed source=" + source);
-        }
+      Report report = new Report(context, status, completion);
+      Pending pending = PENDING.get(source);
+      if (pending == null) {
+        PENDING.put(source, new Pending(report));
+        schedule(source, COALESCE_MS);
+      } else {
+        pending.report = report;
       }
+    }
+  }
+
+  private static void schedule(String source, long delay) {
+    try {
+      WRITER.schedule(() -> writePending(source), delay, TimeUnit.MILLISECONDS);
+    } catch (java.util.concurrent.RejectedExecutionException error) {
+      Pending pending = PENDING.remove(source);
+      android.util.Log.i("LTPO-X-COS", "diagnostics scheduling failed source=" + source);
+      if (pending.report.completion != null) pending.report.completion.accept(false);
     }
   }
 
   private static void writePending(String source) {
     Report report;
+    Pending pending;
     synchronized (PENDING) {
-      report = PENDING.remove(source);
+      pending = PENDING.get(source);
+      report = pending.report;
+      pending.attempts++;
     }
     Bundle data = new Bundle();
     data.putString("status", report.status);
+    boolean success = false;
     try {
       Bundle result =
           report.context
@@ -68,10 +98,30 @@ final class DiagnosticsReporter {
       if (result == null)
         android.util.Log.i(
             "LTPO-X-COS", "diagnostics report failed source=" + source + " empty response");
+      else success = true;
     } catch (RuntimeException error) {
       android.util.Log.i(
           "LTPO-X-COS",
           "diagnostics report failed source=" + source + " " + error.getClass().getSimpleName());
     }
+    Consumer<Boolean> completion = null;
+    synchronized (PENDING) {
+      if (success) {
+        completion = report.completion;
+        if (pending.report == report) PENDING.remove(source);
+        else {
+          pending.attempts = 0;
+          schedule(source, COALESCE_MS);
+        }
+      } else if (pending.attempts < MAX_ATTEMPTS) {
+        schedule(source, 1000L << (pending.attempts - 1));
+      } else {
+        PENDING.remove(source);
+        completion = pending.report.completion;
+        android.util.Log.i(
+            "LTPO-X-COS", "diagnostics report gave up source=" + source);
+      }
+    }
+    if (completion != null) completion.accept(success);
   }
 }

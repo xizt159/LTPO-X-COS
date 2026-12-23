@@ -252,7 +252,7 @@ public final class DiagnosticsActivity extends Activity {
         + rateLabel(rateStatusField(status, "requestedDefaultMax"))
         + "\nApp policy rate: "
         + rateLabel(rateStatusField(status, "effectiveAppRate"))
-        + "\nSystem cap: "
+        + "\nLTPO-X policy cap: "
         + rateLabel(rateStatusField(status, "systemPolicyCap"))
         + "\nVendor app vote: "
         + rateStatusField(status, "vendorAppRequest")

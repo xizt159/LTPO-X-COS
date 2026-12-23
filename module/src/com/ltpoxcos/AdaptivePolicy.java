@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** 165 interaction, validatedIME60, and verified idle-playback ceiling60. */
 final class AdaptivePolicy {
+  private static final long RATE_STATUS_RETRY_COOLDOWN_MS = 60000;
   private static volatile Object director;
   private static volatile Context context;
   private static Handler worker;
@@ -65,6 +66,9 @@ final class AdaptivePolicy {
       };
   private static volatile String imeSource = "unknown";
   private static String lastPublishedRateStatus = "";
+  private static String pendingRateStatus = "";
+  private static String failedRateStatus = "";
+  private static long nextRateStatusAttempt;
 
   private static final class Scene {
     final String pkg;
@@ -748,9 +752,36 @@ final class AdaptivePolicy {
             + (cap > 0 ? cap : "none")
             + ":"
             + VendorAppRatePolicy.diagnosticStatus();
-    if (status.equals(lastPublishedRateStatus)) return;
-    lastPublishedRateStatus = status;
-    DiagnosticsReporter.publish(c, "system_server", diagnosticSnapshot());
+    if (!status.equals(failedRateStatus)) failedRateStatus = "";
+    if (status.equals(pendingRateStatus)
+        || (pendingRateStatus.isEmpty() && status.equals(lastPublishedRateStatus))
+        || (pendingRateStatus.isEmpty()
+            && status.equals(failedRateStatus)
+            && SystemClock.elapsedRealtime() < nextRateStatusAttempt)) return;
+    pendingRateStatus = status;
+    DiagnosticsReporter.publish(
+        c,
+        "system_server",
+        diagnosticSnapshot(),
+        success -> {
+          Handler h = worker;
+          if (h == null
+              || !h.post(
+                  () -> finishRateStatusPublication(status, success))) {
+            android.util.Log.i("LTPO-X-COS", "diagnostics completion scheduling failed");
+          }
+        });
+  }
+
+  private static void finishRateStatusPublication(String status, boolean success) {
+    if (success) {
+      lastPublishedRateStatus = status;
+      if (status.equals(failedRateStatus)) failedRateStatus = "";
+    } else if (status.equals(pendingRateStatus)) {
+      failedRateStatus = status;
+      nextRateStatusAttempt = SystemClock.elapsedRealtime() + RATE_STATUS_RETRY_COOLDOWN_MS;
+    }
+    if (status.equals(pendingRateStatus)) pendingRateStatus = "";
   }
 
   private static void refreshPanelState() {
