@@ -3,7 +3,9 @@ package com.ltpoxcos;
 import com.ltpoxcos.xp.*;
 import java.lang.reflect.*;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -19,8 +21,18 @@ final class AnimationPolicy {
   private static volatile long promoted40, promoted85, promoted90, guarded90, restored;
   private static volatile Object promotedCore, thermalCore;
   private static volatile boolean restoreRequested;
-  private static final Map<Integer, Object> originals = new HashMap<>();
-  private static Method updateVote;
+  private static volatile String voteHookStatus = "not-installed";
+  private static final Map<Integer, OriginalVote> originals = new HashMap<>();
+
+  private static final class OriginalVote {
+    final Method method;
+    final Object[] arguments;
+
+    OriginalVote(Method method, Object[] arguments) {
+      this.method = method;
+      this.arguments = arguments;
+    }
+  }
 
   private static void push(int priority) {
     ArrayDeque<Integer> s = SCOPE.get();
@@ -71,27 +83,91 @@ final class AnimationPolicy {
     return BatteryDisplayPolicy.limit(target);
   }
 
+  private static List<Method> updateVoteMethods(Class<?> core, Class<?> vote) {
+    List<Method> methods = new ArrayList<>();
+    for (Class<?> type = core; type != null; type = type.getSuperclass())
+      for (Method method : type.getDeclaredMethods()) {
+        if (!"updateVoteLocked".equals(method.getName())) continue;
+        Class<?>[] parameters = method.getParameterTypes();
+        int votes = 0;
+        for (Class<?> parameter : parameters) if (parameter == vote) votes++;
+        if (votes != 1) continue;
+        int voteIndex = voteIndex(method, vote);
+        int priority = priorityIndex(method, vote);
+        if (priority >= 0 && priority != voteIndex) methods.add(method);
+      }
+    return methods;
+  }
+
+  static Method selectUpdateVoteMethod(Class<?> core, Class<?> vote) {
+    List<Method> methods = updateVoteMethods(core, vote);
+    for (Method method : methods) {
+      Class<?>[] parameters = method.getParameterTypes();
+      if (parameters.length == 2 && parameters[0] == int.class && parameters[1] == vote)
+        return method;
+    }
+    return methods.size() == 1 ? methods.get(0) : null;
+  }
+
+  private static int voteIndex(Method method, Class<?> vote) {
+    Class<?>[] parameters = method.getParameterTypes();
+    for (int i = 0; i < parameters.length; i++)
+      if (parameters[i] == vote) return i;
+    return -1;
+  }
+
+  static int priorityIndex(Method method, Class<?> vote) {
+    Class<?>[] parameters = method.getParameterTypes();
+    int voteIndex = voteIndex(method, vote);
+    if (voteIndex > 0 && parameters[voteIndex - 1] == int.class) return voteIndex - 1;
+    for (int i = 0; i < parameters.length; i++)
+      if (parameters[i] == int.class) return i;
+    return -1;
+  }
+
+  private static String voteSignature(Method method) {
+    StringBuilder signature = new StringBuilder("updateVoteLocked(");
+    Class<?>[] parameters = method.getParameterTypes();
+    for (int i = 0; i < parameters.length; i++) {
+      if (i > 0) signature.append(',');
+      signature.append(parameters[i].getSimpleName());
+    }
+    return signature.append(')').toString();
+  }
+
   static void install(ClassLoader cl) {
     try {
       Class<?> core = Class.forName("com.android.server.wm.OplusRefreshRateCore", false, cl);
       Class<?> vote = Class.forName("com.android.server.wm.OplusRefreshRateCore$Vote", false, cl);
       Method factory = vote.getDeclaredMethod("forRefreshRate", float.class, float.class);
       factory.setAccessible(true);
-      updateVote = core.getDeclaredMethod("updateVoteLocked", int.class, vote);
-      updateVote.setAccessible(true);
-      thermalHook =
-          XposedBridge.hookMethod(
-                  updateVote,
-                  new XC_MethodHook() {
+      List<Method> candidates = updateVoteMethods(core, vote);
+      Method selected = selectUpdateVoteMethod(core, vote);
+      List<Method> selectedMethods = new ArrayList<>();
+      if (selected != null) selectedMethods.add(selected);
+      List<String> installed = new ArrayList<>();
+      for (Method updateVote : selectedMethods) {
+        updateVote.setAccessible(true);
+        int voteIndex = voteIndex(updateVote, vote);
+        int priorityIndex = priorityIndex(updateVote, vote);
+        if (voteIndex < 0 || priorityIndex < 0) continue;
+        final int hookedVoteIndex = voteIndex;
+        final int hookedPriorityIndex = priorityIndex;
+        if (XposedBridge.hookMethod(
+                updateVote,
+                new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam p) {
                       if (Boolean.TRUE.equals(INTERNAL.get())) return;
                       if (restoreRequested && promotedCore == p.thisObject) {
                         try {
                           INTERNAL.set(true);
-                          for (Map.Entry<Integer, Object> e : originals.entrySet())
-                            updateVote.invoke(p.thisObject, e.getKey(), e.getValue());
-                        } catch (Throwable ignored) {
+                          for (OriginalVote original : originals.values())
+                            original.method.invoke(p.thisObject, original.arguments);
+                        } catch (Throwable error) {
+                          XposedBridge.log(
+                              "animation vote restore failed: "
+                                  + error.getClass().getSimpleName());
                         } finally {
                           INTERNAL.remove();
                           originals.clear();
@@ -99,13 +175,14 @@ final class AnimationPolicy {
                           restoreRequested = false;
                         }
                       }
-                      int priority = (Integer) p.args[0];
+                      int priority = (Integer) p.args[hookedPriorityIndex];
                       if (priority == 80) {
                         thermalCore = p.thisObject;
-                        Object rate = field(p.args[1], "mRefreshRate");
-                        thermalKnown = p.args[1] == null || rate instanceof Number;
+                        Object voteValue = p.args[hookedVoteIndex];
+                        Object rate = field(voteValue, "mRefreshRate");
+                        thermalKnown = voteValue == null || rate instanceof Number;
                         thermalMax =
-                            p.args[1] == null
+                            voteValue == null
                                 ? Float.POSITIVE_INFINITY
                                 : rate instanceof Number ? ((Number) rate).floatValue() : Float.NaN;
                         if ((!thermalKnown
@@ -113,11 +190,14 @@ final class AnimationPolicy {
                             && promotedCore == p.thisObject) {
                           try {
                             INTERNAL.set(true);
-                            for (Map.Entry<Integer, Object> entry : originals.entrySet()) {
-                              updateVote.invoke(p.thisObject, entry.getKey(), entry.getValue());
+                            for (OriginalVote original : originals.values()) {
+                              original.method.invoke(p.thisObject, original.arguments);
                               restored++;
                             }
-                          } catch (Throwable ignored) {
+                          } catch (Throwable error) {
+                            XposedBridge.log(
+                                "animation thermal restore failed: "
+                                    + error.getClass().getSimpleName());
                           } finally {
                             INTERNAL.remove();
                             originals.clear();
@@ -128,7 +208,7 @@ final class AnimationPolicy {
                       if (priority == 85 || priority == 90) {
                         if (promotedCore != null && promotedCore != p.thisObject) return;
                         originals.remove(priority);
-                        Object nativeVote = p.args[1],
+                        Object nativeVote = p.args[hookedVoteIndex],
                             rate = field(nativeVote, "mRefreshRate"),
                             source = field(nativeVote, "mRequestSource");
                         boolean launcher =
@@ -169,8 +249,11 @@ final class AnimationPolicy {
                                 f.setAccessible(true);
                                 f.set(replacement, source);
                               }
-                              p.args[1] = replacement;
-                              originals.put(priority, nativeVote);
+                              Object[] originalArguments = p.args.clone();
+                              originalArguments[hookedVoteIndex] = nativeVote;
+                              p.args[hookedVoteIndex] = replacement;
+                              originals.put(
+                                  priority, new OriginalVote(updateVote, originalArguments));
                               promotedCore = p.thisObject;
                               if (priority == 85) promoted85++;
                               else promoted90++;
@@ -179,9 +262,22 @@ final class AnimationPolicy {
                         }
                       }
                     }
-                  })
-              != null;
+                })
+            != null) installed.add(voteSignature(updateVote));
+      }
+      thermalHook = !installed.isEmpty();
+      voteHookStatus =
+          candidates.isEmpty()
+              ? "not-found"
+              : selected == null
+                  ? "ambiguous:" + candidates.size()
+                  : installed.size() + "/" + candidates.size() + ":" + String.join(",", installed);
+      if (selected == null && !candidates.isEmpty())
+        XposedBridge.log("ambiguous updateVoteLocked signatures; animation vote hook skipped");
     } catch (Throwable ignored) {
+      thermalHook = false;
+      voteHookStatus = "error:" + ignored.getClass().getSimpleName();
+      XposedBridge.log("animation vote hook failed: " + ignored.getClass().getSimpleName());
     }
     try {
       Class<?> policy =
@@ -304,6 +400,8 @@ final class AnimationPolicy {
         + requestHook
         + ",thermalHook:"
         + thermalHook
+        + ",voteHooks:"
+        + voteHookStatus
         + ",thermalKnown:"
         + thermalKnown
         + ",thermalMax:"

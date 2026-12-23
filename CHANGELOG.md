@@ -8,6 +8,10 @@
 
 - Add a separate, no-root Diagnostics view with the latest system-server, SystemUI, and AOD hook-status snapshots.
 
+### Changed
+
+- Support unambiguous alternate OPlus animation-vote signatures and report the selected, missing, or ambiguous hook binding in Diagnostics.
+
 ### Release
 
 - Set version to `1.0.6` (`versionCode` `1000006`) so it installs as an update to v1.0.5.
