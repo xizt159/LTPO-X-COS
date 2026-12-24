@@ -31,17 +31,10 @@ During sustained static content, the experimental 144 Hz idle path samples less 
 
 ### Experimental OnePlus 15 transitions
 
-The test-APK-inspired dynamic animation and fingerprint handoff adapters are experimental and
-require an exact Android-reported build match: CPH2745 / `CPH2745_17.0.2.301` / SDK 37 or CPH2747 /
-`CPH2747_16.0.10.601` / SDK 36. Other builds retain the existing policy. A matching build can still
-skip an adapter if its private interface or vote state differs. The dynamic adapter supports 60,
-90, 120 and 165 Hz requests; 144 Hz remains native. It respects configured rates and skips protected,
-locked, hot, or Battery Saver conditions. The fingerprint handoff is bounded and does not remove
-thermal or fingerprint votes.
-
-These adapters have not been tested on either device in this version. Back up settings and ensure
-you can disable the module through your Xposed manager and reboot if a test build causes display or
-unlock issues.
+The test-APK-inspired dynamic animation and fingerprint handoff adapters are disabled on all
+builds after a reported bootloop. The cause has not been established, and disabling these adapters
+does not establish that the rest of the module is safe on the affected device. Do not re-enable the
+affected test build while the issue is investigated.
 
 ## Per-app refresh policies
 
@@ -104,9 +97,8 @@ Include the device model, complete firmware version, module/runtime versions, en
 
 Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening Diagnostics can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
 
-For the experimental adapter, Diagnostics reports the system dynamic-frame hook, its last requested
-target and acceptance result, and the fingerprint handoff state. Acceptance does not establish the
-physical panel rate. Launcher-process binding and changed outcomes are logged in the Xposed log.
+Diagnostics reports the experimental dynamic-frame adapter as `disabled-safety`; the corresponding
+fingerprint handoff is inactive.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 

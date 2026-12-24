@@ -11,11 +11,12 @@ import java.lang.reflect.Method;
 
 /** Experimental adapter for the observed OnePlus 15 dynamic-frame-rate signature. */
 final class OpFrameRequest {
+  private static final boolean EXPERIMENTAL_ENABLED = false;
   private static final String FRAME_KEY = "frtc_specific_framerate";
   private static final int SWITCH = 20201, UNLOCK = 20202;
   private static final boolean SUPPORTED =
       supported(Build.MODEL, Build.DISPLAY, Build.VERSION.SDK_INT);
-  private static volatile String binding = "not-attempted";
+  private static volatile String binding = "disabled-safety";
   private static volatile int lastTarget;
   private static volatile String lastResult = "none";
   private static volatile boolean callbackFailed;
@@ -34,10 +35,14 @@ final class OpFrameRequest {
   }
 
   static boolean supported() {
-    return SUPPORTED;
+    return EXPERIMENTAL_ENABLED && SUPPORTED;
   }
 
   static void install(ClassLoader cl, boolean launcher) {
+    if (!EXPERIMENTAL_ENABLED) {
+      reportBinding(launcher, "disabled-safety");
+      return;
+    }
     if (!supported()) {
       reportBinding(launcher, "unsupported-build");
       return;

@@ -1,6 +1,6 @@
 """Host regression harness. Android/OEM services mocked; production callbacks used."""
 from pathlib import Path
-import subprocess,sys
+import os,subprocess,sys
 repo=Path(__file__).resolve().parents[1]
 root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else repo/'lifecycle-out'
 src=root/'stubs';out=root/'classes'
@@ -124,6 +124,7 @@ actual.append(repo/"module/src/com/ltpoxcos/OpTransition.java")
 actual.append(repo/"module/src/com/ltpoxcos/OpFrameRequest.java")
 actual.append(repo/"tests/OpTransitionTest.java")
 actual.append(repo/"tests/OpFrameRequestTest.java")
+actual.append(repo/"tests/OpFrameRequestDisabledTest.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")
 actual.append(repo/"tests/Exp2Test.java")
@@ -137,7 +138,23 @@ out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.LifecycleTest'],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpTransitionTest'],check=True)
-subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpFrameRequestTest'],check=True)
+for model,display,sdk in [
+    ('CPH2745','CPH2745_17.0.2.301(EX01)','37'),
+    ('CPH2747','CPH2747_16.0.10.601(EX01)','36'),
+]:
+ subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpFrameRequestDisabledTest',model,display,sdk],check=True)
+
+# Exercise the dormant implementation separately; production classes remain disabled.
+original=(repo/'module/src/com/ltpoxcos/OpFrameRequest.java').read_text(encoding='utf-8')
+disabled='private static final boolean EXPERIMENTAL_ENABLED = false;'
+if original.count(disabled)!=1: raise RuntimeError('experimental safety gate not found')
+variant=root/'experimental-src/com/ltpoxcos/OpFrameRequest.java'
+variant.parent.mkdir(parents=True,exist_ok=True)
+variant.write_text(original.replace(disabled,'private static final boolean EXPERIMENTAL_ENABLED = true;'),encoding='utf-8')
+experimental=root/'experimental-classes'
+experimental.mkdir(exist_ok=True)
+subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',str(out),'-d',str(experimental),str(variant)],check=True)
+subprocess.run(['java','-cp',os.pathsep.join([str(experimental),str(out)]),'com.ltpoxcos.OpFrameRequestTest'],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.VideoPolicyTest",str(repo/"tests/fixtures/youtube-surface.txt")],check=True)
 

@@ -7,7 +7,6 @@
 ### Added
 
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
-- Add experimental, build-gated OnePlus 15 dynamic animation requests and a bounded fingerprint-unlock handoff, with compatibility and outcome diagnostics. The handoff fails closed on unknown vote state and expires across sleep.
 
 ### Changed
 
