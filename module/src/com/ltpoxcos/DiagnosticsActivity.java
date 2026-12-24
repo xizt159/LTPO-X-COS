@@ -15,6 +15,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ReplacementSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
@@ -27,13 +30,29 @@ import java.text.DateFormat;
 import java.util.Date;
 
 public final class DiagnosticsActivity extends Activity {
+  private static final String[] REPORT_SOURCES = {"system_server", "systemui", "aod"};
+  private static final String[] REPORT_TITLES = {"System server", "SystemUI", "OPlus AOD"};
   private int background, card, ink, muted, accent;
-  private TextView rateSummary, report;
+  private TextView rateSummary;
+  private final TextView[] reports = new TextView[REPORT_SOURCES.length];
+  private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
+  private final boolean[] reportsHaveStatus = new boolean[REPORT_SOURCES.length];
+  private boolean[] reportsExpanded = {true, true, true};
 
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    if (state != null) {
+      boolean[] saved = state.getBooleanArray("reportsExpanded");
+      if (saved != null && saved.length == reportsExpanded.length) reportsExpanded = saved;
+    }
     buildView();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putBooleanArray("reportsExpanded", reportsExpanded.clone());
   }
 
   @Override
@@ -111,6 +130,61 @@ public final class DiagnosticsActivity extends Activity {
     return view;
   }
 
+  private final class CenteredCollapseIconSpan extends ReplacementSpan {
+    private final boolean expanded;
+    private final int iconSize = dp(8);
+    private final int iconGap = dp(6);
+    private final int iconColor;
+
+    CenteredCollapseIconSpan(boolean expanded, int color) {
+      this.expanded = expanded;
+      this.iconColor = color;
+    }
+
+    @Override
+    public int getSize(
+        Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+      return iconGap + iconSize;
+    }
+
+    @Override
+    public void draw(
+        Canvas canvas,
+        CharSequence text,
+        int start,
+        int end,
+        float x,
+        int top,
+        int y,
+        int bottom,
+        Paint paint) {
+      int originalColor = paint.getColor();
+      paint.setColor(iconColor);
+      paint.setStyle(Paint.Style.FILL);
+
+      float left = x + iconGap;
+      float right = left + iconSize;
+      float centerY = (top + bottom) / 2f;
+      float topY = centerY - iconSize / 2f;
+      float bottomY = centerY + iconSize / 2f;
+      float centerX = (left + right) / 2f;
+
+      Path path = new Path();
+      if (expanded) {
+        path.moveTo(centerX, topY);
+        path.lineTo(right, bottomY);
+        path.lineTo(left, bottomY);
+      } else {
+        path.moveTo(left, topY);
+        path.lineTo(right, topY);
+        path.lineTo(centerX, bottomY);
+      }
+      path.close();
+      canvas.drawPath(path, paint);
+      paint.setColor(originalColor);
+    }
+  }
+
   private void buildView() {
     boolean dark =
         (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
@@ -120,20 +194,8 @@ public final class DiagnosticsActivity extends Activity {
     ink = dark ? 0xffedf3f5 : 0xff172327;
     muted = dark ? 0xffa3b1b9 : 0xff62737b;
     accent = 0xff56c8d7;
-    getWindow().setStatusBarColor(background);
-    getWindow().setNavigationBarColor(background);
-    getWindow()
-        .getDecorView()
-        .setSystemUiVisibility(
-            dark
-                ? 0
-                : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-
-    LinearLayout root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.VERTICAL);
-    root.setPadding(dp(20), dp(16), dp(20), dp(12));
-    root.setClipToPadding(false);
-    root.setBackgroundColor(background);
+    ScreenLayout.styleSystemBars(this, background, dark);
+    LinearLayout root = ScreenLayout.root(this, background, 15);
 
     LinearLayout header = new LinearLayout(this);
     header.setGravity(Gravity.CENTER_VERTICAL);
@@ -174,49 +236,88 @@ public final class DiagnosticsActivity extends Activity {
     LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-2, dp(42));
     refreshParams.setMargins(dp(8), 0, 0, 0);
     header.addView(refresh, refreshParams);
-    root.addView(header);
+    LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
+    headerParams.bottomMargin = dp(16);
+    root.addView(header, headerParams);
 
+    LinearLayout rateCard = ScreenLayout.card(this, card);
+    rateCard.addView(ScreenLayout.cardHeading(this, "Rate status", muted));
     TextView note =
-        text(
+        ScreenLayout.info(
+            this,
             "Latest reported scene; opening Diagnostics may change the foreground scene."
                 + " Reports are limited to one every 10 seconds per component."
                 + " Resolved maximum rates are not panel measurements and can include other votes.",
-            13,
-            muted);
-    LinearLayout.LayoutParams noteParams =
-        new LinearLayout.LayoutParams(-1, -2);
-    noteParams.setMargins(0, dp(8), 0, dp(16));
-    root.addView(note, noteParams);
-
-    LinearLayout rateCard = new LinearLayout(this);
-    rateCard.setOrientation(LinearLayout.VERTICAL);
-    rateCard.setPadding(dp(12), dp(10), dp(12), dp(10));
-    rateCard.setBackground(shape(card, 12));
-    TextView rateTitle = text("Rate status", 15, ink);
-    rateTitle.setTypeface(null, Typeface.BOLD);
-    rateCard.addView(rateTitle);
+            muted,
+            accent,
+            buttonRipple(Color.TRANSPARENT, 12));
+    rateCard.addView(note, new LinearLayout.LayoutParams(-1, -2));
     rateSummary = text("", 13, muted);
-    rateSummary.setPadding(0, dp(6), 0, 0);
+    rateSummary.setPadding(dp(12), dp(8), dp(12), dp(8));
     rateCard.addView(rateSummary);
-    LinearLayout.LayoutParams rateCardParams = new LinearLayout.LayoutParams(-1, -2);
-    rateCardParams.setMargins(0, 0, 0, dp(12));
 
-    ScrollView scroll = new ScrollView(this);
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    content.setPadding(dp(20), 0, dp(20), 0);
-    content.addView(rateCard, rateCardParams);
-    report = text("", 13, ink);
+    ScrollView scroll = ScreenLayout.addScroll(root);
+    LinearLayout content = ScreenLayout.scrollContent(this);
+    content.addView(rateCard, ScreenLayout.cardParams(this, false));
+    for (int i = 0; i < REPORT_SOURCES.length; i++) addReportCard(content, i);
+    scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+    setContentView(root);
+  }
+
+  private void addReportCard(LinearLayout content, int index) {
+    LinearLayout reportCard = ScreenLayout.card(this, card);
+
+    TextView heading = ScreenLayout.cardHeading(this, "", muted);
+    heading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
+    TextView report = text("", 13, ink);
     report.setTypeface(Typeface.MONOSPACE);
     report.setTextIsSelectable(true);
-    report.setPadding(dp(12), dp(12), dp(12), dp(12));
-    report.setBackground(shape(card, 12));
-    content.addView(report, new LinearLayout.LayoutParams(-1, -2));
-    scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-    LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
-    scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
-    root.addView(scroll, scrollParams);
-    setContentView(root);
+    report.setPadding(dp(12), dp(8), dp(12), dp(8));
+    reports[index] = report;
+    reportHeadings[index] = heading;
+    heading.setOnClickListener(
+        v -> {
+          if (!reportsHaveStatus[index]) return;
+          reportsExpanded[index] = !reportsExpanded[index];
+          updateReportCard(index);
+        });
+    updateReportCard(index);
+    reportCard.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+    reportCard.addView(report, new LinearLayout.LayoutParams(-1, -2));
+    content.addView(reportCard, ScreenLayout.cardParams(this, index == REPORT_SOURCES.length - 1));
+  }
+
+  private void updateReportCard(int index) {
+    TextView heading = reportHeadings[index];
+    boolean hasStatus = reportsHaveStatus[index];
+    boolean expanded = reportsExpanded[index];
+    if (hasStatus) {
+      SpannableString label =
+          new SpannableString(REPORT_TITLES[index] + " ");
+      int icon = label.length() - 1;
+      int iconColor =
+          Color.argb(
+              Math.round(Color.alpha(muted) * 0.7f),
+              Color.red(muted), Color.green(muted), Color.blue(muted));
+      label.setSpan(
+          new CenteredCollapseIconSpan(expanded, iconColor), icon, label.length(),
+          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      heading.setText(label);
+    } else {
+      heading.setText(REPORT_TITLES[index]);
+    }
+    heading.setContentDescription(
+        hasStatus ? (expanded ? "Collapse " : "Expand ") + REPORT_TITLES[index] : null);
+    heading.setClickable(hasStatus);
+    heading.setFocusable(hasStatus);
+    reports[index].setVisibility(!hasStatus || expanded ? View.VISIBLE : View.GONE);
+  }
+
+  private void setReportContent(int index, String content, boolean hasStatus) {
+    reports[index].setText(content);
+    reportsHaveStatus[index] = hasStatus;
+    if (!hasStatus) reportsExpanded[index] = true;
+    updateReportCard(index);
   }
 
   private RippleDrawable buttonRipple(int color, int radius) {
@@ -236,20 +337,21 @@ public final class DiagnosticsActivity extends Activity {
       Bundle snapshots =
           getContentResolver().call(Config.URI, "diagnostics_read", null, null);
       if (snapshots == null) throw new IllegalStateException("Diagnostics are unavailable");
-      StringBuilder value = new StringBuilder();
       String systemServerStatus = snapshots.getString("system_server_status", "");
       rateSummary.setText(
           rateStatusSummary(systemServerStatus)
               + "\nLast reported: "
               + formatTime(snapshots.getString("system_server_at", "")));
-      append(value, snapshots, "system_server", "System server");
-      append(value, snapshots, "systemui", "SystemUI");
-      append(value, snapshots, "aod", "OPlus AOD");
-      report.setText(value.toString());
+      for (int i = 0; i < REPORT_SOURCES.length; i++) {
+        String source = REPORT_SOURCES[i];
+        String status = snapshots.getString(source + "_status", "");
+        setReportContent(i, reportText(snapshots, source, status), !status.isEmpty());
+      }
       return true;
     } catch (RuntimeException error) {
       rateSummary.setText("Rate status unavailable.");
-      report.setText("Unable to load diagnostics: " + error.getClass().getSimpleName());
+      for (int i = 0; i < reports.length; i++)
+        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName(), false);
       return false;
     }
   }
@@ -306,17 +408,10 @@ public final class DiagnosticsActivity extends Activity {
     }
   }
 
-  private void append(StringBuilder output, Bundle snapshots, String source, String title) {
-    output.append(title).append('\n');
-    String status = snapshots.getString(source + "_status", "");
+  private String reportText(Bundle snapshots, String source, String status) {
+    if (status.isEmpty()) return "No status reported yet.";
     String reportedAt = snapshots.getString(source + "_at", "");
-    if (status.isEmpty()) {
-      output.append("No status has been reported yet.\n");
-    } else {
-      output.append("Last reported: ").append(formatTime(reportedAt)).append('\n');
-      output.append(status).append('\n');
-    }
-    output.append('\n');
+    return "Last reported: " + formatTime(reportedAt) + '\n' + status;
   }
 
   private String formatTime(String value) {
