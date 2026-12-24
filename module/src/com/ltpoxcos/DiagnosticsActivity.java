@@ -17,8 +17,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
+import android.text.style.ReplacementSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
@@ -131,6 +130,61 @@ public final class DiagnosticsActivity extends Activity {
     return view;
   }
 
+  private final class CenteredCollapseIconSpan extends ReplacementSpan {
+    private final boolean expanded;
+    private final int iconSize = dp(8);
+    private final int iconGap = dp(6);
+    private final int iconColor;
+
+    CenteredCollapseIconSpan(boolean expanded, int color) {
+      this.expanded = expanded;
+      this.iconColor = color;
+    }
+
+    @Override
+    public int getSize(
+        Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+      return iconGap + iconSize;
+    }
+
+    @Override
+    public void draw(
+        Canvas canvas,
+        CharSequence text,
+        int start,
+        int end,
+        float x,
+        int top,
+        int y,
+        int bottom,
+        Paint paint) {
+      int originalColor = paint.getColor();
+      paint.setColor(iconColor);
+      paint.setStyle(Paint.Style.FILL);
+
+      float left = x + iconGap;
+      float right = left + iconSize;
+      float centerY = (top + bottom) / 2f;
+      float topY = centerY - iconSize / 2f;
+      float bottomY = centerY + iconSize / 2f;
+      float centerX = (left + right) / 2f;
+
+      Path path = new Path();
+      if (expanded) {
+        path.moveTo(centerX, topY);
+        path.lineTo(right, bottomY);
+        path.lineTo(left, bottomY);
+      } else {
+        path.moveTo(left, topY);
+        path.lineTo(right, topY);
+        path.lineTo(centerX, bottomY);
+      }
+      path.close();
+      canvas.drawPath(path, paint);
+      paint.setColor(originalColor);
+    }
+  }
+
   private void buildView() {
     boolean dark =
         (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
@@ -239,16 +293,14 @@ public final class DiagnosticsActivity extends Activity {
     boolean expanded = reportsExpanded[index];
     if (hasStatus) {
       SpannableString label =
-          new SpannableString(REPORT_TITLES[index] + (expanded ? "  \u25b2" : "  \u25bc"));
+          new SpannableString(REPORT_TITLES[index] + " ");
       int icon = label.length() - 1;
-      label.setSpan(
-          new RelativeSizeSpan(0.8f), icon, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       int iconColor =
           Color.argb(
               Math.round(Color.alpha(muted) * 0.7f),
               Color.red(muted), Color.green(muted), Color.blue(muted));
       label.setSpan(
-          new ForegroundColorSpan(iconColor), icon, label.length(),
+          new CenteredCollapseIconSpan(expanded, iconColor), icon, label.length(),
           Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       heading.setText(label);
     } else {
