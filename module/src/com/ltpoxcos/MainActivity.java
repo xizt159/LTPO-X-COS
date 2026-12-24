@@ -16,10 +16,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.*;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
 import java.io.IOException;
@@ -539,12 +536,15 @@ public final class MainActivity extends Activity {
   }
 
   private LinearLayout group(String title) {
-    body.addView(text(title, 14, muted));
     LinearLayout l = vertical();
     l.setPadding(dp(8), dp(8), dp(8), dp(8));
     l.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
+    TextView heading = text(title, 14, muted);
+    heading.setPadding(dp(12), dp(6), dp(12), dp(6));
+    heading.setAccessibilityHeading(true);
+    l.addView(heading);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, dp(7), 0, dp(20));
+    lp.setMargins(0, 0, 0, dp(20));
     body.addView(l, lp);
     lastSettingGroup = l;
     lastSettingCard = null;
@@ -552,7 +552,7 @@ public final class MainActivity extends Activity {
   }
 
   private LinearLayout addSettingCard(LinearLayout group) {
-    if (group.getChildCount() > 0) {
+    if (group.getChildCount() > 1) {
       View divider = new View(this);
       divider.setBackgroundColor(dividerColor);
       LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
@@ -571,33 +571,9 @@ public final class MainActivity extends Activity {
         lastSettingGroup == group && lastSettingCard != null
             ? lastSettingCard
             : addSettingCard(group);
-    TextView disclosure = text("", 12, muted);
-    disclosure.setIncludeFontPadding(false);
-    disclosure.setGravity(Gravity.START);
-    int verticalPadding = dp(6);
-    disclosure.setPadding(dp(12), verticalPadding, dp(12), verticalPadding);
-    disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
-    disclosure.setClickable(true);
-    disclosure.setFocusable(true);
-    disclosure.setContentDescription("Show information");
-    disclosure.setText(infoText("Tap to show info"));
-    disclosure.setOnClickListener(
-        v -> {
-          boolean expanded = disclosure.getTag() == Boolean.TRUE;
-          disclosure.setTag(!expanded);
-          disclosure.setText(infoText(expanded ? "Tap to show info" : message));
-          disclosure.setContentDescription(
-              expanded ? "Show information" : "Hide information. " + message);
-        });
+    TextView disclosure =
+        ScreenLayout.info(this, message, muted, accent, ripple(Color.TRANSPARENT, 12));
     settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
-  }
-
-  private CharSequence infoText(String message) {
-    String prefix = "\u2139\uFE0E  ";
-    SpannableString text = new SpannableString(prefix + message);
-    text.setSpan(
-        new ForegroundColorSpan(accent), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    return text;
   }
 
   private void toggle(LinearLayout group, String key, String title, String summary, String master) {

@@ -2,10 +2,16 @@ package com.ltpoxcos;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 final class ScreenLayout {
   static final int CARD_RADIUS_DP = 12;
@@ -55,5 +61,35 @@ final class ScreenLayout {
     int inset = horizontalInset(context);
     content.setPadding(inset, 0, inset, 0);
     return content;
+  }
+
+  static TextView info(Context context, String message, int color, int accent, Drawable background) {
+    TextView disclosure = new TextView(context);
+    disclosure.setTextSize(12);
+    disclosure.setTextColor(color);
+    disclosure.setIncludeFontPadding(false);
+    disclosure.setGravity(Gravity.START);
+    disclosure.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6));
+    disclosure.setBackground(background);
+    disclosure.setClickable(true);
+    disclosure.setFocusable(true);
+    disclosure.setContentDescription("Show information");
+    disclosure.setText(infoText("Tap to show info", accent));
+    disclosure.setOnClickListener(
+        v -> {
+          boolean expanded = disclosure.getTag() == Boolean.TRUE;
+          disclosure.setTag(!expanded);
+          disclosure.setText(infoText(expanded ? "Tap to show info" : message, accent));
+          disclosure.setContentDescription(
+              expanded ? "Show information" : "Hide information. " + message);
+        });
+    return disclosure;
+  }
+
+  private static CharSequence infoText(String message, int accent) {
+    String prefix = "\u2139\uFE0E  ";
+    SpannableString text = new SpannableString(prefix + message);
+    text.setSpan(new ForegroundColorSpan(accent), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return text;
   }
 }

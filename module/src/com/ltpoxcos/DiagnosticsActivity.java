@@ -27,13 +27,29 @@ import java.text.DateFormat;
 import java.util.Date;
 
 public final class DiagnosticsActivity extends Activity {
+  private static final String[] REPORT_SOURCES = {"system_server", "systemui", "aod"};
+  private static final String[] REPORT_TITLES = {"System server", "SystemUI", "OPlus AOD"};
   private int background, card, ink, muted, accent;
-  private TextView rateSummary, report;
+  private TextView rateSummary;
+  private final TextView[] reports = new TextView[REPORT_SOURCES.length];
+  private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
+  private final boolean[] reportsHaveStatus = new boolean[REPORT_SOURCES.length];
+  private boolean[] reportsExpanded = {true, true, true};
 
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    if (state != null) {
+      boolean[] saved = state.getBooleanArray("reportsExpanded");
+      if (saved != null && saved.length == reportsExpanded.length) reportsExpanded = saved;
+    }
     buildView();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putBooleanArray("reportsExpanded", reportsExpanded.clone());
   }
 
   @Override
@@ -165,12 +181,14 @@ public final class DiagnosticsActivity extends Activity {
     root.addView(header);
 
     TextView note =
-        text(
+        ScreenLayout.info(
+            this,
             "Latest reported scene; opening Diagnostics may change the foreground scene."
                 + " Reports are limited to one every 10 seconds per component."
                 + " Resolved maximum rates are not panel measurements and can include other votes.",
-            13,
-            muted);
+            muted,
+            accent,
+            buttonRipple(Color.TRANSPARENT, 12));
     LinearLayout.LayoutParams noteParams =
         new LinearLayout.LayoutParams(-1, -2);
     noteParams.setMargins(0, dp(8), 0, dp(16));
@@ -192,14 +210,58 @@ public final class DiagnosticsActivity extends Activity {
     ScrollView scroll = ScreenLayout.addScroll(root);
     LinearLayout content = ScreenLayout.scrollContent(this);
     content.addView(rateCard, rateCardParams);
-    report = text("", 13, ink);
-    report.setTypeface(Typeface.MONOSPACE);
-    report.setTextIsSelectable(true);
-    report.setPadding(dp(12), dp(12), dp(12), dp(12));
-    report.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
-    content.addView(report, new LinearLayout.LayoutParams(-1, -2));
+    for (int i = 0; i < REPORT_SOURCES.length; i++) addReportCard(content, i);
     scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
     setContentView(root);
+  }
+
+  private void addReportCard(LinearLayout content, int index) {
+    LinearLayout reportCard = new LinearLayout(this);
+    reportCard.setOrientation(LinearLayout.VERTICAL);
+    reportCard.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
+
+    TextView heading = text("", 15, ink);
+    heading.setTypeface(null, Typeface.BOLD);
+    heading.setPadding(dp(12), dp(12), dp(12), dp(12));
+    heading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
+    heading.setAccessibilityHeading(true);
+    TextView report = text("", 13, ink);
+    report.setTypeface(Typeface.MONOSPACE);
+    report.setTextIsSelectable(true);
+    report.setPadding(dp(12), 0, dp(12), dp(12));
+    reports[index] = report;
+    reportHeadings[index] = heading;
+    heading.setOnClickListener(
+        v -> {
+          if (!reportsHaveStatus[index]) return;
+          reportsExpanded[index] = !reportsExpanded[index];
+          updateReportCard(index);
+        });
+    updateReportCard(index);
+    reportCard.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+    reportCard.addView(report, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+    params.setMargins(0, 0, 0, dp(12));
+    content.addView(reportCard, params);
+  }
+
+  private void updateReportCard(int index) {
+    TextView heading = reportHeadings[index];
+    boolean hasStatus = reportsHaveStatus[index];
+    boolean expanded = reportsExpanded[index];
+    heading.setText(REPORT_TITLES[index] + (hasStatus ? (expanded ? "  \u25b2" : "  \u25bc") : ""));
+    heading.setContentDescription(
+        hasStatus ? (expanded ? "Collapse " : "Expand ") + REPORT_TITLES[index] : null);
+    heading.setClickable(hasStatus);
+    heading.setFocusable(hasStatus);
+    reports[index].setVisibility(!hasStatus || expanded ? View.VISIBLE : View.GONE);
+  }
+
+  private void setReportContent(int index, String content, boolean hasStatus) {
+    reports[index].setText(content);
+    reportsHaveStatus[index] = hasStatus;
+    if (!hasStatus) reportsExpanded[index] = true;
+    updateReportCard(index);
   }
 
   private RippleDrawable buttonRipple(int color, int radius) {
@@ -219,20 +281,21 @@ public final class DiagnosticsActivity extends Activity {
       Bundle snapshots =
           getContentResolver().call(Config.URI, "diagnostics_read", null, null);
       if (snapshots == null) throw new IllegalStateException("Diagnostics are unavailable");
-      StringBuilder value = new StringBuilder();
       String systemServerStatus = snapshots.getString("system_server_status", "");
       rateSummary.setText(
           rateStatusSummary(systemServerStatus)
               + "\nLast reported: "
               + formatTime(snapshots.getString("system_server_at", "")));
-      append(value, snapshots, "system_server", "System server");
-      append(value, snapshots, "systemui", "SystemUI");
-      append(value, snapshots, "aod", "OPlus AOD");
-      report.setText(value.toString());
+      for (int i = 0; i < REPORT_SOURCES.length; i++) {
+        String source = REPORT_SOURCES[i];
+        String status = snapshots.getString(source + "_status", "");
+        setReportContent(i, reportText(snapshots, source, status), !status.isEmpty());
+      }
       return true;
     } catch (RuntimeException error) {
       rateSummary.setText("Rate status unavailable.");
-      report.setText("Unable to load diagnostics: " + error.getClass().getSimpleName());
+      for (int i = 0; i < reports.length; i++)
+        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName(), false);
       return false;
     }
   }
@@ -289,17 +352,10 @@ public final class DiagnosticsActivity extends Activity {
     }
   }
 
-  private void append(StringBuilder output, Bundle snapshots, String source, String title) {
-    output.append(title).append('\n');
-    String status = snapshots.getString(source + "_status", "");
+  private String reportText(Bundle snapshots, String source, String status) {
+    if (status.isEmpty()) return "No status reported yet.";
     String reportedAt = snapshots.getString(source + "_at", "");
-    if (status.isEmpty()) {
-      output.append("No status has been reported yet.\n");
-    } else {
-      output.append("Last reported: ").append(formatTime(reportedAt)).append('\n');
-      output.append(status).append('\n');
-    }
-    output.append('\n');
+    return "Last reported: " + formatTime(reportedAt) + '\n' + status;
   }
 
   private String formatTime(String value) {
