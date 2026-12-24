@@ -265,6 +265,10 @@ final class Config {
       throw new IllegalStateException("Configuration loader is unavailable");
   }
 
+  static void requestReapply(Context context) {
+    context.getContentResolver().notifyChange(URI, null, 0);
+  }
+
   private static void initialize(Context c, boolean loadImmediately) {
     if (c == null) return;
     synchronized (Config.class) {

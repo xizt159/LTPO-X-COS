@@ -375,6 +375,8 @@ public final class DiagnosticsActivity extends Activity {
         + rateStatusField(status, "animationVotes")
         + "\nLast observed adaptive app picker (may be stale): "
         + rateStatusField(status, "adaptivePicker")
+        + "\nLast observed keyboard bounds (may be stale): "
+        + rateStatusField(status, "imeBounds")
         + "\nConfiguration: "
         + rateStatusField(status, "configStatus")
         + "\nVendor app vote: "

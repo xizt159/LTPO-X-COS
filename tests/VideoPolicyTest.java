@@ -113,8 +113,8 @@ public class VideoPolicyTest {
         set(VideoIdlePolicy.class,"imeTouchSlopSquared",100f);
         set(AdaptivePolicy.class,"imeBounds",new android.graphics.Rect(0,200,1000,1000));
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN,100,300));
-        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE,300,300));
-        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_UP,300,300));
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE,300,100));
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_UP,300,100));
         main.until(SystemClock.now);yes((Integer)get(AdaptivePolicy.class,"cap")==60);
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN,100,100));
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE,102,102));
@@ -124,6 +124,10 @@ public class VideoPolicyTest {
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_UP,120,100));
         main.until(SystemClock.now+ImeLatch.SCROLL_GRACE_MS);yes((Integer)get(AdaptivePolicy.class,"cap")==60);
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE,150,100));
+        main.until(SystemClock.now);yes((Integer)get(AdaptivePolicy.class,"cap")==60);
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN,100,100));
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_CANCEL,100,100));
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE,300,100));
         main.until(SystemClock.now);yes((Integer)get(AdaptivePolicy.class,"cap")==60);
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_SCROLL));
         main.until(SystemClock.now);yes((Integer)get(AdaptivePolicy.class,"cap")==165);

@@ -30,6 +30,12 @@ public final class ConfigSyncTest {
     }
 
     @Override
+    public void notifyChange(Uri uri, Object ignored, int flags) {
+      if (uri != Config.URI || flags != 0) throw new AssertionError("incorrect reapply request");
+      observer.onChange(false, uri);
+    }
+
+    @Override
     public Bundle call(Uri uri, String method, String arg, Bundle extras) {
       if (Thread.holdsLock(Config.class)) calledWithConfigLock = true;
       if (fail) return null;
@@ -141,6 +147,11 @@ public final class ConfigSyncTest {
     resolver.observer.onChange(false, Config.URI);
     if (!Config.loadStatus().contains("fault:none"))
       throw new AssertionError("configuration did not recover");
+    int previousChanges = fullChanges.get();
+    resolver.rate = 90;
+    Config.requestReapply(context);
+    if (Config.rate() != 90 || fullChanges.get() != previousChanges + 1)
+      throw new AssertionError("reapply did not reload and notify configuration listeners");
     if (resolver.calledWithConfigLock || listenerHeldConfigLock.get())
       throw new AssertionError("provider or listener ran under the configuration monitor");
     System.out.println("PASS serialized configuration loads and isolated shade updates");
