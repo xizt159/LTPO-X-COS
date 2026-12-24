@@ -2,8 +2,11 @@ package com.ltpoxcos;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
+import android.database.ContentObserver;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -12,11 +15,25 @@ import android.view.accessibility.AccessibilityWindowInfo;
 public final class NotificationShadeService extends AccessibilityService {
   private boolean lastOpen;
   private boolean hasReported;
+  private boolean shadeRateLoaded;
+  private boolean shadeEnabled;
+  private boolean observerRegistered;
+  private final ContentObserver configObserver =
+      new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean self) {
+          if (loadShadeRate()) update();
+        }
+      };
 
   @Override
   public void onServiceConnected() {
     hasReported = false;
-    update();
+    if (!observerRegistered) {
+      getContentResolver().registerContentObserver(Config.URI, false, configObserver);
+      observerRegistered = true;
+    }
+    if (loadShadeRate()) update();
   }
 
   @Override
@@ -24,14 +41,28 @@ public final class NotificationShadeService extends AccessibilityService {
     update();
   }
 
-  private void update() {
-    boolean open = false;
+  private boolean loadShadeRate() {
     try {
       Bundle config = getContentResolver().call(Config.URI, "read", null, null);
-      if (config == null || config.getInt("shade_rate", 0) == 0) {
-        report(false);
-        return;
-      }
+      if (config == null) throw new IllegalStateException("Configuration unavailable");
+      shadeEnabled = config.getInt("shade_rate", 0) != 0;
+      shadeRateLoaded = true;
+      return true;
+    } catch (RuntimeException error) {
+      shadeRateLoaded = false;
+      Log.w("LTPO-X-COS", "Cannot read notification-shade configuration", error);
+      return false;
+    }
+  }
+
+  private void update() {
+    if (!shadeRateLoaded && !loadShadeRate()) return;
+    if (!shadeEnabled) {
+      report(false);
+      return;
+    }
+    boolean open = false;
+    try {
       int height = getResources().getDisplayMetrics().heightPixels;
       Rect bounds = new Rect();
       for (AccessibilityWindowInfo window : getWindows()) {
@@ -56,7 +87,8 @@ public final class NotificationShadeService extends AccessibilityService {
     Bundle state = new Bundle();
     state.putBoolean("open", open);
     try {
-      getContentResolver().call(Config.URI, "shade_state", null, state);
+      if (getContentResolver().call(Config.URI, "shade_state", null, state) == null)
+        throw new IllegalStateException("Shade state update unavailable");
       lastOpen = open;
       hasReported = true;
     } catch (RuntimeException error) {
@@ -71,13 +103,22 @@ public final class NotificationShadeService extends AccessibilityService {
 
   @Override
   public boolean onUnbind(Intent intent) {
+    unregisterObserver();
     report(false);
     return super.onUnbind(intent);
   }
 
   @Override
   public void onDestroy() {
+    unregisterObserver();
     report(false);
     super.onDestroy();
+  }
+
+  private void unregisterObserver() {
+    if (observerRegistered) {
+      getContentResolver().unregisterContentObserver(configObserver);
+      observerRegistered = false;
+    }
   }
 }

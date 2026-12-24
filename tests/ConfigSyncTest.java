@@ -1,0 +1,121 @@
+package com.ltpoxcos;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.database.ContentObserver;
+import android.net.Uri;
+import android.os.Bundle;
+import java.lang.reflect.Method;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class ConfigSyncTest {
+  private static final class Resolver extends ContentResolver {
+    final CountDownLatch firstRead = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    final AtomicInteger calls = new AtomicInteger();
+    volatile int rate = 90;
+    volatile boolean open;
+    volatile boolean block;
+    volatile boolean fail;
+    ContentObserver observer;
+
+    @Override
+    public void registerContentObserver(Uri uri, boolean descendants, ContentObserver next) {
+      observer = next;
+    }
+
+    @Override
+    public Bundle call(Uri uri, String method, String arg, Bundle extras) {
+      if (fail) return null;
+      Bundle result = new Bundle();
+      if ("shade_read".equals(method)) {
+        result.putBoolean("open", open);
+        return result;
+      }
+      if (!"read".equals(method)) throw new IllegalArgumentException(method);
+      int value = rate;
+      if (block && calls.incrementAndGet() == 1) {
+        firstRead.countDown();
+        try {
+          if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("read timed out");
+        } catch (InterruptedException error) {
+          throw new AssertionError(error);
+        }
+      }
+      result.putInt("rate", value);
+      result.putBoolean("shade_open", open);
+      return result;
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    Context context = new Context();
+    Resolver resolver = new Resolver();
+    context.resolver = resolver;
+    Config.initForSystemServer(context);
+    AtomicInteger fullChanges = new AtomicInteger();
+    AtomicInteger shadeChanges = new AtomicInteger();
+    AtomicInteger loadFailures = new AtomicInteger();
+    Config.listen(fullChanges::incrementAndGet);
+    Config.listenShade(shadeChanges::incrementAndGet);
+    Config.listenLoadStatus(loadFailures::incrementAndGet);
+
+    resolver.open = true;
+    resolver.observer.onChange(false, Config.SHADE_URI);
+    if (!Config.on("shade_open") || shadeChanges.get() != 1 || fullChanges.get() != 0)
+      throw new AssertionError("shade update did not use the isolated listener");
+    resolver.observer.onChange(false, Config.SHADE_URI);
+    if (shadeChanges.get() != 1) throw new AssertionError("unchanged shade state notified");
+    resolver.open = false;
+    resolver.observer.onChange(false, Config.SHADE_URI);
+    if (Config.on("shade_open") || shadeChanges.get() != 2 || fullChanges.get() != 0)
+      throw new AssertionError("restarted provider did not release stale shade state");
+    resolver.open = true;
+    resolver.observer.onChange(false, Config.SHADE_URI);
+
+    Method load = Config.class.getDeclaredMethod("load");
+    load.setAccessible(true);
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    Runnable reload =
+        () -> {
+          try {
+            load.invoke(null);
+          } catch (Throwable error) {
+            failure.set(error);
+          }
+        };
+    resolver.block = true;
+    Thread older = new Thread(reload);
+    older.start();
+    if (!resolver.firstRead.await(5, TimeUnit.SECONDS)) throw new AssertionError("no first read");
+    resolver.rate = 120;
+    Thread newer = new Thread(reload);
+    newer.start();
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (newer.getState() != Thread.State.BLOCKED
+        && resolver.calls.get() == 1
+        && System.nanoTime() < deadline) Thread.yield();
+    boolean serialized = newer.getState() == Thread.State.BLOCKED && resolver.calls.get() == 1;
+    resolver.release.countDown();
+    older.join(5000);
+    newer.join(5000);
+    if (!serialized) throw new AssertionError("configuration loads overlapped");
+    if (older.isAlive() || newer.isAlive() || failure.get() != null || Config.rate() != 120)
+      throw new AssertionError("newer configuration was lost", failure.get());
+    if (fullChanges.get() != 2) throw new AssertionError("full changes were not delivered");
+    resolver.fail = true;
+    resolver.observer.onChange(false, Config.SHADE_URI);
+    if (loadFailures.get() != 1
+        || !Config.on("shade_open")
+        || !Config.loadStatus().contains("fault:IllegalStateException"))
+      throw new AssertionError("shade load failure was not reported");
+    resolver.fail = false;
+    resolver.observer.onChange(false, Config.URI);
+    if (!Config.loadStatus().contains("fault:none"))
+      throw new AssertionError("configuration did not recover");
+    System.out.println("PASS serialized configuration loads and isolated shade updates");
+  }
+}

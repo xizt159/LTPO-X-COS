@@ -177,7 +177,8 @@ public final class DiagnosticsActivity extends Activity {
 
     TextView note =
         text(
-            "Status snapshots reported by system components. This view does not read system logcat.",
+            "Latest reported scene; opening Diagnostics may change the foreground scene."
+                + " Resolved maximum rates are not panel measurements and can include other votes.",
             13,
             muted);
     LinearLayout.LayoutParams noteParams =
@@ -197,17 +198,18 @@ public final class DiagnosticsActivity extends Activity {
     rateCard.addView(rateSummary);
     LinearLayout.LayoutParams rateCardParams = new LinearLayout.LayoutParams(-1, -2);
     rateCardParams.setMargins(0, 0, 0, dp(12));
-    root.addView(rateCard, rateCardParams);
 
     ScrollView scroll = new ScrollView(this);
-    scroll.setBackground(shape(card, 12));
-    scroll.setClipToOutline(true);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.addView(rateCard, rateCardParams);
     report = text("", 13, ink);
     report.setTypeface(Typeface.MONOSPACE);
     report.setTextIsSelectable(true);
     report.setPadding(dp(12), dp(12), dp(12), dp(12));
-    report.setBackgroundColor(Color.TRANSPARENT);
-    scroll.addView(report, new ScrollView.LayoutParams(-1, -2));
+    report.setBackground(shape(card, 12));
+    content.addView(report, new LinearLayout.LayoutParams(-1, -2));
+    scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     setContentView(root);
   }
@@ -254,6 +256,18 @@ public final class DiagnosticsActivity extends Activity {
         + rateLabel(rateStatusField(status, "effectiveAppRate"))
         + "\nLTPO-X policy cap: "
         + rateLabel(rateStatusField(status, "systemPolicyCap"))
+        + "\nLTPO-X cap source: "
+        + rateStatusField(status, "capReason")
+        + "\nLast resolved maximum rates (physical/render): "
+        + rateLabel(rateStatusField(status, "resolvedPhysicalMax"))
+        + " / "
+        + rateLabel(rateStatusField(status, "resolvedRenderMax"))
+        + "\nConfigured animation rate: "
+        + rateLabel(rateStatusField(status, "animationRate"))
+        + "\nModified animation votes: "
+        + rateStatusField(status, "animationVotes")
+        + "\nConfiguration: "
+        + rateStatusField(status, "configStatus")
         + "\nVendor app vote: "
         + rateStatusField(status, "vendorAppRequest")
         + "\nPanel rate: "
@@ -276,8 +290,12 @@ public final class DiagnosticsActivity extends Activity {
 
   private String rateLabel(String value) {
     if ("none".equals(value)) return "None";
+    if ("unknown".equals(value)) return "Unknown";
+    if ("0".equals(value)) return "Off";
     try {
-      return Integer.parseInt(value) + " Hz";
+      float rate = Float.parseFloat(value);
+      if (!Float.isFinite(rate) || rate < 0) return "Unknown";
+      return (rate == (int) rate ? Integer.toString((int) rate) : Float.toString(rate)) + " Hz";
     } catch (NumberFormatException ignored) {
       return value;
     }

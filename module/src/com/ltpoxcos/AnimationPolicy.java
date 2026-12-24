@@ -21,6 +21,7 @@ final class AnimationPolicy {
   private static volatile long promoted40, promoted85, promoted90, guarded90, restored;
   private static volatile Object promotedCore, thermalCore;
   private static volatile boolean restoreRequested;
+  private static volatile int trackedLauncherVote, trackedTransitionVote;
   private static volatile String voteHookStatus = "not-installed";
   private static volatile String requestBinding = "not-attempted";
   private static volatile String boostBinding = "not-attempted";
@@ -164,10 +165,12 @@ final class AnimationPolicy {
                     protected void beforeHookedMethod(MethodHookParam p) {
                       if (Boolean.TRUE.equals(INTERNAL.get())) return;
                       if (restoreRequested && promotedCore == p.thisObject) {
+                        boolean restoredVotes = false;
                         try {
                           INTERNAL.set(true);
                           for (OriginalVote original : originals.values())
                             original.method.invoke(p.thisObject, original.arguments);
+                          restoredVotes = true;
                         } catch (Throwable error) {
                           XposedBridge.log(
                               "animation vote restore failed: "
@@ -177,6 +180,7 @@ final class AnimationPolicy {
                           originals.clear();
                           promotedCore = null;
                           restoreRequested = false;
+                          clearTrackedVotes(restoredVotes);
                         }
                       }
                       int priority = (Integer) p.args[hookedPriorityIndex];
@@ -192,12 +196,14 @@ final class AnimationPolicy {
                         if ((!thermalKnown
                                 || thermalMax < Math.max(Config.effectiveRate(), targetRate()))
                             && promotedCore == p.thisObject) {
+                          boolean restoredVotes = false;
                           try {
                             INTERNAL.set(true);
                             for (OriginalVote original : originals.values()) {
                               original.method.invoke(p.thisObject, original.arguments);
                               restored++;
                             }
+                            restoredVotes = true;
                           } catch (Throwable error) {
                             XposedBridge.log(
                                 "animation thermal restore failed: "
@@ -206,19 +212,21 @@ final class AnimationPolicy {
                             INTERNAL.remove();
                             originals.clear();
                             promotedCore = null;
+                            clearTrackedVotes(restoredVotes);
                           }
                         }
                       }
                       if (priority == 85 || priority == 90) {
                         if (promotedCore != null && promotedCore != p.thisObject) return;
                         originals.remove(priority);
+                        trackVote(priority, 0);
                         Object nativeVote = p.args[hookedVoteIndex],
                             rate = field(nativeVote, "mRefreshRate"),
                             source = field(nativeVote, "mRequestSource");
                         boolean launcher =
                             priority == 85
                                 && source instanceof String
-                                && AdaptivePolicy.isLauncherPackage((String) source);
+                                && AdaptivePolicy.isForegroundLauncher((String) source);
                         if (rate instanceof Number
                             && Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
                             && (launcher || priority == 90 && inside())) {
@@ -243,11 +251,12 @@ final class AnimationPolicy {
                           }
                           if (thermalCore == p.thisObject && allowed(priority))
                             try {
+                              int target = targetRate();
                               Object replacement =
                                   factory.invoke(
                                       null,
-                                      (float) targetRate(),
-                                      (float) targetRate());
+                                      (float) target,
+                                      (float) target);
                               if (source != null) {
                                 Field f = vote.getDeclaredField("mRequestSource");
                                 f.setAccessible(true);
@@ -259,6 +268,7 @@ final class AnimationPolicy {
                               originals.put(
                                   priority, new OriginalVote(updateVote, originalArguments));
                               promotedCore = p.thisObject;
+                              trackVote(priority, target);
                               if (priority == 85) promoted85++;
                               else promoted90++;
                             } catch (Throwable ignored) {
@@ -430,7 +440,34 @@ final class AnimationPolicy {
 
   // Restore inside the next native vote callback, under its owning WM lock.
   static void refresh() {
-    restoreRequested = true;
+    if (promotedCore != null) restoreRequested = true;
+  }
+
+  private static void trackVote(int priority, int rate) {
+    int previous;
+    if (priority == 85) {
+      previous = trackedLauncherVote;
+      trackedLauncherVote = rate;
+    } else {
+      previous = trackedTransitionVote;
+      trackedTransitionVote = rate;
+    }
+    if (previous != rate) AdaptivePolicy.animationVoteChanged();
+  }
+
+  private static void clearTrackedVotes(boolean restoredVotes) {
+    int value = restoredVotes ? 0 : -1;
+    trackVote(85, value);
+    trackVote(90, value);
+  }
+
+  static String trackedVoteStatus() {
+    return "launcher:" + trackedRate(trackedLauncherVote)
+        + ",transition:" + trackedRate(trackedTransitionVote);
+  }
+
+  private static String trackedRate(int rate) {
+    return rate < 0 ? "unknown" : rate == 0 ? "none" : rate + "Hz";
   }
 
   static String status() {
@@ -461,7 +498,9 @@ final class AnimationPolicy {
         + ",guarded90:"
         + guarded90
         + ",restored:"
-        + restored;
+        + restored
+        + ",trackedVotes:"
+        + trackedVoteStatus();
   }
 
   private static Object field(Object o, String name) {

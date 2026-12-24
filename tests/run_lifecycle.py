@@ -91,6 +91,15 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
  '  yes(AnimationPolicy.status().contains("voteHooks:1/3:"));\n'
  '  set("ime",true);')
 
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
+    'static void listen(Runnable r)',
+    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static String loadStatus(){return "test";}static void listen(Runnable r)')
+files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/android/server/display/mode/DisplayModeDirector.java'].replace(
+    'public Object getDesiredDisplayModeSpecs(int id){return null;}',
+    'public Object desiredSpecs;public Object getDesiredDisplayModeSpecs(int id){return desiredSpecs;}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+    'com.android.server.wm.OplusRefreshRateCore.Vote launcher=new',
+    'set("pkg","com.android.launcher10303");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]

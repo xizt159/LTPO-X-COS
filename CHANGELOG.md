@@ -6,18 +6,20 @@
 
 ### Added
 
-- Add a separate, no-root Diagnostics view with the latest system-server, SystemUI, and AOD hook-status snapshots.
+- Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
 
 ### Changed
 
-- Clarify requested refresh-rate limits and distinguish app policy, system cap, vendor vote, and unverified panel rate in Diagnostics.
-- Support unambiguous alternate OPlus animation-vote signatures and report the selected, missing, or ambiguous hook binding in Diagnostics.
-- Report missing and failed hook bindings across display, Settings, and supported-app integrations.
+- Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
 - Reduce idle sampling during sustained static content at 144 Hz.
+- Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.
 
 ### Fixed
 
 - Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
+- Serialize configuration loads to prevent an older snapshot from replacing newer settings.
+- Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
+- Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
 
 ### Release
 

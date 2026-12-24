@@ -54,6 +54,8 @@ final class AdaptivePolicy {
       new java.util.concurrent.atomic.AtomicBoolean();
   private static final java.util.concurrent.atomic.AtomicBoolean IME_SCROLL_POSTED =
       new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicBoolean RATE_REPORT_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
   private static boolean userPresentPending;
@@ -187,13 +189,16 @@ final class AdaptivePolicy {
                   }
                   Object physical = field(field(ranges, "physical"), "max");
                   Object render = field(field(ranges, "render"), "max");
-                  resolvedPhysicalMax =
+                  float nextPhysicalMax =
                       physical instanceof Number ? ((Number) physical).floatValue() : -1f;
-                  resolvedRenderMax =
+                  float nextRenderMax =
                       render instanceof Number ? ((Number) render).floatValue() : -1f;
-                  if (cap > 0 && resolvedRenderMax > cap + 0.1f)
-                    reason = "ceiling-yielded-to-system-or-unsupported";
-                  else if (cap > 0) reason = "hard-ceiling-" + cap;
+                  if (Float.compare(resolvedPhysicalMax, nextPhysicalMax) != 0
+                      || Float.compare(resolvedRenderMax, nextRenderMax) != 0) {
+                    resolvedPhysicalMax = nextPhysicalMax;
+                    resolvedRenderMax = nextRenderMax;
+                    scheduleRateReport();
+                  }
                 }
               });
       XC_MethodHook.Unhook b =
@@ -416,6 +421,8 @@ final class AdaptivePolicy {
                   cap = -1;
                   recompute();
                 }));
+    Config.listenShade(() -> worker.post(AdaptivePolicy::recompute));
+    Config.listenLoadStatus(() -> worker.post(AdaptivePolicy::publishRateStatusIfChanged));
     Config.initForSystemServer(context);
     watchCameraActivity(context);
     loadLauncherPackages(context);
@@ -507,6 +514,7 @@ final class AdaptivePolicy {
   }
 
   private static void scene(Scene s) {
+    if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
     rawIme = Config.refresh("ime") && s.ime;
     ime = IME.observe(rawIme, SystemClock.elapsedRealtime());
     pkg = s.pkg;
@@ -649,6 +657,22 @@ final class AdaptivePolicy {
       }
     }
     next = BatteryDisplayPolicy.limit(next);
+    if (!Config.on("refresh")) reason = "display adjustments disabled";
+    else if (!ready) reason = "display policy unavailable";
+    else if (!interactive && next == 0) reason = "screen off";
+    else if (BatteryDisplayPolicy.capEnabled() && next == 60) reason = "Battery Saver";
+    else if (ime && !imeScrollOverride) reason = "keyboard";
+    else if (VideoIdlePolicy.watching()) reason = "video idle";
+    else if (Idle144Policy.active()) reason = "144 Hz idle";
+    else if (specialRateActive) {
+      StringBuilder active = new StringBuilder("surface:");
+      if (lockActive) active.append(" lock=").append(lockRate);
+      if (cameraActive) active.append(" camera=").append(cameraRate);
+      if (shadeActive) active.append(" shade=").append(shadeRate);
+      if (launcherActive) active.append(" launcher=").append(launcherRate);
+      reason = active.toString();
+    } else if (animationOverrideActive) reason = "launcher animation";
+    else reason = "app/default";
     String policy =
         pkg
             + ":"
@@ -707,15 +731,6 @@ final class AdaptivePolicy {
     policyChanges++;
     publishRateStatusIfChanged();
     Hook.refreshVideoPolicy();
-    if (ime && !imeScrollOverride) reason = "ime-ceiling60";
-    else if (imeScrollOverride) reason = "ime-scroll-interaction";
-    else if (VideoIdlePolicy.watching()) reason = "watching-idle-ceiling60-native30";
-    else if (lockActive) reason = "lock-rate-" + lockRate;
-    else if (cameraActive) reason = "camera-rate-" + cameraRate;
-    else if (shadeActive) reason = "shade-rate-" + shadeRate;
-    else if (animationOverrideActive) reason = "animation-rate-" + requestedRate;
-    else if (launcherActive) reason = "launcher-rate-" + launcherRate;
-    else reason = interactive ? "native-content-under" + Config.effectiveRate() : "screen-off-native";
     Object d = director, lock = field(d, "mLock");
     if (lock == null) return;
     try {
@@ -741,6 +756,23 @@ final class AdaptivePolicy {
     }
   }
 
+  private static void scheduleRateReport() {
+    Handler h = worker;
+    if (h == null || !RATE_REPORT_POSTED.compareAndSet(false, true)) return;
+    if (!h.post(
+        () -> {
+          RATE_REPORT_POSTED.set(false);
+          publishRateStatusIfChanged();
+        })) {
+      RATE_REPORT_POSTED.set(false);
+      fault = "diagnostics-schedule-failed";
+    }
+  }
+
+  static void animationVoteChanged() {
+    scheduleRateReport();
+  }
+
   private static void publishRateStatusIfChanged() {
     Context c = context;
     if (c == null) return;
@@ -751,7 +783,19 @@ final class AdaptivePolicy {
             + ":"
             + (cap > 0 ? cap : "none")
             + ":"
-            + VendorAppRatePolicy.diagnosticStatus();
+            + VendorAppRatePolicy.diagnosticStatus()
+            + ":"
+            + reason
+            + ":"
+            + resolvedPhysicalMax
+            + ":"
+            + resolvedRenderMax
+            + ":"
+            + Config.animationRate()
+            + ":"
+            + AnimationPolicy.trackedVoteStatus()
+            + ":"
+            + Config.loadStatus();
     if (!status.equals(failedRateStatus)) failedRateStatus = "";
     if (status.equals(pendingRateStatus)
         || (pendingRateStatus.isEmpty() && status.equals(lastPublishedRateStatus))
@@ -918,6 +962,10 @@ final class AdaptivePolicy {
     return packageName != null && launcherPackages.contains(packageName);
   }
 
+  static boolean isForegroundLauncher(String packageName) {
+    return interactive && isLauncherPackage(packageName) && packageName.equals(pkg);
+  }
+
   static int animationSurfaceRate() {
     return specialRateActive ? activeSpecialRate : 0;
   }
@@ -1058,7 +1106,23 @@ final class AdaptivePolicy {
         + (cap > 0 ? cap : "none")
         + ";vendorAppRequest="
         + VendorAppRatePolicy.diagnosticStatus()
+        + ";capReason="
+        + reason
+        + ";resolvedPhysicalMax="
+        + rateDiagnosticValue(resolvedPhysicalMax)
+        + ";resolvedRenderMax="
+        + rateDiagnosticValue(resolvedRenderMax)
+        + ";animationRate="
+        + Config.animationRate()
+        + ";animationVotes="
+        + AnimationPolicy.trackedVoteStatus()
+        + ";configStatus="
+        + Config.loadStatus()
         + ";panelRate=unverified}";
+  }
+
+  private static String rateDiagnosticValue(float value) {
+    return value < 0 || !Float.isFinite(value) ? "unknown" : Float.toString(value);
   }
 
   private static int integer(Class<?> c, String name) throws Exception {

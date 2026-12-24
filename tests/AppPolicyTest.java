@@ -4,7 +4,7 @@ public class AppPolicyTest {
  static int checks;static void yes(boolean b){checks++;if(!b)throw new AssertionError("app policy "+checks);}static void set(String n,Object v)throws Exception{Field f=AdaptivePolicy.class.getDeclaredField(n);f.setAccessible(true);f.set(null,v);}static Object get(String n)throws Exception{Field f=AdaptivePolicy.class.getDeclaredField(n);f.setAccessible(true);return f.get(null);}
  static final class TestRange {final float min,max;TestRange(float lo,float hi){min=lo;max=hi;}}
  static final class TestRanges {final TestRange physical,render;TestRanges(float physicalMax,float renderMax){physical=new TestRange(0,physicalMax);render=new TestRange(0,renderMax);}}
- static final class TestSpecs {final TestRanges primary=new TestRanges(165,165),appRequest=new TestRanges(144,165);}
+ static final class TestSpecs {final TestRanges primary,appRequest;TestSpecs(){this(165,165);}TestSpecs(float physical,float render){primary=new TestRanges(physical,render);appRequest=new TestRanges(144,165);}}
  static void scene(String pkg,boolean full)throws Exception{Class<?> c=Class.forName("com.ltpoxcos.AdaptivePolicy$Scene");Constructor<?> ctor=c.getDeclaredConstructor(String.class,int.class,boolean.class,boolean.class);ctor.setAccessible(true);Method m=AdaptivePolicy.class.getDeclaredMethod("scene",c);m.setAccessible(true);m.invoke(null,ctor.newInstance(pkg,42,false,full));}
  static boolean hasRate(Object o,float min,float max){if(o instanceof RateVote){RateVote r=(RateVote)o;return r.min==min&&Math.abs(r.max-max)<.02f;}if(o instanceof CombinedVote)for(Object v:((CombinedVote)o).mVotes)if(hasRate(v,min,max))return true;return false;}
  public static void main(String[] args)throws Exception{
@@ -49,6 +49,46 @@ public class AppPolicyTest {
   yes(rateSnapshot.contains("effectiveAppRate="));
   yes(rateSnapshot.contains("vendorAppRequest="));
   yes(rateSnapshot.contains("panelRate=unverified"));
+  yes(rateSnapshot.contains("capReason="));
+  yes(rateSnapshot.contains("resolvedPhysicalMax="));
+  yes(rateSnapshot.contains("resolvedRenderMax="));
+  yes(rateSnapshot.contains("animationRate="));
+  yes(rateSnapshot.contains("animationVotes="));
+  Config.hz=120;Config.animationHz=90;Config.launcherHz=165;
+  Config.flags.put("ime",false);Config.flags.put("video",false);
+  Config.profiles=AppProfiles.parse("com.test.launcher=follow;com.test.other=follow");
+  set("launcherPackages",java.util.Collections.singleton("com.test.launcher"));
+  scene("com.test.launcher",true);
+  com.android.server.wm.OplusRefreshRateCore animCore=com.android.server.wm.OplusRefreshRateCore.INSTANCE;
+  Method animUpdate=animCore.getClass().getDeclaredMethod("updateVoteLocked",int.class,com.android.server.wm.OplusRefreshRateCore.Vote.class);
+  XposedBridge.call(animUpdate,animCore,80,null);
+  com.android.server.wm.OplusRefreshRateCore.Vote nativeLauncher=new com.android.server.wm.OplusRefreshRateCore.Vote(120f);
+  nativeLauncher.mRequestSource="com.test.launcher";
+  XposedBridge.call(animUpdate,animCore,85,nativeLauncher);
+  yes(animCore.votes.get(85).mRefreshRate==90f);
+  yes(AnimationPolicy.trackedVoteStatus().contains("launcher:90Hz"));
+  XposedBridge.call(animUpdate,animCore,80,null);
+  yes(animCore.votes.get(85).mRefreshRate==90f);
+  scene("com.test.other",true);
+  yes((Integer)get("cap")==120);
+  director.desiredSpecs=new TestSpecs(90,90);
+  XposedBridge.call(director.getClass().getDeclaredMethod("getDesiredDisplayModeSpecs",int.class),director,0);
+  rateSnapshot=(String)diagnosticSnapshot.invoke(null);
+  yes(rateSnapshot.contains("capReason=app/default"));
+  yes(rateSnapshot.contains("resolvedPhysicalMax=90.0"));
+  yes(rateSnapshot.contains("resolvedRenderMax=90.0"));
+  XposedBridge.call(animUpdate,animCore,80,null);
+  yes(animCore.votes.get(85)==nativeLauncher);
+  yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
+  XposedBridge.call(animUpdate,animCore,85,nativeLauncher);
+  yes(animCore.votes.get(85)==nativeLauncher);
+  yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
+  Config.shadeHz=90;Config.flags.put("shade_open",true);recompute.invoke(null);
+  yes((Integer)get("cap")==90);
+  yes(((String)diagnosticSnapshot.invoke(null)).contains("capReason=surface: shade=90"));
+  Config.flags.put("shade_open",false);recompute.invoke(null);
+  yes((Integer)get("cap")==120);
+  yes(((String)diagnosticSnapshot.invoke(null)).contains("capReason=app/default"));
   Method finishReport = AdaptivePolicy.class.getDeclaredMethod("finishRateStatusPublication", String.class, boolean.class);
   finishReport.setAccessible(true);
   set("pendingRateStatus", "current");

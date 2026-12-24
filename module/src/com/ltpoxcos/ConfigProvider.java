@@ -202,15 +202,18 @@ public final class ConfigProvider extends ContentProvider {
       if (!saved) throw new IllegalStateException("Cannot save diagnostic status");
       return Bundle.EMPTY;
     }
+    if ("shade_read".equals(method)) {
+      Bundle state = new Bundle();
+      state.putBoolean("open", shadeOpen);
+      return state;
+    }
     if ("shade_state".equals(method)) {
       if (Binder.getCallingUid() != android.os.Process.myUid())
         throw new SecurityException("Notification-shade state is restricted to this app");
       if (extras == null) throw new IllegalArgumentException("Shade state is required");
-      boolean open = extras.getBoolean("open", false);
-      if (shadeOpen != open) {
-        shadeOpen = open;
-        getContext().getContentResolver().notifyChange(Config.URI, null);
-      }
+      shadeOpen = extras.getBoolean("open", false);
+      // The provider may have restarted while another process retained the previous state.
+      getContext().getContentResolver().notifyChange(Config.SHADE_URI, null);
       return Bundle.EMPTY;
     }
     if ("refresh_mode_state".equals(method)) {
