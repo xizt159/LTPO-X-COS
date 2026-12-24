@@ -100,6 +100,15 @@ files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/and
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
     'com.android.server.wm.OplusRefreshRateCore.Vote launcher=new',
     'set("pkg","com.android.launcher10303");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
+files['android/os/Build.java']='package android.os;public class Build {public static String MODEL="",DISPLAY="";public static class VERSION {public static int SDK_INT;}}'
+files['android/os/Bundle.java']='package android.os;import java.util.*;public class Bundle {public static final Bundle EMPTY=new Bundle();private final Map<String,Object> values=new HashMap<>();public Bundle(){}public Bundle(Bundle b){values.putAll(b.values);}public void putString(String k,String v){values.put(k,v);}public String getString(String k,String d){Object v=values.get(k);return v instanceof String?(String)v:d;}public void putInt(String k,int v){values.put(k,v);}public int getInt(String k,int d){Object v=values.get(k);return v instanceof Integer?(Integer)v:d;}}'
+files['android/os/PowerManager.java']=files['android/os/PowerManager.java'].replace('public static boolean interactive=true;', 'public static boolean interactive=true,saver;public static int thermal;').replace('isPowerSaveMode(){return false;}', 'isPowerSaveMode(){return saver;}').replace('getCurrentThermalStatus(){return 0;}', 'getCurrentThermalStatus(){return thermal;}')
+files['android/app/KeyguardManager.java']='package android.app;public class KeyguardManager {public static boolean locked;public boolean isKeyguardLocked(){return locked;}}'
+files['android/view/SurfaceControl.java']='package android.view;public class SurfaceControl {public static class Transaction {}}'
+files['com/oplus/dynamicframerate/DynamicFrameRateManagerImpl.java']='package com.oplus.dynamicframerate;public class DynamicFrameRateManagerImpl {public android.os.Bundle bundle;public boolean accept=true;public boolean setFrameRateNoContextInner(Object source,android.view.SurfaceControl.Transaction transaction,int event,int flags,android.os.Bundle data){bundle=data;return accept;}}'
+files['lf.java']='public class lf {}'
+files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace('public Object[] args;public Object thisObject;', 'private Object extra;public Object getExtra(){return extra;}public void setExtra(Object value){extra=value;}public Object[] args;public Object thisObject;')
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('public final class Config {', 'public final class Config {static boolean snapshot=true;static boolean snapshotReady(){return snapshot;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
@@ -108,6 +117,10 @@ actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
 actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/OpTransition.java")
+actual.append(repo/"module/src/com/ltpoxcos/OpFrameRequest.java")
+actual.append(repo/"tests/OpTransitionTest.java")
+actual.append(repo/"tests/OpFrameRequestTest.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")
 actual.append(repo/"tests/Exp2Test.java")
@@ -120,6 +133,8 @@ actual.append(repo/"tests/BatteryDisplayPolicyTest.java")
 out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.LifecycleTest'],check=True)
+subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpTransitionTest'],check=True)
+subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpFrameRequestTest'],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.VideoPolicyTest",str(repo/"tests/fixtures/youtube-surface.txt")],check=True)
 

@@ -34,6 +34,8 @@ public final class LibEntry extends XposedModule {
       XC_LoadPackage.LoadPackageParam lp =
           new XC_LoadPackage.LoadPackageParam(param.getPackageName(), cl);
       Config.bootstrap(cl);
+      if ("com.android.launcher".equals(param.getPackageName()))
+        OpFrameRequest.install(cl, true);
       if ("com.android.systemui".equals(param.getPackageName())
           || "com.oplus.aod".equals(param.getPackageName()))
         AodPolicy.install(cl, param.getPackageName());

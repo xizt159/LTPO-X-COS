@@ -29,6 +29,20 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
 During sustained static content, the experimental 144 Hz idle path samples less often; touch still immediately releases its idle cap.
 
+### Experimental OnePlus 15 transitions
+
+The test-APK-inspired dynamic animation and fingerprint handoff adapters are experimental and
+require an exact Android-reported build match: CPH2745 / `CPH2745_17.0.2.301` / SDK 37 or CPH2747 /
+`CPH2747_16.0.10.601` / SDK 36. Other builds retain the existing policy. A matching build can still
+skip an adapter if its private interface or vote state differs. The dynamic adapter supports 60,
+90, 120 and 165 Hz requests; 144 Hz remains native. It respects configured rates and skips protected,
+locked, hot, or Battery Saver conditions. The fingerprint handoff is bounded and does not remove
+thermal or fingerprint votes.
+
+These adapters have not been tested on either device in this version. Back up settings and ensure
+you can disable the module through your Xposed manager and reboot if a test build causes display or
+unlock issues.
+
 ## Per-app refresh policies
 
 Open **Settings → Display & brightness → Screen refresh rate → Supported apps**.
@@ -89,6 +103,10 @@ The in-app **Restart scopes** action requires root and does not reload `system_s
 Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. The app's **Diagnostics** view shows the latest sanitized hook-status snapshots without reading system logcat. Do not publish private device dumps, account data, or signing keys.
 
 Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening Diagnostics can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
+
+For the experimental adapter, Diagnostics reports the system dynamic-frame hook, its last requested
+target and acceptance result, and the fingerprint handoff state. Acceptance does not establish the
+physical panel rate. Launcher-process binding and changed outcomes are logged in the Xposed log.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 
