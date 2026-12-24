@@ -3,6 +3,7 @@ package com.ltpoxcos;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -15,6 +16,8 @@ import android.widget.TextView;
 
 final class ScreenLayout {
   static final int CARD_RADIUS_DP = 12;
+  static final int CARD_SPACING_DP = 20;
+  static final int LAST_CARD_SPACING_DP = 12;
   private static final int HORIZONTAL_INSET_DP = 20;
 
   private ScreenLayout() {}
@@ -61,6 +64,34 @@ final class ScreenLayout {
     int inset = horizontalInset(context);
     content.setPadding(inset, 0, inset, 0);
     return content;
+  }
+
+  static LinearLayout card(Context context, int color) {
+    LinearLayout card = new LinearLayout(context);
+    card.setOrientation(LinearLayout.VERTICAL);
+    int padding = dp(context, 8);
+    card.setPadding(padding, padding, padding, padding);
+    GradientDrawable background = new GradientDrawable();
+    background.setColor(color);
+    background.setCornerRadius(dp(context, CARD_RADIUS_DP));
+    card.setBackground(background);
+    return card;
+  }
+
+  static TextView cardHeading(Context context, String title, int color) {
+    TextView heading = new TextView(context);
+    heading.setText(title);
+    heading.setTextSize(14);
+    heading.setTextColor(color);
+    heading.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6));
+    heading.setAccessibilityHeading(true);
+    return heading;
+  }
+
+  static LinearLayout.LayoutParams cardParams(Context context, boolean last) {
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+    params.setMargins(0, 0, 0, dp(context, last ? LAST_CARD_SPACING_DP : CARD_SPACING_DP));
+    return params;
   }
 
   static TextView info(Context context, String message, int color, int accent, Drawable background) {

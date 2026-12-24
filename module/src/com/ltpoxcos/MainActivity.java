@@ -464,7 +464,7 @@ public final class MainActivity extends Activity {
     LinearLayout diagnostics = group("Diagnostics");
     LinearLayout.LayoutParams diagnosticsParams =
         (LinearLayout.LayoutParams) diagnostics.getLayoutParams();
-    diagnosticsParams.bottomMargin = dp(12);
+    diagnosticsParams.bottomMargin = dp(ScreenLayout.LAST_CARD_SPACING_DP);
     action(
         diagnostics,
         "View diagnostics",
@@ -536,16 +536,9 @@ public final class MainActivity extends Activity {
   }
 
   private LinearLayout group(String title) {
-    LinearLayout l = vertical();
-    l.setPadding(dp(8), dp(8), dp(8), dp(8));
-    l.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
-    TextView heading = text(title, 14, muted);
-    heading.setPadding(dp(12), dp(6), dp(12), dp(6));
-    heading.setAccessibilityHeading(true);
-    l.addView(heading);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, 0, 0, dp(20));
-    body.addView(l, lp);
+    LinearLayout l = ScreenLayout.card(this, card);
+    l.addView(ScreenLayout.cardHeading(this, title, muted));
+    body.addView(l, ScreenLayout.cardParams(this, false));
     lastSettingGroup = l;
     lastSettingCard = null;
     return l;

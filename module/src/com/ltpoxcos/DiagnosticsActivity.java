@@ -15,6 +15,10 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
@@ -178,8 +182,12 @@ public final class DiagnosticsActivity extends Activity {
     LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-2, dp(42));
     refreshParams.setMargins(dp(8), 0, 0, 0);
     header.addView(refresh, refreshParams);
-    root.addView(header);
+    LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
+    headerParams.bottomMargin = dp(16);
+    root.addView(header, headerParams);
 
+    LinearLayout rateCard = ScreenLayout.card(this, card);
+    rateCard.addView(ScreenLayout.cardHeading(this, "Rate status", muted));
     TextView note =
         ScreenLayout.info(
             this,
@@ -189,46 +197,28 @@ public final class DiagnosticsActivity extends Activity {
             muted,
             accent,
             buttonRipple(Color.TRANSPARENT, 12));
-    LinearLayout.LayoutParams noteParams =
-        new LinearLayout.LayoutParams(-1, -2);
-    noteParams.setMargins(0, dp(8), 0, dp(16));
-    root.addView(note, noteParams);
-
-    LinearLayout rateCard = new LinearLayout(this);
-    rateCard.setOrientation(LinearLayout.VERTICAL);
-    rateCard.setPadding(dp(12), dp(10), dp(12), dp(10));
-    rateCard.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
-    TextView rateTitle = text("Rate status", 15, ink);
-    rateTitle.setTypeface(null, Typeface.BOLD);
-    rateCard.addView(rateTitle);
+    rateCard.addView(note, new LinearLayout.LayoutParams(-1, -2));
     rateSummary = text("", 13, muted);
-    rateSummary.setPadding(0, dp(6), 0, 0);
+    rateSummary.setPadding(dp(12), dp(8), dp(12), dp(8));
     rateCard.addView(rateSummary);
-    LinearLayout.LayoutParams rateCardParams = new LinearLayout.LayoutParams(-1, -2);
-    rateCardParams.setMargins(0, 0, 0, dp(12));
 
     ScrollView scroll = ScreenLayout.addScroll(root);
     LinearLayout content = ScreenLayout.scrollContent(this);
-    content.addView(rateCard, rateCardParams);
+    content.addView(rateCard, ScreenLayout.cardParams(this, false));
     for (int i = 0; i < REPORT_SOURCES.length; i++) addReportCard(content, i);
     scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
     setContentView(root);
   }
 
   private void addReportCard(LinearLayout content, int index) {
-    LinearLayout reportCard = new LinearLayout(this);
-    reportCard.setOrientation(LinearLayout.VERTICAL);
-    reportCard.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
+    LinearLayout reportCard = ScreenLayout.card(this, card);
 
-    TextView heading = text("", 15, ink);
-    heading.setTypeface(null, Typeface.BOLD);
-    heading.setPadding(dp(12), dp(12), dp(12), dp(12));
+    TextView heading = ScreenLayout.cardHeading(this, "", muted);
     heading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
-    heading.setAccessibilityHeading(true);
     TextView report = text("", 13, ink);
     report.setTypeface(Typeface.MONOSPACE);
     report.setTextIsSelectable(true);
-    report.setPadding(dp(12), 0, dp(12), dp(12));
+    report.setPadding(dp(12), dp(8), dp(12), dp(8));
     reports[index] = report;
     reportHeadings[index] = heading;
     heading.setOnClickListener(
@@ -240,16 +230,30 @@ public final class DiagnosticsActivity extends Activity {
     updateReportCard(index);
     reportCard.addView(heading, new LinearLayout.LayoutParams(-1, -2));
     reportCard.addView(report, new LinearLayout.LayoutParams(-1, -2));
-    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-    params.setMargins(0, 0, 0, dp(12));
-    content.addView(reportCard, params);
+    content.addView(reportCard, ScreenLayout.cardParams(this, index == REPORT_SOURCES.length - 1));
   }
 
   private void updateReportCard(int index) {
     TextView heading = reportHeadings[index];
     boolean hasStatus = reportsHaveStatus[index];
     boolean expanded = reportsExpanded[index];
-    heading.setText(REPORT_TITLES[index] + (hasStatus ? (expanded ? "  \u25b2" : "  \u25bc") : ""));
+    if (hasStatus) {
+      SpannableString label =
+          new SpannableString(REPORT_TITLES[index] + (expanded ? "  \u25b2" : "  \u25bc"));
+      int icon = label.length() - 1;
+      label.setSpan(
+          new RelativeSizeSpan(0.8f), icon, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      int iconColor =
+          Color.argb(
+              Math.round(Color.alpha(muted) * 0.7f),
+              Color.red(muted), Color.green(muted), Color.blue(muted));
+      label.setSpan(
+          new ForegroundColorSpan(iconColor), icon, label.length(),
+          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      heading.setText(label);
+    } else {
+      heading.setText(REPORT_TITLES[index]);
+    }
     heading.setContentDescription(
         hasStatus ? (expanded ? "Collapse " : "Expand ") + REPORT_TITLES[index] : null);
     heading.setClickable(hasStatus);
