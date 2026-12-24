@@ -32,6 +32,11 @@ final class AdaptivePolicy {
   private static final OpTransition OP_TRANSITION = new OpTransition();
   private static volatile int handoffRate;
   private static final Runnable handoffDeadline = AdaptivePolicy::recompute;
+  private static final Runnable handoffProbe = AdaptivePolicy::recompute;
+  private static long handoffDeadlineAt;
+  private static boolean handoffProbesPending;
+  private static final java.util.concurrent.atomic.AtomicBoolean FINGERPRINT_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
@@ -247,7 +252,7 @@ final class AdaptivePolicy {
                     boolean handoffPin = handoff > 0 && handoff <= limit && interactive
                         && panelState == WakeGate.PanelState.ON && "unlocked".equals(keyguardStatus)
                         && Config.animationEnabled() && !activeRequest()
-                        && OP_TRANSITION.active(true, SystemClock.uptimeMillis())
+                        && OP_TRANSITION.isActive(SystemClock.elapsedRealtime())
                         && coldAndUnrestricted();
                     if (handoffPin) {
                       List<Object> range = new ArrayList<>();
@@ -674,17 +679,36 @@ final class AdaptivePolicy {
       }
     }
     next = BatteryDisplayPolicy.limit(next);
-    boolean handoff =
-        OpFrameRequest.supported()
-            && ready && Config.animationEnabled() && !activeRequest() && coldAndUnrestricted()
-            && OP_TRANSITION.active(
-                interactive && panelState == WakeGate.PanelState.ON && !keyguardLocked
-                    && "unlocked".equals(keyguardStatus),
-                now);
+    long elapsed = SystemClock.elapsedRealtime();
+    boolean handoff = false;
+    if (OpFrameRequest.supported() && OP_TRANSITION.remaining(elapsed) > 0) {
+      boolean allowed =
+          ready
+              && Config.animationEnabled()
+              && interactive
+              && panelState == WakeGate.PanelState.ON
+              && !keyguardLocked
+              && "unlocked".equals(keyguardStatus)
+              && !activeRequest()
+              && coldAndUnrestricted();
+      handoff = OP_TRANSITION.active(allowed, elapsed);
+    }
     handoffRate = handoff && next > 0 ? Math.min(next, AnimationPolicy.targetRate()) : 0;
-    worker.removeCallbacks(handoffDeadline);
-    long handoffRemaining = OP_TRANSITION.remaining(now);
-    if (handoffRemaining > 0) worker.postDelayed(handoffDeadline, handoffRemaining + 1);
+    if (handoffProbesPending && !OP_TRANSITION.pending(elapsed)) {
+      worker.removeCallbacks(handoffProbe);
+      handoffProbesPending = false;
+    }
+    long handoffRemaining = OP_TRANSITION.remaining(elapsed);
+    long nextHandoffDeadline = handoffRemaining > 0 ? now + handoffRemaining + 1 : 0;
+    if (nextHandoffDeadline != handoffDeadlineAt) {
+      if (handoffDeadlineAt != 0) worker.removeCallbacks(handoffDeadline);
+      handoffDeadlineAt = nextHandoffDeadline;
+      if (handoffRemaining > 0 && !worker.postDelayed(handoffDeadline, handoffRemaining + 1)) {
+        handoffDeadlineAt = 0;
+        fault = "fingerprint-deadline-post-failed";
+        XposedBridge.log(fault);
+      }
+    }
     if (!Config.on("refresh")) reason = "display adjustments disabled";
     else if (!ready) reason = "display policy unavailable";
     else if (!interactive && next == 0) reason = "screen off";
@@ -804,24 +828,35 @@ final class AdaptivePolicy {
   }
 
   static void fingerprintVotes(boolean known, boolean fod, boolean protectedVotes) {
-    long now = SystemClock.uptimeMillis();
+    long now = SystemClock.elapsedRealtime();
     boolean asleep = !interactive || panelState == WakeGate.PanelState.OFF
         || panelState == WakeGate.PanelState.DOZE;
     if (!OP_TRANSITION.observe(known, fod, protectedVotes, asleep, now)) return;
     Handler h = worker;
-    if (h == null) return;
-    if (!h.post(AdaptivePolicy::recompute)) {
+    if (h == null || !FINGERPRINT_POSTED.compareAndSet(false, true)) return;
+    if (!h.post(
+        () -> {
+          FINGERPRINT_POSTED.set(false);
+          if (handoffProbesPending) {
+            h.removeCallbacks(handoffProbe);
+            handoffProbesPending = false;
+          }
+          recompute();
+          long remaining = OP_TRANSITION.remaining(SystemClock.elapsedRealtime());
+          if (!OP_TRANSITION.pending(SystemClock.elapsedRealtime())) return;
+          for (int delay : new int[] {40, 120, 220}) {
+            if (delay >= remaining) break;
+            if (!h.postDelayed(handoffProbe, delay)) {
+              fault = "fingerprint-retry-post-failed";
+              XposedBridge.log(fault);
+              break;
+            }
+            handoffProbesPending = true;
+          }
+        })) {
+      FINGERPRINT_POSTED.set(false);
       fault = "fingerprint-update-post-failed";
       XposedBridge.log(fault);
-      return;
-    }
-    if (known && !fod && OP_TRANSITION.remaining(now) > 0) {
-      for (int delay : new int[] {40, 120, 220})
-        if (!h.postDelayed(AdaptivePolicy::recompute, delay)) {
-          fault = "fingerprint-retry-post-failed";
-          XposedBridge.log(fault);
-          break;
-        }
     }
   }
 
@@ -853,7 +888,7 @@ final class AdaptivePolicy {
             + ":"
             + OpFrameRequest.status()
             + ":"
-            + OP_TRANSITION.status(SystemClock.uptimeMillis())
+            + OP_TRANSITION.status(SystemClock.elapsedRealtime())
             + ":"
             + Config.loadFault();
   }
@@ -1167,7 +1202,7 @@ final class AdaptivePolicy {
         + "},dynamicFrame={"
         + OpFrameRequest.status()
         + "},fingerprintHandoff={state:"
-        + OP_TRANSITION.status(SystemClock.uptimeMillis())
+        + OP_TRANSITION.status(SystemClock.elapsedRealtime())
         + ",rate:"
         + (handoffRate > 0 ? handoffRate : "none")
         + "}"

@@ -283,23 +283,33 @@ final class AnimationPolicy {
 
                     @Override
                     protected void afterHookedMethod(MethodHookParam p) {
-                      if (p.getThrowable() != null || Boolean.TRUE.equals(INTERNAL.get())
-                          || !OpFrameRequest.supported()) return;
+                      if (Boolean.TRUE.equals(INTERNAL.get()) || !OpFrameRequest.supported()) return;
                       int priority = (Integer) p.args[hookedPriorityIndex];
                       if (priority < 50) return;
-                      Object raw = field(p.thisObject, "mVotes");
-                      Object freezing = field(p.thisObject, "mFreezing");
-                      if (!(raw instanceof SparseArray) || !(freezing instanceof Boolean)) {
-                        fingerprintBinding("incompatible-vote-state");
+                      if (p.getThrowable() != null) {
+                        fingerprintBinding("vote-update-failed");
                         AdaptivePolicy.fingerprintVotes(false, false, true);
                         return;
                       }
-                      fingerprintBinding("bound:observed");
-                      SparseArray<?> votes = (SparseArray<?>) raw;
-                      boolean protectedVote = (Boolean) freezing;
-                      for (int id : OP_PROTECTED_PRIORITIES)
-                        protectedVote |= votes.get(id) != null;
-                      AdaptivePolicy.fingerprintVotes(true, votes.get(130) != null, protectedVote);
+                      try {
+                        Object raw = field(p.thisObject, "mVotes");
+                        Object freezing = field(p.thisObject, "mFreezing");
+                        if (!(raw instanceof SparseArray) || !(freezing instanceof Boolean)) {
+                          fingerprintBinding("incompatible-vote-state");
+                          AdaptivePolicy.fingerprintVotes(false, false, true);
+                          return;
+                        }
+                        fingerprintBinding("bound:observed");
+                        SparseArray<?> votes = (SparseArray<?>) raw;
+                        boolean protectedVote = (Boolean) freezing;
+                        for (int id : OP_PROTECTED_PRIORITIES)
+                          protectedVote |= votes.get(id) != null;
+                        AdaptivePolicy.fingerprintVotes(
+                            true, votes.get(130) != null, protectedVote);
+                      } catch (RuntimeException | LinkageError error) {
+                        fingerprintBinding("adapter-error:" + error.getClass().getSimpleName());
+                        AdaptivePolicy.fingerprintVotes(false, false, true);
+                      }
                     }
                 })
             != null) installed.add(voteSignature(updateVote));

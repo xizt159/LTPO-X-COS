@@ -13,9 +13,11 @@ public class OpFrameRequestTest {
   public static class FingerprintCore extends com.android.server.wm.OplusRefreshRateCore {
     public android.util.SparseArray<Vote> mVotes = new android.util.SparseArray<>();
     public boolean mFreezing;
+    public boolean fail;
 
     @Override
     public void updateVoteLocked(int priority, Vote value) {
+      if (fail) throw new IllegalStateException("vote update failed");
       if (value == null) mVotes.remove(priority);
       else mVotes.put(priority, value);
     }
@@ -29,6 +31,12 @@ public class OpFrameRequestTest {
     Field field = AdaptivePolicy.class.getDeclaredField(name);
     field.setAccessible(true);
     field.set(null, value);
+  }
+
+  private static Object get(String name) throws Exception {
+    Field field = AdaptivePolicy.class.getDeclaredField(name);
+    field.setAccessible(true);
+    return field.get(null);
   }
 
   private static boolean hasRate(Object value, float min, float max) {
@@ -165,6 +173,48 @@ public class OpFrameRequestTest {
     copy = (android.util.SparseArray<?>) XposedBridge.call(votes, director.mVotesStorage, 0);
     check(copy.get(21) == thermalVote && copy.get(24) == fingerprintVote);
     check(!hasRate(copy.get(10), 89.99f, 90.01f));
+
+    state.observe(true, false, false, false, 1100);
+    core.fail = true;
+    try {
+      XposedBridge.call(update, core, 130, new com.android.server.wm.OplusRefreshRateCore.Vote(120));
+      throw new AssertionError("expected native vote failure");
+    } catch (java.lang.reflect.InvocationTargetException expected) {
+      check(state.status(android.os.SystemClock.elapsedRealtime()).equals("unknown"));
+    }
+    core.fail = false;
+
+    Method recompute = AdaptivePolicy.class.getDeclaredMethod("recompute");
+    recompute.setAccessible(true);
+    state.observe(true, false, false, false, 1100);
+    PowerManager.thermalReads = 0;
+    recompute.invoke(null);
+    check(PowerManager.thermalReads == 0);
+
+    android.os.SystemClock.now = 2000;
+    android.os.SystemClock.elapsedOffset = 0;
+    state.observe(true, true, false, true, 2000);
+    state.observe(true, false, false, false, 2010);
+    android.os.SystemClock.now = 2010;
+    android.os.SystemClock.elapsedOffset = 10000;
+    PowerManager.interactive = true;
+    recompute.invoke(null);
+    check((Integer) get("handoffRate") == 0);
+    android.os.SystemClock.elapsedOffset = 0;
+
+    android.os.Handler handler = new android.os.Handler();
+    set("worker", handler);
+    Runnable probe = (Runnable) get("handoffProbe");
+    android.os.SystemClock.now = 3000;
+    state.observe(true, true, false, true, 3000);
+    state.observe(true, false, true, false, 3010);
+    handler.postDelayed(probe, 40);
+    handler.postDelayed(probe, 120);
+    handler.postDelayed(probe, 220);
+    set("handoffProbesPending", true);
+    recompute.invoke(null);
+    for (java.util.List<Runnable> tasks : handler.tasks.values())
+      check(!tasks.contains(probe));
     System.out.println("PASS guarded dynamic-frame callback assertions");
   }
 }

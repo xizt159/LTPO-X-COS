@@ -96,15 +96,20 @@ final class OpFrameRequest {
 
         @Override
         protected void afterHookedMethod(MethodHookParam p) {
-          if (!(p.getExtra() instanceof Integer)) return;
-          int target = (Integer) p.getExtra();
-          String result = p.getThrowable() != null ? "error"
-              : Boolean.TRUE.equals(p.getResult()) ? "accepted" : "rejected";
-          if (lastTarget == target && lastResult.equals(result)) return;
-          lastTarget = target;
-          lastResult = result;
-          if (launcher) XposedBridge.log("launcher dynamic frame " + target + "Hz: " + result);
-          else AdaptivePolicy.animationVoteChanged();
+          try {
+            if (!(p.getExtra() instanceof Integer)) return;
+            int target = (Integer) p.getExtra();
+            String result = p.getThrowable() != null ? "error"
+                : Boolean.TRUE.equals(p.getResult()) ? "accepted" : "rejected";
+            if (lastTarget == target && lastResult.equals(result)) return;
+            lastTarget = target;
+            lastResult = result;
+            if (launcher) XposedBridge.log("launcher dynamic frame " + target + "Hz: " + result);
+            else AdaptivePolicy.animationVoteChanged();
+          } catch (RuntimeException | LinkageError error) {
+            callbackFailed = true;
+            reportBinding(launcher, "callback-error:" + error.getClass().getSimpleName());
+          }
         }
       });
       if (hook == null) {

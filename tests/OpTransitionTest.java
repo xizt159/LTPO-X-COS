@@ -19,8 +19,10 @@ public class OpTransitionTest {
 
     check(state.observe(true, true, false, true, 500));
     check(state.observe(true, false, true, true, 510));
+    check(!state.pending(510));
     check(!state.active(true, 520));
     check(state.observe(true, false, false, false, 530));
+    check(state.pending(530));
     check(state.active(true, 530));
     check(state.observe(true, false, true, false, 531));
     check(!state.active(true, 532));

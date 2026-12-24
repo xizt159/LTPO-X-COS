@@ -54,6 +54,14 @@ final class OpTransition {
     return Math.max(0, Math.max(releaseDeadline, handoffDeadline) - now);
   }
 
+  synchronized boolean pending(long now) {
+    return !protectedScene && releaseDeadline > now;
+  }
+
+  synchronized boolean isActive(long now) {
+    return !protectedScene && handoffDeadline > now;
+  }
+
   synchronized boolean unrestricted() {
     return !protectedScene;
   }
