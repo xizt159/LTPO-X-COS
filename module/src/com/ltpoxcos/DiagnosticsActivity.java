@@ -131,7 +131,7 @@ public final class DiagnosticsActivity extends Activity {
 
     LinearLayout root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setPadding(dp(20), dp(16), dp(20), dp(12));
+    root.setPadding(dp(20), dp(16), dp(20), dp(18));
     root.setClipToPadding(false);
     root.setBackgroundColor(background);
 
@@ -201,7 +201,7 @@ public final class DiagnosticsActivity extends Activity {
     LinearLayout.LayoutParams rateCardParams = new LinearLayout.LayoutParams(-1, -2);
     rateCardParams.setMargins(0, 0, 0, dp(12));
 
-    ScrollView scroll = new ScrollView(this);
+    ScrollView scroll = new RoundedScrollView(this);
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
     content.setPadding(dp(20), 0, dp(20), 0);

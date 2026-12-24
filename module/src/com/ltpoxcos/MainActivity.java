@@ -396,7 +396,7 @@ public final class MainActivity extends Activity {
                 ? 0
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     root = vertical();
-    root.setPadding(dp(20), dp(16), dp(20), 0);
+    root.setPadding(dp(20), dp(16), dp(20), dp(6));
     root.setClipToPadding(false);
     root.setBackgroundColor(bg);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -456,7 +456,7 @@ public final class MainActivity extends Activity {
             render();
           });
     }
-    ScrollView scroll = new ScrollView(this);
+    ScrollView scroll = new RoundedScrollView(this);
     contentScroll = scroll;
     scroll.setFillViewport(true);
     LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
