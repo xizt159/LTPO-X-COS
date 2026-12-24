@@ -178,6 +178,7 @@ public final class DiagnosticsActivity extends Activity {
     TextView note =
         text(
             "Latest reported scene; opening Diagnostics may change the foreground scene."
+                + " Reports are limited to one every 10 seconds per component."
                 + " Resolved maximum rates are not panel measurements and can include other votes.",
             13,
             muted);

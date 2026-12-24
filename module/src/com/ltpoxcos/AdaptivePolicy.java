@@ -773,11 +773,8 @@ final class AdaptivePolicy {
     scheduleRateReport();
   }
 
-  private static void publishRateStatusIfChanged() {
-    Context c = context;
-    if (c == null) return;
-    String status =
-        Config.rate()
+  private static String rateStatusKey() {
+    return Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -795,7 +792,13 @@ final class AdaptivePolicy {
             + ":"
             + AnimationPolicy.trackedVoteStatus()
             + ":"
-            + Config.loadStatus();
+            + Config.loadFault();
+  }
+
+  private static void publishRateStatusIfChanged() {
+    Context c = context;
+    if (c == null) return;
+    String status = rateStatusKey();
     if (!status.equals(failedRateStatus)) failedRateStatus = "";
     if (status.equals(pendingRateStatus)
         || (pendingRateStatus.isEmpty() && status.equals(lastPublishedRateStatus))

@@ -82,6 +82,10 @@ final class Config {
     return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault;
   }
 
+  static String loadFault() {
+    return loadFault;
+  }
+
   private static final List<Runnable> listeners = new ArrayList<>();
   private static final List<Runnable> shadeListeners = new ArrayList<>();
   private static final List<Runnable> loadStatusListeners = new ArrayList<>();

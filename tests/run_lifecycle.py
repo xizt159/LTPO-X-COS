@@ -93,7 +93,7 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
     'static void listen(Runnable r)',
-    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static String loadStatus(){return "test";}static void listen(Runnable r)')
+    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static int loadCount;static String fault="none";static String loadStatus(){return "loads:"+loadCount+",fault:"+fault;}static String loadFault(){return fault;}static void listen(Runnable r)')
 files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/android/server/display/mode/DisplayModeDirector.java'].replace(
     'public Object getDesiredDisplayModeSpecs(int id){return null;}',
     'public Object desiredSpecs;public Object getDesiredDisplayModeSpecs(int id){return desiredSpecs;}')

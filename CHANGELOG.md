@@ -13,6 +13,7 @@
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
 - Reduce idle sampling during sustained static content at 144 Hz.
 - Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.
+- Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
 
 ### Fixed
 

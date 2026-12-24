@@ -11,8 +11,10 @@ import java.util.function.Consumer;
 
 final class DiagnosticsReporter {
   private static final long COALESCE_MS = 500;
+  private static final long MIN_WRITE_INTERVAL_MS = 10000;
   private static final int MAX_ATTEMPTS = 5;
   private static final Map<String, Pending> PENDING = new HashMap<>();
+  private static final Map<String, Long> LAST_WRITE = new HashMap<>();
   private static final ScheduledExecutorService WRITER =
       Executors.newSingleThreadScheduledExecutor(
           task -> {
@@ -62,11 +64,18 @@ final class DiagnosticsReporter {
       Pending pending = PENDING.get(source);
       if (pending == null) {
         PENDING.put(source, new Pending(report));
-        schedule(source, COALESCE_MS);
+        schedule(source, nextWriteDelay(source));
       } else {
         pending.report = report;
       }
     }
+  }
+
+  private static long nextWriteDelay(String source) {
+    Long last = LAST_WRITE.get(source);
+    if (last == null) return COALESCE_MS;
+    long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - last);
+    return Math.max(COALESCE_MS, MIN_WRITE_INTERVAL_MS - elapsed);
   }
 
   private static void schedule(String source, long delay) {
@@ -107,11 +116,12 @@ final class DiagnosticsReporter {
     Consumer<Boolean> completion = null;
     synchronized (PENDING) {
       if (success) {
+        LAST_WRITE.put(source, System.nanoTime());
         completion = report.completion;
         if (pending.report == report) PENDING.remove(source);
         else {
           pending.attempts = 0;
-          schedule(source, COALESCE_MS);
+          schedule(source, nextWriteDelay(source));
         }
       } else if (pending.attempts < MAX_ATTEMPTS) {
         schedule(source, 1000L << (pending.attempts - 1));

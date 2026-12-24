@@ -54,6 +54,14 @@ public class AppPolicyTest {
   yes(rateSnapshot.contains("resolvedRenderMax="));
   yes(rateSnapshot.contains("animationRate="));
   yes(rateSnapshot.contains("animationVotes="));
+  Method rateStatusKey = AdaptivePolicy.class.getDeclaredMethod("rateStatusKey");
+  rateStatusKey.setAccessible(true);
+  String key = (String) rateStatusKey.invoke(null);
+  Config.loadCount++;
+  yes(rateStatusKey.invoke(null).equals(key));
+  Config.fault="IllegalStateException";
+  yes(!rateStatusKey.invoke(null).equals(key));
+  Config.fault="none";
   Config.hz=120;Config.animationHz=90;Config.launcherHz=165;
   Config.flags.put("ime",false);Config.flags.put("video",false);
   Config.profiles=AppProfiles.parse("com.test.launcher=follow;com.test.other=follow");
