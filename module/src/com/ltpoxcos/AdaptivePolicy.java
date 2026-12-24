@@ -773,6 +773,10 @@ final class AdaptivePolicy {
     scheduleRateReport();
   }
 
+  static void pickerCandidateChanged() {
+    scheduleRateReport();
+  }
+
   private static String rateStatusKey() {
     return Config.rate()
             + ":"
@@ -791,6 +795,8 @@ final class AdaptivePolicy {
             + Config.animationRate()
             + ":"
             + AnimationPolicy.trackedVoteStatus()
+            + ":"
+            + Hook.adaptivePickerStatus()
             + ":"
             + Config.loadFault();
   }
@@ -1119,6 +1125,8 @@ final class AdaptivePolicy {
         + Config.animationRate()
         + ";animationVotes="
         + AnimationPolicy.trackedVoteStatus()
+        + ";adaptivePicker="
+        + Hook.adaptivePickerStatus()
         + ";configStatus="
         + Config.loadStatus()
         + ";panelRate=unverified}";

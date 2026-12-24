@@ -90,6 +90,8 @@ Include the device model, complete firmware version, module/runtime versions, en
 
 Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening Diagnostics can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
 
+The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
+
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 
 ## Credits and license

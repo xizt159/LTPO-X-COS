@@ -373,6 +373,8 @@ public final class DiagnosticsActivity extends Activity {
         + rateLabel(rateStatusField(status, "animationRate"))
         + "\nModified animation votes: "
         + rateStatusField(status, "animationVotes")
+        + "\nLast observed adaptive app picker (may be stale): "
+        + rateStatusField(status, "adaptivePicker")
         + "\nConfiguration: "
         + rateStatusField(status, "configStatus")
         + "\nVendor app vote: "
