@@ -17,6 +17,8 @@ final class NativeReservePolicy {
   private static final ThreadLocal<ArrayDeque<java.util.List<Frame>>> NORMAL = new ThreadLocal<>();
   private static volatile long calls, applied, restored, failed;
   private static volatile String reason = "not-called";
+  private static volatile String panelWriteBinding = "not-attempted";
+  private static volatile String configBinding = "not-attempted";
 
   private static final class Frame {
     Object config;
@@ -34,19 +36,26 @@ final class NativeReservePolicy {
       Class<?> helper =
           Class.forName(
               "com.android.server.display.util.OplusDisplayPanelFeatureHelper", false, cl);
-      XposedBridge.hookMethod(
-          helper.getDeclaredMethod("setDisplayPanelFeatureValueArray", int.class, int[].class),
-          new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam p) {
-              ArrayDeque<Frame> s = STACK.get();
-              if (s != null
-                  && !s.isEmpty()
-                  && Integer.valueOf(234).equals(p.args[0])
-                  && p.args[1] instanceof int[]) p.args[1] = VERSION.outgoing((int[]) p.args[1]);
-            }
-          });
-    } catch (Throwable ignored) {
+      boolean hooked =
+          Hook.hookExact(
+              "native-reserve.panel-write",
+              helper.getDeclaredMethod(
+                  "setDisplayPanelFeatureValueArray", int.class, int[].class),
+              new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam p) {
+                  ArrayDeque<Frame> s = STACK.get();
+                  if (s != null
+                      && !s.isEmpty()
+                      && Integer.valueOf(234).equals(p.args[0])
+                      && p.args[1] instanceof int[])
+                    p.args[1] = VERSION.outgoing((int[]) p.args[1]);
+                }
+              });
+      panelWriteBinding = hooked ? "bound:1" : "hook-failed";
+    } catch (Throwable error) {
+      panelWriteBinding = "adapter-error:" + error.getClass().getSimpleName();
+      Hook.recordBinding("native-reserve.panel-write", panelWriteBinding);
     }
     try {
       Class<?> rus =
@@ -55,7 +64,11 @@ final class NativeReservePolicy {
               false,
               cl);
       Method update = rus.getDeclaredMethod("updateAdfrXmlConfig", String.class);
-      if (update.getReturnType() != void.class) return;
+      if (update.getReturnType() != void.class) {
+        configBinding = "signature-mismatch:" + update.getReturnType().getSimpleName();
+        Hook.recordBinding("native-reserve.config", configBinding);
+        return;
+      }
       installed =
           XposedBridge.hookMethod(
                   update,
@@ -160,7 +173,11 @@ final class NativeReservePolicy {
                     }
                   })
               != null;
-    } catch (Throwable ignored) {
+      configBinding = installed ? "bound:1" : "hook-failed";
+      Hook.recordBinding("native-reserve.config", configBinding);
+    } catch (Throwable error) {
+      configBinding = "adapter-error:" + error.getClass().getSimpleName();
+      Hook.recordBinding("native-reserve.config", configBinding);
       reason = "hook-unavailable";
     }
   }
@@ -200,6 +217,10 @@ final class NativeReservePolicy {
         + restored
         + ",failed:"
         + failed
+        + ",panelWriteBinding:"
+        + panelWriteBinding
+        + ",configBinding:"
+        + configBinding
         + ",reason:"
         + reason;
   }

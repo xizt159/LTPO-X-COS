@@ -9,6 +9,7 @@ import java.util.*;
 /** Immutable, validated snapshots. No provider calls on render/WM hot paths. */
 final class Config {
   static final Uri URI = Uri.parse("content://com.ltpoxcos.config");
+  static final Uri SHADE_URI = Uri.parse("content://com.ltpoxcos.config/shade");
   static final String[] KEYS = {
     "refresh",
     "low_light",
@@ -54,6 +55,7 @@ final class Config {
   private static boolean observerRegistered;
   private static volatile long successfulLoads, failedLoads;
   private static volatile String loadFault = "not-loaded";
+  private static volatile String attachHookBinding = "not-installed";
   private static boolean retryPending;
 
   static String debugStatus() {
@@ -64,6 +66,8 @@ final class Config {
         + failedLoads
         + ",fault:"
         + loadFault
+        + ",attachHook:"
+        + attachHookBinding
         + ",profiles:"
         + profiles.size()
         + ",enabled:"
@@ -74,7 +78,17 @@ final class Config {
         + (r == null ? "none" : r.wire());
   }
 
+  static String loadStatus() {
+    return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault;
+  }
+
+  static String loadFault() {
+    return loadFault;
+  }
+
   private static final List<Runnable> listeners = new ArrayList<>();
+  private static final List<Runnable> shadeListeners = new ArrayList<>();
+  private static final List<Runnable> loadStatusListeners = new ArrayList<>();
 
   static boolean defaultOn(String key) {
     for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return DEFAULTS[i];
@@ -130,7 +144,7 @@ final class Config {
     return r != null && r.explicit();
   }
 
-  static void previewProfiles(Bundle next) {
+  static synchronized void previewProfiles(Bundle next) {
     profiles = Collections.unmodifiableMap(AppProfiles.parse(next.getString("app_profiles", "")));
     values = new Bundle(next);
   }
@@ -163,7 +177,7 @@ final class Config {
         : fallback;
   }
 
-  static void previewRate(int rate) {
+  static synchronized void previewRate(int rate) {
     Bundle next = new Bundle(values);
     next.putInt("rate", validRate(rate));
     values = next;
@@ -228,6 +242,14 @@ final class Config {
     listeners.add(r);
   }
 
+  static synchronized void listenShade(Runnable r) {
+    shadeListeners.add(r);
+  }
+
+  static synchronized void listenLoadStatus(Runnable r) {
+    loadStatusListeners.add(r);
+  }
+
   static synchronized void init(Context c) {
     initialize(c, false);
   }
@@ -264,6 +286,12 @@ final class Config {
                 public void onChange(boolean self) {
                   load();
                 }
+
+                @Override
+                public void onChange(boolean self, Uri uri) {
+                  if (SHADE_URI.equals(uri)) loadShade();
+                  else load();
+                }
               });
       observerRegistered = true;
     }
@@ -272,41 +300,67 @@ final class Config {
       throw new IllegalStateException("Configuration loader is unavailable");
   }
 
-  private static void load() {
+  private static synchronized void load() {
     try {
       Bundle next = context.getContentResolver().call(URI, "read", null, null);
       if (next == null) throw new IllegalStateException("Configuration unavailable");
       previewProfiles(next);
       successfulLoads++;
       loadFault = "none";
-      List<Runnable> copy;
-      synchronized (Config.class) {
-        copy = new ArrayList<>(listeners);
-      }
-      for (Runnable r : copy)
-        try {
-          r.run();
-        } catch (Throwable ignored) {
-        }
+      notifyListeners(listeners);
     } catch (Throwable error) {
-      failedLoads++;
-      loadFault = error.getClass().getSimpleName();
-      // A provider unavailable during early boot must not leave system_server on defaults forever.
-      if (handler != null && !retryPending) {
-        retryPending = true;
-        handler.postDelayed(
-            () -> {
-              retryPending = false;
-              load();
-            },
-            Math.min(30000L, 1000L << Math.min(5, failedLoads)));
+      loadFailed(error);
+    }
+  }
+
+  private static synchronized void loadShade() {
+    try {
+      Bundle state = context.getContentResolver().call(URI, "shade_read", null, null);
+      if (state == null) throw new IllegalStateException("Shade state unavailable");
+      boolean open = state.getBoolean("open");
+      if (values.getBoolean("shade_open", false) != open) {
+        Bundle next = new Bundle(values);
+        next.putBoolean("shade_open", open);
+        values = next;
+        notifyListeners(shadeListeners);
       }
+    } catch (Throwable error) {
+      loadFailed(error);
+    }
+  }
+
+  private static void notifyListeners(List<Runnable> source) {
+    for (Runnable r : new ArrayList<>(source))
+      try {
+        r.run();
+      } catch (Throwable error) {
+        android.util.Log.e("LTPO-X-COS", "Configuration listener failed", error);
+      }
+  }
+
+  private static void loadFailed(Throwable error) {
+    failedLoads++;
+    loadFault = error.getClass().getSimpleName();
+    android.util.Log.w("LTPO-X-COS", "Configuration load failed", error);
+    notifyListeners(loadStatusListeners);
+    // A provider unavailable during early boot must not leave system_server on defaults forever.
+    if (handler != null && !retryPending) {
+      retryPending = true;
+      handler.postDelayed(
+          () -> {
+            synchronized (Config.class) {
+              retryPending = false;
+            }
+            load();
+          },
+          Math.min(30000L, 1000L << Math.min(5, failedLoads)));
     }
   }
 
   static void bootstrap(ClassLoader cl) {
     try {
-      com.ltpoxcos.xp.XposedBridge.hookMethod(
+      Object attachHook =
+          com.ltpoxcos.xp.XposedBridge.hookMethod(
           ApplicationAttach.method(),
           new com.ltpoxcos.xp.XC_MethodHook() {
             @Override
@@ -314,11 +368,21 @@ final class Config {
               if (p.args[0] instanceof Context) init((Context) p.args[0]);
             }
           });
+      attachHookBinding = attachHook == null ? "hook-failed" : "bound:1";
+      if (attachHook == null)
+        com.ltpoxcos.xp.XposedBridge.log("config bootstrap hook binding " + attachHookBinding);
+    } catch (Throwable error) {
+      attachHookBinding = "adapter-error:" + error.getClass().getSimpleName();
+      com.ltpoxcos.xp.XposedBridge.log("config bootstrap hook binding " + attachHookBinding);
+    }
+    try {
       Object app =
           com.ltpoxcos.xp.XposedHelpers.callStaticMethod(
               Class.forName("android.app.ActivityThread", false, cl), "currentApplication");
       if (app instanceof Context) init((Context) app);
-    } catch (Throwable ignored) {
+    } catch (Throwable error) {
+      com.ltpoxcos.xp.XposedBridge.log(
+          "config bootstrap current application unavailable: " + error.getClass().getSimpleName());
     }
   }
 

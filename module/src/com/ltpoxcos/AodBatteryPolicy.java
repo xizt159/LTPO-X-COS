@@ -27,16 +27,22 @@ final class AodBatteryPolicy {
     try {
       Class<?> type =
           Class.forName("com.android.systemui.shade.NotificationShadeWindowView", false, cl);
-      XposedBridge.hookMethod(
-          type.getDeclaredMethod("onAttachedToWindow"),
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              if (p.thisObject instanceof FrameLayout) attach((FrameLayout) p.thisObject);
-            }
-          });
+      boolean installed =
+          XposedBridge.hookMethod(
+              type.getDeclaredMethod("onAttachedToWindow"),
+              new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam p) {
+                  if (p.thisObject instanceof FrameLayout) attach((FrameLayout) p.thisObject);
+                }
+              })
+              != null;
       Config.listen(() -> MAIN.post(AodBatteryPolicy::refresh));
-    } catch (Throwable ignored) {
+      AodPolicy.recordFeatureBinding(
+          "battery-label", installed ? "bound:1/1" : "hook-failed");
+    } catch (Throwable error) {
+      AodPolicy.recordFeatureBinding(
+          "battery-label", "adapter-error:" + error.getClass().getSimpleName());
     }
   }
 

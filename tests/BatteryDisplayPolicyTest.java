@@ -2,6 +2,9 @@ package com.ltpoxcos;
 
 public class BatteryDisplayPolicyTest {
     public static void main(String[] args) throws Exception {
+        java.lang.reflect.Field core = AnimationPolicy.class.getDeclaredField("promotedCore");
+        core.setAccessible(true);
+        core.set(null, new Object());
         Config.flags.put("battery_saver_cap", true);
         yes(BatteryDisplayPolicy.limit(165) == 165);
         AdaptivePolicy.updateBatterySaverMode(true);

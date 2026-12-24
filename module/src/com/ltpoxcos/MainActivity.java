@@ -322,6 +322,11 @@ public final class MainActivity extends Activity {
         ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
   }
 
+  private RippleDrawable controlRipple(int color, int radius) {
+    return new RippleDrawable(
+        ColorStateList.valueOf(0x6656c8d7), shape(color, radius), shape(Color.WHITE, radius));
+  }
+
   private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
     GradientDrawable content = shape(color, radius);
     content.setStroke(dp(1), strokeColor);
@@ -412,7 +417,7 @@ public final class MainActivity extends Activity {
     header.addView(rootBadge, rootBadgeParams);
     ImageButton restart = new ImageButton(this);
     restart.setImageDrawable(new ToolbarIcon(ink));
-    restart.setBackground(ripple(card, 21));
+    restart.setBackground(controlRipple(card, 21));
     restart.setContentDescription("Restart scopes (root required)");
     restart.setPadding(dp(11), dp(11), dp(11), dp(11));
     restart.setOnClickListener(v -> restartScopes());
@@ -421,7 +426,7 @@ public final class MainActivity extends Activity {
     helpButton.setIncludeFontPadding(false);
     helpButton.setGravity(Gravity.CENTER);
     helpButton.setPadding(0, 0, 0, 0);
-    helpButton.setBackground(ripple(card, 21));
+    helpButton.setBackground(controlRipple(card, 21));
     helpButton.setContentDescription("Help");
     helpButton.setOnClickListener(v -> help());
     LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(dp(42), dp(42));
@@ -458,7 +463,7 @@ public final class MainActivity extends Activity {
     scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
     root.addView(scroll, scrollParams);
     body = vertical();
-    body.setPadding(dp(20), 0, dp(20), dp(24));
+    body.setPadding(dp(20), 0, dp(20), 0);
     scroll.addView(body);
     renderContent();
   }
@@ -473,6 +478,16 @@ public final class MainActivity extends Activity {
     lastSettingCard = null;
     if (tab == 0) display();
     else aod();
+    LinearLayout diagnostics = group("Diagnostics");
+    LinearLayout.LayoutParams diagnosticsParams =
+        (LinearLayout.LayoutParams) diagnostics.getLayoutParams();
+    diagnosticsParams.bottomMargin = dp(12);
+    action(
+        diagnostics,
+        "View diagnostics",
+        "Hook and adapter status reported by system components",
+        false,
+        () -> startActivity(new Intent(this, DiagnosticsActivity.class)));
     currentBody.removeAllViews();
     while (nextBody.getChildCount() > 0) {
       View child = nextBody.getChildAt(0);
@@ -572,9 +587,9 @@ public final class MainActivity extends Activity {
             : addSettingCard(group);
     TextView disclosure = text("", 12, muted);
     disclosure.setIncludeFontPadding(false);
-    disclosure.setGravity(Gravity.TOP | Gravity.START);
-    disclosure.setPadding(dp(12), dp(6), dp(12), dp(6));
-    disclosure.setMinHeight(dp(36));
+    disclosure.setGravity(Gravity.START);
+    int verticalPadding = dp(6);
+    disclosure.setPadding(dp(12), verticalPadding, dp(12), verticalPadding);
     disclosure.setBackground(ripple(Color.TRANSPARENT, 12));
     disclosure.setClickable(true);
     disclosure.setFocusable(true);
@@ -844,8 +859,8 @@ public final class MainActivity extends Activity {
     if (enabled) {
       action(
           l,
-          "Default maximum refresh rate: " + state.getInt("rate", 165) + " Hz",
-          "Default for apps without a more specific policy; explicit surface, launcher, and animation rates may exceed it.",
+          "Default maximum: " + state.getInt("rate", 165) + " Hz",
+          "Requested rate, not measured panel refresh",
           true,
           () -> {
             int selected = Arrays.binarySearch(hz, state.getInt("rate", 165));
@@ -867,11 +882,11 @@ public final class MainActivity extends Activity {
           });
       info(
           l,
-          "LTPO-X applies this default regardless of the system refresh mode. Explicit per-app,"
-              + " lock-screen, camera, shade, launcher, and animation rates can override it."
-              + " Idle minimum:"
-              + " 1 Hz at 60 / 90 / 120 Hz; at 144 Hz, enable “144 → 120 while idle” to reach 1 Hz."
-              + " At 165 Hz, the idle floor is firmware-dependent (about 33–55 Hz).");
+          "App, surface, launcher, and animation rates can override this default."
+              + " System limits may reduce refresh. See Diagnostics for rate status."
+              + " Idle minimum: 1 Hz at 60/90/120 Hz; enable “144 → 120 while idle”"
+              + " for 1 Hz at 144 Hz. At 165 Hz, the idle floor depends on firmware"
+              + " (about 33–55 Hz).");
       toggle(
           l,
           "disable_ltpo",
@@ -946,7 +961,7 @@ public final class MainActivity extends Activity {
           l,
           "tables",
           "1 Hz idle tables",
-          "Adapt known 60 / 90 / 120 / 165 Hz tables; hardware confirmation is required",
+          "Adapt known 60/90/120/165 Hz tables; hardware confirmation is required",
           "refresh");
       toggle(
           l,
@@ -963,7 +978,7 @@ public final class MainActivity extends Activity {
       toggle(
           l,
           "video",
-          "Video: 60 / 30 Hz while watching",
+          "Video: 30–60 Hz while watching",
           "After content settles and input stops; scrolling immediately restores the interaction"
               + " ceiling",
           "refresh");

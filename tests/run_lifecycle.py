@@ -10,6 +10,7 @@ files['com/oplus/systemui/aod/display/OplusWakeUpController.java']=files['com/op
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('static int number(', 'static String foreground="";static java.util.Map<String,AppProfiles.Rule> profiles=new java.util.HashMap<>();static void scene(String p,boolean full){foreground=full?p:"";}static boolean foregroundOwner(String p){return !foreground.isEmpty()&&foreground.equals(p);}static AppProfiles.Rule profile(String p){return refresh("app_policies")?profiles.get(p):null;}static int profileRate(String p){AppProfiles.Rule r=profile(p);return r!=null&&r.rate>0?r.rate:rate();}static int effectiveRate(){return profileRate(foreground);}static boolean explicitProfile(){AppProfiles.Rule r=profile(foreground);return r!=null&&r.explicit();}static boolean fixed(){AppProfiles.Rule r=profile(foreground);return r==null?refresh("disable_ltpo"):r.fixed();}static int number(')
 files['com/ltpoxcos/SupportedAppsIntegration.java']='package com.ltpoxcos;final class SupportedAppsIntegration {static void install(ClassLoader c){}}'
 files['android/util/SparseArray.java']=files['android/util/SparseArray.java'].replace('public T get(int k)', 'public void remove(int k){m.remove(k);}public T get(int k)')
+files['android/util/SparseArray.java']=files['android/util/SparseArray.java'].replace('public void put(int k,T v){m.put(k,v);}', 'public void put(int k,T v){m.put(k,v);}public int size(){return m.size();}public int keyAt(int i){return new ArrayList<Integer>(m.keySet()).get(i);}public T valueAt(int i){return new ArrayList<T>(m.values()).get(i);}')
 files['com/android/server/display/mode/Vote.java']=files['com/android/server/display/mode/Vote.java'].replace('int PRIORITY_USER_SETTING_PEAK_RENDER_FRAME_RATE=10', 'int PRIORITY_USER_SETTING_PEAK_REFRESH_RATE=9,PRIORITY_USER_SETTING_PEAK_RENDER_FRAME_RATE=10')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('static boolean foregroundOwner', 'static String debugStatus(){return "mock";}static boolean foregroundOwner')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('"battery_only").contains(key)', '"battery_only","battery_saver_cap","refresh_cap").contains(key)').replace('static int rate(){return hz;}', 'static void initForSystemServer(android.content.Context c){}static int rate(){return hz;}static int validRate(int rate){return rate==60||rate==90||rate==120||rate==144||rate==165?rate:165;}static int animationRate(){return animationHz;}static boolean animationEnabled(){return refresh("animation")&&animationRate()>0;}')
@@ -25,6 +26,11 @@ files['android/content/pm/ActivityInfo.java']='package android.content.pm;public
 files['android/content/pm/ResolveInfo.java']='package android.content.pm;public class ResolveInfo {public ActivityInfo activityInfo=new ActivityInfo();}'
 files['android/content/pm/PackageManager.java']='package android.content.pm;public class PackageManager {public static final int MATCH_DEFAULT_ONLY=65536;public java.util.List<ResolveInfo> queryIntentActivities(android.content.Intent i,int flags){return java.util.Collections.emptyList();}}'
 files['com/android/server/wm/OplusRefreshRateUtils.java']=files['com/android/server/wm/OplusRefreshRateUtils.java'].replace('case 7:return 165f;', 'case 7:return 165f;case 8:return 185f;')
+files['android/content/ContentResolver.java']='package android.content; public class ContentResolver {public android.os.Bundle call(Object uri,String method,String arg,android.os.Bundle data){return android.os.Bundle.EMPTY;}}'
+files['android/os/Bundle.java']='package android.os; public class Bundle {public static final Bundle EMPTY=new Bundle();public void putString(String key,String value){}public String getString(String key,String fallback){return fallback;}}'
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
+ 'public final class Config {',
+ 'public final class Config {static final Object URI=new Object();')
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  '  Handler h=new Handler();set("worker",h);',
  '  Field ids=Hook.class.getDeclaredField("rateIds");ids.setAccessible(true);ids.set(null,java.util.Map.of(60,2,90,1,120,3,144,4,165,7,185,8));Field selected=Hook.class.getDeclaredField("selectedSettingMode");selected.setAccessible(true);selected.setInt(null,3);Handler h=new Handler();set("worker",h);')
@@ -67,9 +73,36 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
  'System.out.println("PASS "+checks+" production callback/thermal/IME/native-idle/DC assertions (Android and OEM mocked)");',
  'try{android.content.Context.receivers.clear();set("powerRegistered",false);Method init=AdaptivePolicy.class.getDeclaredMethod("initialize");init.setAccessible(true);init.invoke(null);int before=Config.reloads;for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_ON));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before)throw new AssertionError("screen-on reloaded config");for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before+1)throw new AssertionError("user-present did not reload config");before=Config.reloads;for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF));((Handler)get("worker")).until(SystemClock.now);for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_SCREEN_ON));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before)throw new AssertionError("screen-on after wake reloaded config");for(android.content.BroadcastReceiver receiver:android.content.Context.receivers)receiver.onReceive(new android.content.Context(),new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT));((Handler)get("worker")).until(SystemClock.now);if(Config.reloads!=before+1)throw new AssertionError("unlock after wake did not reload config");checks+=4;}catch(Exception e){throw new AssertionError(e);}System.out.println("PASS "+checks+" production callback/thermal/IME/native-idle/DC assertions (Android and OEM mocked)");')
 
+files['com/android/server/wm/OplusRefreshRateCore.java']=files['com/android/server/wm/OplusRefreshRateCore.java'].replace(
+ ' public void updateVoteLocked(int priority,Vote value){votes.put(priority,value);}',
+ ' public void updateVoteLocked(int priority,Vote value){votes.put(priority,value);}public void updateVoteLocked(int token,int priority,Vote value){votes.put(priority,value);}public void updateVoteLocked(Vote value,int priority){votes.put(priority,value);}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ 'public class LifecycleTest {',
+ 'public class LifecycleTest {static class VariantCore {public void updateVoteLocked(int token,int priority,com.android.server.wm.OplusRefreshRateCore.Vote vote){}}static class ReversedCore {public void updateVoteLocked(com.android.server.wm.OplusRefreshRateCore.Vote vote,int priority){}}static class AmbiguousCore {public void updateVoteLocked(int token,int priority,com.android.server.wm.OplusRefreshRateCore.Vote vote){}public void updateVoteLocked(com.android.server.wm.OplusRefreshRateCore.Vote vote,int priority){}}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+ '  com.ltpoxcos.xp.XposedBridge.call(update,core,80,null);\n  set("ime",true);',
+ '  com.ltpoxcos.xp.XposedBridge.call(update,core,80,null);\n'
+ '  Method variant=AnimationPolicy.selectUpdateVoteMethod(VariantCore.class,com.android.server.wm.OplusRefreshRateCore.Vote.class);\n'
+ '  Method reversed=AnimationPolicy.selectUpdateVoteMethod(ReversedCore.class,com.android.server.wm.OplusRefreshRateCore.Vote.class);\n'
+ '  yes(variant!=null&&AnimationPolicy.priorityIndex(variant,com.android.server.wm.OplusRefreshRateCore.Vote.class)==1);\n'
+ '  yes(reversed!=null&&AnimationPolicy.priorityIndex(reversed,com.android.server.wm.OplusRefreshRateCore.Vote.class)==1);\n'
+ '  yes(AnimationPolicy.selectUpdateVoteMethod(AmbiguousCore.class,com.android.server.wm.OplusRefreshRateCore.Vote.class)==null);\n'
+ '  yes(AnimationPolicy.selectUpdateVoteMethod(core.getClass(),com.android.server.wm.OplusRefreshRateCore.Vote.class).equals(update));\n'
+ '  yes(AnimationPolicy.status().contains("voteHooks:1/3:"));\n'
+ '  set("ime",true);')
+
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
+    'static void listen(Runnable r)',
+    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static int loadCount;static String fault="none";static String loadStatus(){return "loads:"+loadCount+",fault:"+fault;}static String loadFault(){return fault;}static void listen(Runnable r)')
+files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/android/server/display/mode/DisplayModeDirector.java'].replace(
+    'public Object getDesiredDisplayModeSpecs(int id){return null;}',
+    'public Object desiredSpecs;public Object getDesiredDisplayModeSpecs(int id){return desiredSpecs;}')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+    'com.android.server.wm.OplusRefreshRateCore.Vote launcher=new',
+    'set("pkg","com.android.launcher10303");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
@@ -107,3 +140,5 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.SystemVersionTest"],check=Tr
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.BatteryDisplayPolicyTest"],check=True)
 
 subprocess.run([sys.executable,str(repo/"tests/vendor_app_rate_policy_check.py"),str(root/"vendor-app-rate")],check=True)
+
+subprocess.run([sys.executable,str(repo/"tests/diagnostics_reporter_check.py"),str(root/"diagnostics-reporter")],check=True)

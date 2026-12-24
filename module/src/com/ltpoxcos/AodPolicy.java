@@ -11,6 +11,9 @@ final class AodPolicy {
   private static final android.os.Handler MAIN =
       new android.os.Handler(android.os.Looper.getMainLooper());
   private static final ThreadLocal<Initial> INITIAL = new ThreadLocal<>();
+  private static volatile int hookAttempts, hooksInstalled, hookFailures;
+  private static volatile String lastHookFailure = "none";
+  private static final Map<String, String> FEATURE_BINDINGS = new LinkedHashMap<>();
 
   private static final class Initial {
     final int level;
@@ -35,6 +38,7 @@ final class AodPolicy {
               if (Config.aod("all_day")) p.setResult(1);
             }
           });
+      logHookStatus(pkg);
       return;
     }
     AodBackdropPolicy.install(cl);
@@ -158,6 +162,8 @@ final class AodPolicy {
           }
         });
     // Resolve event from the actual callback signature: its package changed across releases.
+    int tapClasses = 0, tapMatches = 0, tapInstalled = 0;
+    String tapFailure = null;
     for (String type :
         new String[] {
           "com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback",
@@ -167,23 +173,40 @@ final class AodPolicy {
         }) {
       try {
         Class<?> c = Class.forName(type, false, cl);
+        tapClasses++;
         for (Method m : c.getDeclaredMethods())
           if (m.getName().equals("onClick")
               && m.getReturnType() == void.class
               && m.getParameterCount() == 1
-              && m.getParameterTypes()[0].getSimpleName().equals("OplusBlackScreenGestureEvent"))
-            XposedBridge.hookMethod(
-                m,
-                new XC_MethodHook() {
-                  @Override
-                  protected void beforeHookedMethod(MethodHookParam p) {
-                    if (AodTapPolicy.block(p.thisObject, p.args[0])) p.setResult(null);
-                  }
-                });
-      } catch (Throwable ignored) {
+              && m.getParameterTypes()[0].getSimpleName().equals("OplusBlackScreenGestureEvent")) {
+            tapMatches++;
+            if (XposedBridge.hookMethod(
+                    m,
+                    new XC_MethodHook() {
+                      @Override
+                      protected void beforeHookedMethod(MethodHookParam p) {
+                        if (AodTapPolicy.block(p.thisObject, p.args[0])) p.setResult(null);
+                      }
+                    })
+                != null) tapInstalled++;
+            else tapFailure = "hook-returned-null";
+          }
+      } catch (ClassNotFoundException ignored) {
+      } catch (Throwable error) {
+        tapFailure = error.getClass().getSimpleName();
       }
     }
-    hook(
+    String tapStatus =
+        tapInstalled > 0
+            ? tapInstalled == tapMatches
+                ? "bound:" + tapInstalled + "/" + tapMatches
+                : "partial:" + tapInstalled + "/" + tapMatches
+            : tapMatches > 0
+                ? "hook-failed:" + tapFailure
+                : tapClasses > 0 ? "signature-not-found:" + tapClasses + "-classes" : "not-found";
+    recordFeatureBinding("tap-callback", tapStatus);
+    boolean doubleTapInstalled =
+        hook(
         cl,
         "com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener",
         "onSingleTapConfirmed",
@@ -195,6 +218,54 @@ final class AodPolicy {
             if (AodTapPolicy.block(p.thisObject, p.args[0])) p.setResult(true);
           }
         });
+    recordFeatureBinding(
+        "tap-double-click", doubleTapInstalled ? "bound:1/1" : "hook-failed");
+    logHookStatus(pkg);
+  }
+
+  static String hookStatus() {
+    return "exactHooks="
+        + hooksInstalled
+        + "/"
+        + hookAttempts
+        + ",failures="
+        + hookFailures
+        + ",lastFailure="
+        + lastHookFailure
+        + ",features="
+        + featureBindingStatus();
+  }
+
+  static synchronized void recordFeatureBinding(String feature, String result) {
+    FEATURE_BINDINGS.put(feature, result);
+    if (!result.startsWith("bound:"))
+      XposedBridge.log("AOD feature binding " + feature + " " + result);
+  }
+
+  static synchronized String featureBindingStatus() {
+    StringBuilder status = new StringBuilder();
+    for (Map.Entry<String, String> binding : FEATURE_BINDINGS.entrySet()) {
+      if (status.length() > 0) status.append(',');
+      status.append(binding.getKey()).append('=').append(binding.getValue());
+    }
+    return status.length() == 0 ? "not-started" : status.toString();
+  }
+
+  private static void logHookStatus(String pkg) {
+    String status = hookStatus();
+    android.util.Log.i("LTPO-X-COS", "aod-hook-status pkg=" + pkg + " " + status);
+    String source = "com.oplus.aod".equals(pkg) ? "aod" : "systemui";
+    MAIN.post(() -> DiagnosticsReporter.publish(Config.context(), source, status));
+  }
+
+  private static synchronized void recordHook(String type, String name, String failure) {
+    hookAttempts++;
+    if (failure == null) {
+      hooksInstalled++;
+    } else {
+      hookFailures++;
+      lastHookFailure = type + "." + name + ":" + failure;
+    }
   }
 
   private static void applySupport(Object o) {
@@ -232,17 +303,25 @@ final class AodPolicy {
     }
   }
 
-  private static void hook(
+  private static boolean hook(
       ClassLoader cl,
       String type,
       String name,
       Class<?> result,
       Class<?>[] args,
       XC_MethodHook callback) {
+    String failure = null;
+    boolean installed = false;
     try {
       Method m = Class.forName(type, false, cl).getDeclaredMethod(name, args);
-      if (m.getReturnType() == result) XposedBridge.hookMethod(m, callback);
-    } catch (Throwable ignored) {
+      if (m.getReturnType() != result)
+        failure = "return-type-" + m.getReturnType().getSimpleName();
+      else if (XposedBridge.hookMethod(m, callback) == null) failure = "hook-returned-null";
+      else installed = true;
+    } catch (Throwable error) {
+      failure = error.getClass().getSimpleName();
     }
+    recordHook(type, name, failure);
+    return installed;
   }
 }

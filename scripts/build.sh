@@ -59,15 +59,16 @@ from pathlib import Path
 import sys, zipfile
 mod, out = map(Path, sys.argv[1:])
 with zipfile.ZipFile(out/"apk"/"base.apk") as src, \
-     zipfile.ZipFile(out/"apk"/"unsigned.apk", "w", zipfile.ZIP_STORED) as dst:
+     zipfile.ZipFile(out/"apk"/"unsigned.apk", "w", zipfile.ZIP_DEFLATED) as dst:
     for name in src.namelist():
-        dst.writestr(name, src.read(name))
+        compression = zipfile.ZIP_STORED if name == "resources.arsc" else zipfile.ZIP_DEFLATED
+        dst.writestr(name, src.read(name), compress_type=compression)
     dst.write(out/"dex"/"classes.dex", "classes.dex")
     assets = mod/"assets"
     for f in assets.rglob("*"):
         if not f.is_file():
             continue
-        rel = str(f.relative_to(assets))
+        rel = f.relative_to(assets).as_posix()
         dst.write(f, "assets/" + rel)
         # Modern Xposed API entry points, scopes, and module.prop must be at the APK root under META-INF/xposed/.
         if rel.startswith("META-INF/"):
@@ -87,6 +88,8 @@ fi
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_KEY_PASS" \
   --out "$OUT/$APK_NAME" "$OUT/apk/aligned.apk"
 "$APKSIGNER" verify --verbose "$OUT/$APK_NAME" | head -5
+"$ZIPALIGN" -c -p 4 "$OUT/$APK_NAME"
+python3 "$ROOT/scripts/check_apk_resources.py" "$OUT/$APK_NAME"
 
 echo "Build complete: $OUT/$APK_NAME"
 shasum -a 256 "$OUT/$APK_NAME"

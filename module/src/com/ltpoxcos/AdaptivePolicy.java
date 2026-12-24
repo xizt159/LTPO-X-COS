@@ -20,10 +20,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** 165 interaction, validatedIME60, and verified idle-playback ceiling60. */
 final class AdaptivePolicy {
+  private static final long RATE_STATUS_RETRY_COOLDOWN_MS = 60000;
   private static volatile Object director;
   private static volatile Context context;
   private static Handler worker;
-  private static volatile boolean voteHook, sceneHook, focusHook, ready, ime, interactive;
+  private static volatile boolean voteHook, sceneHook, focusHook, dumpHook, ready, ime, interactive;
   private static volatile boolean specialRateActive, animationOverrideActive;
   private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
@@ -53,11 +54,23 @@ final class AdaptivePolicy {
       new java.util.concurrent.atomic.AtomicBoolean();
   private static final java.util.concurrent.atomic.AtomicBoolean IME_SCROLL_POSTED =
       new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicBoolean RATE_REPORT_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
   private static boolean userPresentPending;
   private static final Runnable wakeDeadline = AdaptivePolicy::recompute;
+  private static volatile long vendorRetryScheduledAt;
+  private static final Runnable vendorRateRetry =
+      () -> {
+        vendorRetryScheduledAt = 0;
+        recompute();
+      };
   private static volatile String imeSource = "unknown";
+  private static String lastPublishedRateStatus = "";
+  private static String pendingRateStatus = "";
+  private static String failedRateStatus = "";
+  private static long nextRateStatusAttempt;
 
   private static final class Scene {
     final String pkg;
@@ -176,13 +189,16 @@ final class AdaptivePolicy {
                   }
                   Object physical = field(field(ranges, "physical"), "max");
                   Object render = field(field(ranges, "render"), "max");
-                  resolvedPhysicalMax =
+                  float nextPhysicalMax =
                       physical instanceof Number ? ((Number) physical).floatValue() : -1f;
-                  resolvedRenderMax =
+                  float nextRenderMax =
                       render instanceof Number ? ((Number) render).floatValue() : -1f;
-                  if (cap > 0 && resolvedRenderMax > cap + 0.1f)
-                    reason = "ceiling-yielded-to-system-or-unsupported";
-                  else if (cap > 0) reason = "hard-ceiling-" + cap;
+                  if (Float.compare(resolvedPhysicalMax, nextPhysicalMax) != 0
+                      || Float.compare(resolvedRenderMax, nextRenderMax) != 0) {
+                    resolvedPhysicalMax = nextPhysicalMax;
+                    resolvedRenderMax = nextRenderMax;
+                    scheduleRateReport();
+                  }
                 }
               });
       XC_MethodHook.Unhook b =
@@ -208,7 +224,10 @@ final class AdaptivePolicy {
                   // Only the captured director's storage; never another display/director.
                   if (p.thisObject != field(director, "mVotesStorage")) return;
                   try {
-                    SparseArray<Object> copy = ((SparseArray<Object>) p.getResult()).clone();
+                    SparseArray<?> original = (SparseArray<?>) p.getResult();
+                    SparseArray<Object> copy = new SparseArray<>();
+                    for (int i = 0; i < original.size(); i++)
+                      copy.put(original.keyAt(i), original.valueAt(i));
                     boolean raisedDefault =
                         (specialRateActive || animationOverrideActive)
                             && limit > Config.effectiveRate();
@@ -264,6 +283,7 @@ final class AdaptivePolicy {
     } catch (Throwable t) {
       fault = "vote-adapter-" + t.getClass().getSimpleName();
     }
+    Hook.recordBinding("display.votes", voteHook ? "bound:2" : "hook-failed");
     try {
       Class<?> dc = Class.forName("com.android.server.wm.DisplayContent", false, cl);
       XC_MethodHook capture =
@@ -275,16 +295,19 @@ final class AdaptivePolicy {
           };
       Method traversal = dc.getDeclaredMethod("applySurfaceChangesTransaction");
       sceneHook = XposedBridge.hookMethod(traversal, capture) != null;
+      Hook.recordBinding("display.scene", sceneHook ? "bound:1" : "hook-failed");
       if (sceneHook) XposedBridge.deoptimize(traversal);
       // Ordinary app focus changes may finish without a later WM surface traversal.
       // Read after the verified ColorOS17 focus method has committed mCurrentFocus.
+      String focusBinding = "not-found";
       try {
         Method focus =
             dc.getDeclaredMethod("updateFocusedWindowLocked", int.class, boolean.class, int.class);
         if (focus.getReturnType() == boolean.class) {
           focusHook = XposedBridge.hookMethod(focus, capture) != null;
+          focusBinding = focusHook ? "bound:1" : "hook-failed";
           if (focusHook) XposedBridge.deoptimize(focus);
-        }
+        } else focusBinding = "signature-mismatch:" + focus.getReturnType().getSimpleName();
         for (String owner :
             new String[] {
               "com.android.server.wm.RootWindowContainer",
@@ -296,25 +319,39 @@ final class AdaptivePolicy {
                     .getDeclaredMethod("updateFocusedWindowLocked", int.class, boolean.class));
           } catch (Throwable ignored) {
           }
-      } catch (Throwable ignored) {
+      } catch (NoSuchMethodException ignored) {
+        focusBinding = "not-found";
+      } catch (Throwable error) {
+        focusBinding = "adapter-error:" + error.getClass().getSimpleName();
       }
+      Hook.recordBinding("display.focus", focusBinding);
 
     } catch (Throwable t) {
       fault = "scene-adapter-" + t.getClass().getSimpleName();
+      Hook.recordBinding(
+          "display.scene",
+          sceneHook ? "bound:1" : "adapter-error:" + t.getClass().getSimpleName());
+      Hook.recordBinding(
+          "display.focus",
+          focusHook ? "bound:1" : "adapter-error:" + t.getClass().getSimpleName());
     }
     VideoIdlePolicy.installInput(cl);
     // Diagnostics are query-only and never include media titles/URIs.
     try {
       Class<?> d = Class.forName("com.android.server.display.mode.DisplayModeDirector", false, cl);
-      XposedBridge.hookMethod(
-          d.getDeclaredMethod("dump", PrintWriter.class),
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              ((PrintWriter) p.args[0]).println(status());
-            }
-          });
-    } catch (Throwable ignored) {
+      dumpHook =
+          XposedBridge.hookMethod(
+                  d.getDeclaredMethod("dump", PrintWriter.class),
+                  new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                      ((PrintWriter) p.args[0]).println(status());
+                    }
+                  })
+              != null;
+      Hook.recordBinding("display.dump", dumpHook ? "bound:1" : "hook-failed");
+    } catch (Throwable error) {
+      Hook.recordBinding("display.dump", "adapter-error:" + error.getClass().getSimpleName());
     }
   }
 
@@ -384,6 +421,8 @@ final class AdaptivePolicy {
                   cap = -1;
                   recompute();
                 }));
+    Config.listenShade(() -> worker.post(AdaptivePolicy::recompute));
+    Config.listenLoadStatus(() -> worker.post(AdaptivePolicy::publishRateStatusIfChanged));
     Config.initForSystemServer(context);
     watchCameraActivity(context);
     loadLauncherPackages(context);
@@ -475,6 +514,7 @@ final class AdaptivePolicy {
   }
 
   private static void scene(Scene s) {
+    if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
     rawIme = Config.refresh("ime") && s.ime;
     ime = IME.observe(rawIme, SystemClock.elapsedRealtime());
     pkg = s.pkg;
@@ -617,6 +657,22 @@ final class AdaptivePolicy {
       }
     }
     next = BatteryDisplayPolicy.limit(next);
+    if (!Config.on("refresh")) reason = "display adjustments disabled";
+    else if (!ready) reason = "display policy unavailable";
+    else if (!interactive && next == 0) reason = "screen off";
+    else if (BatteryDisplayPolicy.capEnabled() && next == 60) reason = "Battery Saver";
+    else if (ime && !imeScrollOverride) reason = "keyboard";
+    else if (VideoIdlePolicy.watching()) reason = "video idle";
+    else if (Idle144Policy.active()) reason = "144 Hz idle";
+    else if (specialRateActive) {
+      StringBuilder active = new StringBuilder("surface:");
+      if (lockActive) active.append(" lock=").append(lockRate);
+      if (cameraActive) active.append(" camera=").append(cameraRate);
+      if (shadeActive) active.append(" shade=").append(shadeRate);
+      if (launcherActive) active.append(" launcher=").append(launcherRate);
+      reason = active.toString();
+    } else if (animationOverrideActive) reason = "launcher animation";
+    else reason = "app/default";
     String policy =
         pkg
             + ":"
@@ -653,30 +709,28 @@ final class AdaptivePolicy {
       NativeIdlePolicy.refresh();
       NativeReservePolicy.refresh();
     }
-    if (next == cap && policy.equals(appliedAppPolicy)) return;
-    appliedAppPolicy = policy;
-    cap = next;
-    policyChanges++;
-    AppProfiles.Rule appProfile=Config.profile(pkg);
-        boolean vendorRateActive=appProfile != null && appProfile.fixed()
+    AppProfiles.Rule appProfile = Config.profile(pkg);
+    boolean vendorRateActive =
+        appProfile != null
+            && appProfile.fixed()
             && Config.foregroundOwner(pkg)
             && interactive
             && !activeRequest()
             && !specialRateActive
             && !animationOverrideActive
-            && next==Config.effectiveRate();
-        int vendorRateId=vendorRateActive?Hook.rateId(Config.effectiveRate()):0;
-        VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
+            && next == Config.effectiveRate();
+    int vendorRateId = vendorRateActive ? Hook.rateId(Config.effectiveRate()) : 0;
+    VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
+    scheduleVendorRateRetry();
+    if (next == cap && policy.equals(appliedAppPolicy)) {
+      publishRateStatusIfChanged();
+      return;
+    }
+    appliedAppPolicy = policy;
+    cap = next;
+    policyChanges++;
+    publishRateStatusIfChanged();
     Hook.refreshVideoPolicy();
-    if (ime && !imeScrollOverride) reason = "ime-ceiling60";
-    else if (imeScrollOverride) reason = "ime-scroll-interaction";
-    else if (VideoIdlePolicy.watching()) reason = "watching-idle-ceiling60-native30";
-    else if (lockActive) reason = "lock-rate-" + lockRate;
-    else if (cameraActive) reason = "camera-rate-" + cameraRate;
-    else if (shadeActive) reason = "shade-rate-" + shadeRate;
-    else if (animationOverrideActive) reason = "animation-rate-" + requestedRate;
-    else if (launcherActive) reason = "launcher-rate-" + launcherRate;
-    else reason = interactive ? "native-content-under" + Config.effectiveRate() : "screen-off-native";
     Object d = director, lock = field(d, "mLock");
     if (lock == null) return;
     try {
@@ -686,6 +740,95 @@ final class AdaptivePolicy {
     } catch (Throwable t) {
       fault = "notify-" + t.getClass().getSimpleName();
     }
+  }
+
+  private static void scheduleVendorRateRetry() {
+    Handler h = worker;
+    if (h == null) return;
+    long delay = VendorAppRatePolicy.retryDelayMs();
+    long deadline = delay == 0 ? 0 : SystemClock.elapsedRealtime() + delay;
+    if (deadline == vendorRetryScheduledAt) return;
+    if (vendorRetryScheduledAt != 0) h.removeCallbacks(vendorRateRetry);
+    vendorRetryScheduledAt = deadline;
+    if (delay > 0 && !h.postDelayed(vendorRateRetry, delay)) {
+      vendorRetryScheduledAt = 0;
+      fault = "vendor-retry-schedule-failed";
+    }
+  }
+
+  private static void scheduleRateReport() {
+    Handler h = worker;
+    if (h == null || !RATE_REPORT_POSTED.compareAndSet(false, true)) return;
+    if (!h.post(
+        () -> {
+          RATE_REPORT_POSTED.set(false);
+          publishRateStatusIfChanged();
+        })) {
+      RATE_REPORT_POSTED.set(false);
+      fault = "diagnostics-schedule-failed";
+    }
+  }
+
+  static void animationVoteChanged() {
+    scheduleRateReport();
+  }
+
+  private static String rateStatusKey() {
+    return Config.rate()
+            + ":"
+            + Config.effectiveRate()
+            + ":"
+            + (cap > 0 ? cap : "none")
+            + ":"
+            + VendorAppRatePolicy.diagnosticStatus()
+            + ":"
+            + reason
+            + ":"
+            + resolvedPhysicalMax
+            + ":"
+            + resolvedRenderMax
+            + ":"
+            + Config.animationRate()
+            + ":"
+            + AnimationPolicy.trackedVoteStatus()
+            + ":"
+            + Config.loadFault();
+  }
+
+  private static void publishRateStatusIfChanged() {
+    Context c = context;
+    if (c == null) return;
+    String status = rateStatusKey();
+    if (!status.equals(failedRateStatus)) failedRateStatus = "";
+    if (status.equals(pendingRateStatus)
+        || (pendingRateStatus.isEmpty() && status.equals(lastPublishedRateStatus))
+        || (pendingRateStatus.isEmpty()
+            && status.equals(failedRateStatus)
+            && SystemClock.elapsedRealtime() < nextRateStatusAttempt)) return;
+    pendingRateStatus = status;
+    DiagnosticsReporter.publish(
+        c,
+        "system_server",
+        diagnosticSnapshot(),
+        success -> {
+          Handler h = worker;
+          if (h == null
+              || !h.post(
+                  () -> finishRateStatusPublication(status, success))) {
+            android.util.Log.i("LTPO-X-COS", "diagnostics completion scheduling failed");
+          }
+        });
+  }
+
+  private static void finishRateStatusPublication(String status, boolean success) {
+    if (success) {
+      lastPublishedRateStatus = status;
+      if (status.equals(failedRateStatus)) failedRateStatus = "";
+    } else if (status.equals(pendingRateStatus)) {
+      failedRateStatus = status;
+      nextRateStatusAttempt = SystemClock.elapsedRealtime() + RATE_STATUS_RETRY_COOLDOWN_MS;
+    }
+    if (status.equals(pendingRateStatus)) pendingRateStatus = "";
   }
 
   private static void refreshPanelState() {
@@ -822,6 +965,10 @@ final class AdaptivePolicy {
     return packageName != null && launcherPackages.contains(packageName);
   }
 
+  static boolean isForegroundLauncher(String packageName) {
+    return interactive && isLauncherPackage(packageName) && packageName.equals(pkg);
+  }
+
   static int animationSurfaceRate() {
     return specialRateActive ? activeSpecialRate : 0;
   }
@@ -891,6 +1038,10 @@ final class AdaptivePolicy {
         + resolvedPhysicalMax
         + " resolvedRenderMax="
         + resolvedRenderMax
+        + " rateMap="
+        + Hook.rateMapStatus()
+        + " oemHooks="
+        + Hook.bindingStatus()
         + " animation="
         + AnimationPolicy.status()
         + " idle144="
@@ -933,6 +1084,48 @@ final class AdaptivePolicy {
         + reason
         + " fault="
         + fault;
+  }
+
+  private static String diagnosticSnapshot() {
+    return "ready="
+        + ready
+        + ",voteHook="
+        + voteHook
+        + ",sceneHook="
+        + sceneHook
+        + ",focusHook="
+        + focusHook
+        + ",rateMap="
+        + Hook.rateMapStatus()
+        + ",oemHooks="
+        + Hook.bindingStatus()
+        + ",animation={"
+        + AnimationPolicy.status()
+        + "},rateStatus{requestedDefaultMax="
+        + Config.rate()
+        + ";effectiveAppRate="
+        + Config.effectiveRate()
+        + ";systemPolicyCap="
+        + (cap > 0 ? cap : "none")
+        + ";vendorAppRequest="
+        + VendorAppRatePolicy.diagnosticStatus()
+        + ";capReason="
+        + reason
+        + ";resolvedPhysicalMax="
+        + rateDiagnosticValue(resolvedPhysicalMax)
+        + ";resolvedRenderMax="
+        + rateDiagnosticValue(resolvedRenderMax)
+        + ";animationRate="
+        + Config.animationRate()
+        + ";animationVotes="
+        + AnimationPolicy.trackedVoteStatus()
+        + ";configStatus="
+        + Config.loadStatus()
+        + ";panelRate=unverified}";
+  }
+
+  private static String rateDiagnosticValue(float value) {
+    return value < 0 || !Float.isFinite(value) ? "unknown" : Float.toString(value);
   }
 
   private static int integer(Class<?> c, String name) throws Exception {

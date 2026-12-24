@@ -30,12 +30,13 @@ final class AodBackdropPolicy {
   }
 
   static void install(ClassLoader cl) {
+    int installed = 0;
     try {
       Class<?> scrim = Class.forName("com.android.systemui.scrim.ScrimView", false, cl);
       Method alpha = scrim.getDeclaredMethod("setViewAlpha", float.class),
           tint = scrim.getDeclaredMethod("setTint", int.class),
           draw = scrim.getDeclaredMethod("onDraw", Canvas.class);
-      XposedBridge.hookMethod(
+      if (XposedBridge.hookMethod(
           alpha,
           new XC_MethodHook() {
             @Override
@@ -50,8 +51,8 @@ final class AodBackdropPolicy {
                 s.overridden = true;
               }
             }
-          });
-      XposedBridge.hookMethod(
+          }) != null) installed++;
+      if (XposedBridge.hookMethod(
           tint,
           new XC_MethodHook() {
             @Override
@@ -64,8 +65,8 @@ final class AodBackdropPolicy {
                 s.overridden = true;
               }
             }
-          });
-      XposedBridge.hookMethod(
+          }) != null) installed++;
+      if (XposedBridge.hookMethod(
           draw,
           new XC_MethodHook() {
             @Override
@@ -77,9 +78,16 @@ final class AodBackdropPolicy {
                 p.setResult(null);
               }
             }
-          });
+          }) != null) installed++;
       Config.listen(() -> MAIN.post(AodBackdropPolicy::refresh));
-    } catch (Throwable ignored) {
+      AodPolicy.recordFeatureBinding(
+          "backdrop", installed == 3 ? "bound:3/3" : "partial:" + installed + "/3");
+    } catch (Throwable error) {
+      AodPolicy.recordFeatureBinding(
+          "backdrop",
+          installed == 0
+              ? "adapter-error:" + error.getClass().getSimpleName()
+              : "partial:" + installed + "/3");
     }
   }
 

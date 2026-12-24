@@ -20,108 +20,201 @@ final class SupportedAppsIntegration {
   private static final Map<Menu, java.lang.ref.WeakReference<Object>> MENUS =
       Collections.synchronizedMap(new WeakHashMap<>());
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
+  private static final Map<String, String> HOOK_BINDINGS = new LinkedHashMap<>();
 
   static void install(ClassLoader cl) {
+    int prefMatches = 0, prefInstalled = 0;
     try {
       Class<?> pref = Class.forName(PREFIX + "ScreenRefreshAppPreference", false, cl);
       for (Method m : pref.getDeclaredMethods())
         if (m.getName().equals("onBindViewHolder")
-            && (m.getParameterCount() == 1 || m.getParameterCount() == 3))
-          XposedBridge.hookMethod(
-              m,
-              new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam p) {
-                  if (!enabled() || p.getThrowable() != null) return;
-                  try {
-                    Object holder = p.args[0];
-                    View row = (View) field(holder, "itemView");
-                    Context c = row.getContext();
-                    int id =
-                        c.getResources().getIdentifier("assignment", "id", "com.android.settings");
-                    Object assignment = XposedHelpers.callMethod(holder, "findViewById", id);
-                    bind(p.thisObject, row, field(p.thisObject, "mSwitch"), assignment);
-                  } catch (Throwable ignored) {
-                  }
-                }
-              });
-    } catch (Throwable ignored) {
+            && (m.getParameterCount() == 1 || m.getParameterCount() == 3)) {
+          prefMatches++;
+          if (XposedBridge.hookMethod(
+                  m,
+                  new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                      if (!enabled() || p.getThrowable() != null) return;
+                      try {
+                        Object holder = p.args[0];
+                        View row = (View) field(holder, "itemView");
+                        Context c = row.getContext();
+                        int id =
+                            c.getResources().getIdentifier(
+                                "assignment", "id", "com.android.settings");
+                        Object assignment = XposedHelpers.callMethod(holder, "findViewById", id);
+                        bind(p.thisObject, row, field(p.thisObject, "mSwitch"), assignment);
+                      } catch (Throwable ignored) {
+                      }
+                    }
+                  })
+              != null) prefInstalled++;
+        }
+      recordHookBinding("preference-row", hookResult(prefMatches, prefInstalled));
+    } catch (Throwable error) {
+      recordHookBinding(
+          "preference-row",
+          prefMatches == 0
+              ? "adapter-error:" + error.getClass().getSimpleName()
+              : "adapter-error:"
+                  + error.getClass().getSimpleName()
+                  + ":hooked="
+                  + prefInstalled
+                  + "/"
+                  + prefMatches);
     }
+    int searchMatches = 0, searchInstalled = 0;
     try {
       Class<?> adapter = Class.forName(PREFIX + "ScreenRefreshHighAppSearchAdapter", false, cl);
       for (Method m : adapter.getDeclaredMethods())
         if (m.getName().equals("onBindViewHolder")
             && (m.getParameterCount() == 2 || m.getParameterCount() == 3)
-            && m.getParameterTypes()[0].getName().endsWith("$ScreenRefreshRateSearchViewHolder"))
-          XposedBridge.hookMethod(
-              m,
-              new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam p) {
-                  if (!enabled() || p.getThrowable() != null) return;
-                  try {
-                    ADAPTERS.put(p.thisObject, true);
-                    Object holder = p.args[0];
-                    Object pref = XposedHelpers.callMethod(p.thisObject, "getItem", p.args[1]);
-                    bind(
-                        pref,
-                        (View) XposedHelpers.callMethod(holder, "getMItem"),
-                        XposedHelpers.callMethod(holder, "getMSwitch"),
-                        XposedHelpers.callMethod(holder, "getMAssignment"));
-                  } catch (Throwable ignored) {
-                  }
-                }
-              });
-    } catch (Throwable ignored) {
+            && m.getParameterTypes()[0].getName().endsWith("$ScreenRefreshRateSearchViewHolder")) {
+          searchMatches++;
+          if (XposedBridge.hookMethod(
+                  m,
+                  new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                      if (!enabled() || p.getThrowable() != null) return;
+                      try {
+                        ADAPTERS.put(p.thisObject, true);
+                        Object holder = p.args[0];
+                        Object pref = XposedHelpers.callMethod(p.thisObject, "getItem", p.args[1]);
+                        bind(
+                            pref,
+                            (View) XposedHelpers.callMethod(holder, "getMItem"),
+                            XposedHelpers.callMethod(holder, "getMSwitch"),
+                            XposedHelpers.callMethod(holder, "getMAssignment"));
+                      } catch (Throwable ignored) {
+                      }
+                    }
+                  })
+              != null) searchInstalled++;
+        }
+      recordHookBinding("search-row", hookResult(searchMatches, searchInstalled));
+    } catch (Throwable error) {
+      recordHookBinding(
+          "search-row",
+          searchMatches == 0
+              ? "adapter-error:" + error.getClass().getSimpleName()
+              : "adapter-error:"
+                  + error.getClass().getSimpleName()
+                  + ":hooked="
+                  + searchInstalled
+                  + "/"
+                  + searchMatches);
     }
+    Class<?> fragment = null;
     try {
-      Class<?> fragment = Class.forName(PREFIX + "ScreenRefreshHighAppNewFragment", false, cl);
-      XposedBridge.hookMethod(
-          fragment.getDeclaredMethod("onCreateOptionsMenu", Menu.class, MenuInflater.class),
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              try {
-                Menu menu = (Menu) p.args[0];
-                MENUS.put(menu, new java.lang.ref.WeakReference<>(p.thisObject));
-                updateMenu(menu, p.thisObject);
-              } catch (Throwable ignored) {
-              }
-            }
-          });
-      Method options = findMethod(fragment, "onOptionsItemSelected", MenuItem.class);
-      if (options != null)
-        XposedBridge.hookMethod(
-            options,
-            new XC_MethodHook() {
-              @Override
-              protected void beforeHookedMethod(MethodHookParam p) {
-                if (!enabled()) return;
-                int id = ((MenuItem) p.args[0]).getItemId();
-                if (id != SELECT && id != CLEAR && id != FOLLOW) return;
-                p.setResult(true);
-                handleMenu(p.thisObject, id);
-              }
-            });
-      XposedBridge.hookMethod(
-          fragment.getDeclaredMethod("resetOverrideAppRefreshRate"),
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              if (!enabled() || p.getThrowable() != null) return;
-              try {
-                write(
-                    (Context) XposedHelpers.callMethod(p.thisObject, "getContext"),
-                    "reset_profiles",
-                    "",
-                    "");
-              } catch (Throwable ignored) {
-              }
-            }
-          });
-    } catch (Throwable ignored) {
+      fragment = Class.forName(PREFIX + "ScreenRefreshHighAppNewFragment", false, cl);
+    } catch (Throwable error) {
+      String failure = "adapter-error:" + error.getClass().getSimpleName();
+      recordHookBinding("menu-create", failure);
+      recordHookBinding("menu-select", failure);
+      recordHookBinding("profile-reset", failure);
+    }
+    if (fragment != null) {
+      try {
+        Method create =
+            fragment.getDeclaredMethod("onCreateOptionsMenu", Menu.class, MenuInflater.class);
+        recordHookBinding(
+            "menu-create",
+            XposedBridge.hookMethod(
+                    create,
+                    new XC_MethodHook() {
+                      @Override
+                      protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                          Menu menu = (Menu) p.args[0];
+                          MENUS.put(menu, new java.lang.ref.WeakReference<>(p.thisObject));
+                          updateMenu(menu, p.thisObject);
+                        } catch (Throwable ignored) {
+                        }
+                      }
+                    })
+                != null
+                ? "bound:1"
+                : "hook-failed");
+      } catch (NoSuchMethodException error) {
+        recordHookBinding("menu-create", "signature-not-found");
+      } catch (Throwable error) {
+        recordHookBinding("menu-create", "adapter-error:" + error.getClass().getSimpleName());
+      }
+      try {
+        Method options = findMethod(fragment, "onOptionsItemSelected", MenuItem.class);
+        if (options == null) recordHookBinding("menu-select", "signature-not-found");
+        else
+          recordHookBinding(
+              "menu-select",
+              XposedBridge.hookMethod(
+                      options,
+                      new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam p) {
+                          if (!enabled()) return;
+                          int id = ((MenuItem) p.args[0]).getItemId();
+                          if (id != SELECT && id != CLEAR && id != FOLLOW) return;
+                          p.setResult(true);
+                          handleMenu(p.thisObject, id);
+                        }
+                      })
+                  != null
+                  ? "bound:1"
+                  : "hook-failed");
+      } catch (Throwable error) {
+        recordHookBinding("menu-select", "adapter-error:" + error.getClass().getSimpleName());
+      }
+      try {
+        Method reset = fragment.getDeclaredMethod("resetOverrideAppRefreshRate");
+        recordHookBinding(
+            "profile-reset",
+            XposedBridge.hookMethod(
+                    reset,
+                    new XC_MethodHook() {
+                      @Override
+                      protected void afterHookedMethod(MethodHookParam p) {
+                        if (!enabled() || p.getThrowable() != null) return;
+                        try {
+                          write(
+                              (Context) XposedHelpers.callMethod(p.thisObject, "getContext"),
+                              "reset_profiles",
+                              "",
+                              "");
+                        } catch (Throwable ignored) {
+                        }
+                      }
+                    })
+                != null
+                ? "bound:1"
+                : "hook-failed");
+      } catch (NoSuchMethodException error) {
+        recordHookBinding("profile-reset", "signature-not-found");
+      } catch (Throwable error) {
+        recordHookBinding("profile-reset", "adapter-error:" + error.getClass().getSimpleName());
+      }
     }
     Config.listen(() -> MAIN.post(SupportedAppsIntegration::refresh));
+    XposedBridge.log("supported-apps hook bindings " + hookBindingStatus());
+  }
+
+  private static String hookResult(int matches, int installed) {
+    return matches == 0
+        ? "signature-not-found"
+        : installed == matches ? "bound:" + installed : "partial:" + installed + "/" + matches;
+  }
+
+  private static void recordHookBinding(String feature, String result) {
+    synchronized (HOOK_BINDINGS) {
+      HOOK_BINDINGS.put(feature, result);
+    }
+  }
+
+  private static String hookBindingStatus() {
+    synchronized (HOOK_BINDINGS) {
+      return HOOK_BINDINGS.toString();
+    }
   }
 
   private static boolean enabled() {
@@ -161,7 +254,9 @@ final class SupportedAppsIntegration {
         + ",skippedAssignment="
         + SKIPPED_ASSIGNMENT.get()
         + ",skippedPackage="
-        + SKIPPED_PACKAGE.get();
+        + SKIPPED_PACKAGE.get()
+        + ",hookBindings="
+        + hookBindingStatus();
   }
 
   private static void bind(Object pref, View row, Object toggle, Object value) {

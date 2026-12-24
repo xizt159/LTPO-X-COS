@@ -2,11 +2,37 @@
 
 ## Unreleased
 
+## v1.0.6 — 2026-12-23
+
+### Added
+
+- Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
+
+### Changed
+
+- Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
+- Reduce idle sampling during sustained static content at 144 Hz.
+- Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.
+- Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
+
+### Fixed
+
+- Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
+- Serialize configuration loads to prevent an older snapshot from replacing newer settings.
+- Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
+- Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
+
+### Release
+
+- Set version to `1.0.6` (`versionCode` `1000006`) so it installs as an update to v1.0.5.
+- The release must be signed with the same key as existing installations.
+
 ## v1.0.5 — 2026-12-23
 
 ### Added
 
 - Add the System Launcher (`com.android.launcher`) Xposed scope and dynamically recognize the active launcher for launcher-rate and animation controls.
+- Log system refresh-adapter compatibility and direct AOD exact-method hook outcomes to aid diagnosis across firmware/runtime updates.
 
 ### Changed
 
@@ -19,6 +45,7 @@
 - Apply OEM per-app refresh requests consistently for fixed and special-rate policies while preserving adaptive behavior for variable policies.
 - Keep refresh and notification-shade rate settings synchronized with their saved profile state.
 - Reload and reapply persisted refresh settings after unlocking following boot or sleep, without requiring a manual settings toggle.
+- Clear the 144 Hz idle ceiling when a native launcher animation request arrives, allowing the configured animation rate to take effect.
 
 ### Release
 

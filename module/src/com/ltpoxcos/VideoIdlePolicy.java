@@ -19,6 +19,8 @@ final class VideoIdlePolicy {
   private static volatile long lastInput, lease;
   private static final java.util.concurrent.atomic.AtomicLong GENERATION =
       new java.util.concurrent.atomic.AtomicLong();
+  private static final java.util.concurrent.atomic.AtomicBoolean INPUT_SCHEDULE_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static MediaSessionManager sessions;
   private static List<MediaController> controllers = Collections.emptyList();
   private static MediaController selected;
@@ -67,12 +69,25 @@ final class VideoIdlePolicy {
                         held = false;
                       invalidate("interaction");
                       Handler h = io;
-                      if (h != null) h.post(() -> schedule(QUIET_MS + 20));
+                      if (h != null && INPUT_SCHEDULE_POSTED.compareAndSet(false, true)) {
+                        if (!h.post(
+                            () -> {
+                              INPUT_SCHEDULE_POSTED.set(false);
+                              schedule(QUIET_MS + 20);
+                            })) {
+                          INPUT_SCHEDULE_POSTED.set(false);
+                          android.util.Log.i("LTPO-X-COS", "video input scheduling failed");
+                        }
+                      }
                     }
                   })
               != null;
-    } catch (Throwable ignored) {
+      Hook.recordBinding("video-idle.input", inputHook ? "bound:1" : "hook-failed");
+    } catch (Throwable error) {
+      inputHook = false;
       reason = "input-hook-unavailable";
+      Hook.recordBinding(
+          "video-idle.input", "adapter-error:" + error.getClass().getSimpleName());
     }
   }
 

@@ -47,6 +47,7 @@ jobs:
           python tests/settings_check.py "$RUNNER_TEMP/test-settings"
           python tests/widgets_check.py "$RUNNER_TEMP/test-widgets"
           python tests/supported_apps_check.py "$RUNNER_TEMP/test-supported"
+          python tests/apk_packaging_check.py "$ANDROID_HOME/build-tools/34.0.0/zipalign"
       - name: Prepare release signing key for manual test build
         if: github.event_name == 'workflow_dispatch'
         env:

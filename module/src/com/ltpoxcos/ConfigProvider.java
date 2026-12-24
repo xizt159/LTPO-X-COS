@@ -172,15 +172,48 @@ public final class ConfigProvider extends ContentProvider {
       b.putString("apps", prefs.getString("apps", ""));
       return b;
     }
+    if ("diagnostics_read".equals(method)) {
+      if (Binder.getCallingUid() != android.os.Process.myUid())
+        throw new SecurityException("Diagnostics are restricted to this app");
+      Bundle b = new Bundle();
+      for (String source : new String[] {"system_server", "systemui", "aod"}) {
+        String key = "diagnostics_" + source;
+        b.putString(source + "_status", prefs.getString(key + "_status", ""));
+        b.putString(source + "_at", prefs.getString(key + "_at", ""));
+      }
+      return b;
+    }
+    if ("diagnostics_write".equals(method)) {
+      if (Binder.getCallingUid() != 1000)
+        throw new SecurityException("Diagnostics can only be reported by system components");
+      if (!"system_server".equals(arg) && !"systemui".equals(arg) && !"aod".equals(arg))
+        throw new IllegalArgumentException("Unsupported diagnostics source");
+      if (extras == null) throw new IllegalArgumentException("Diagnostic status is required");
+      String status = extras.getString("status", null);
+      if (status == null || status.isEmpty() || status.length() > 4096)
+        throw new IllegalArgumentException("Diagnostic status length is invalid");
+      String key = "diagnostics_" + arg;
+      boolean saved =
+          prefs
+              .edit()
+              .putString(key + "_status", status)
+              .putString(key + "_at", Long.toString(System.currentTimeMillis()))
+              .commit();
+      if (!saved) throw new IllegalStateException("Cannot save diagnostic status");
+      return Bundle.EMPTY;
+    }
+    if ("shade_read".equals(method)) {
+      Bundle state = new Bundle();
+      state.putBoolean("open", shadeOpen);
+      return state;
+    }
     if ("shade_state".equals(method)) {
       if (Binder.getCallingUid() != android.os.Process.myUid())
         throw new SecurityException("Notification-shade state is restricted to this app");
       if (extras == null) throw new IllegalArgumentException("Shade state is required");
-      boolean open = extras.getBoolean("open", false);
-      if (shadeOpen != open) {
-        shadeOpen = open;
-        getContext().getContentResolver().notifyChange(Config.URI, null);
-      }
+      shadeOpen = extras.getBoolean("open", false);
+      // The provider may have restarted while another process retained the previous state.
+      getContext().getContentResolver().notifyChange(Config.SHADE_URI, null);
       return Bundle.EMPTY;
     }
     if ("refresh_mode_state".equals(method)) {
