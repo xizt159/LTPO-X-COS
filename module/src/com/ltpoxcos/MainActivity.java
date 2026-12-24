@@ -387,18 +387,8 @@ public final class MainActivity extends Activity {
     ink = dark ? 0xffedf3f5 : 0xff172327;
     muted = dark ? 0xffa3b1b9 : 0xff62737b;
     dividerColor = dark ? 0xff30363b : 0xffe3e8eb;
-    getWindow().setStatusBarColor(bg);
-    getWindow().setNavigationBarColor(bg);
-    getWindow()
-        .getDecorView()
-        .setSystemUiVisibility(
-            dark
-                ? 0
-                : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-    root = vertical();
-    root.setPadding(dp(20), dp(16), dp(20), dp(6));
-    root.setClipToPadding(false);
-    root.setBackgroundColor(bg);
+    ScreenLayout.styleSystemBars(this, bg, dark);
+    root = ScreenLayout.root(this, bg, 3);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
     setContentView(root);
     LinearLayout header = new LinearLayout(this);
@@ -456,14 +446,10 @@ public final class MainActivity extends Activity {
             render();
           });
     }
-    ScrollView scroll = new RoundedScrollView(this);
+    ScrollView scroll = ScreenLayout.addScroll(root);
     contentScroll = scroll;
     scroll.setFillViewport(true);
-    LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
-    scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
-    root.addView(scroll, scrollParams);
-    body = vertical();
-    body.setPadding(dp(20), 0, dp(20), 0);
+    body = ScreenLayout.scrollContent(this);
     scroll.addView(body);
     renderContent();
   }
@@ -556,7 +542,7 @@ public final class MainActivity extends Activity {
     body.addView(text(title, 14, muted));
     LinearLayout l = vertical();
     l.setPadding(dp(8), dp(8), dp(8), dp(8));
-    l.setBackground(shape(card, 12));
+    l.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.setMargins(0, dp(7), 0, dp(20));
     body.addView(l, lp);

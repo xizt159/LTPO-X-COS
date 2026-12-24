@@ -120,20 +120,8 @@ public final class DiagnosticsActivity extends Activity {
     ink = dark ? 0xffedf3f5 : 0xff172327;
     muted = dark ? 0xffa3b1b9 : 0xff62737b;
     accent = 0xff56c8d7;
-    getWindow().setStatusBarColor(background);
-    getWindow().setNavigationBarColor(background);
-    getWindow()
-        .getDecorView()
-        .setSystemUiVisibility(
-            dark
-                ? 0
-                : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-
-    LinearLayout root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.VERTICAL);
-    root.setPadding(dp(20), dp(16), dp(20), dp(18));
-    root.setClipToPadding(false);
-    root.setBackgroundColor(background);
+    ScreenLayout.styleSystemBars(this, background, dark);
+    LinearLayout root = ScreenLayout.root(this, background, 15);
 
     LinearLayout header = new LinearLayout(this);
     header.setGravity(Gravity.CENTER_VERTICAL);
@@ -191,7 +179,7 @@ public final class DiagnosticsActivity extends Activity {
     LinearLayout rateCard = new LinearLayout(this);
     rateCard.setOrientation(LinearLayout.VERTICAL);
     rateCard.setPadding(dp(12), dp(10), dp(12), dp(10));
-    rateCard.setBackground(shape(card, 12));
+    rateCard.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
     TextView rateTitle = text("Rate status", 15, ink);
     rateTitle.setTypeface(null, Typeface.BOLD);
     rateCard.addView(rateTitle);
@@ -201,21 +189,16 @@ public final class DiagnosticsActivity extends Activity {
     LinearLayout.LayoutParams rateCardParams = new LinearLayout.LayoutParams(-1, -2);
     rateCardParams.setMargins(0, 0, 0, dp(12));
 
-    ScrollView scroll = new RoundedScrollView(this);
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    content.setPadding(dp(20), 0, dp(20), 0);
+    ScrollView scroll = ScreenLayout.addScroll(root);
+    LinearLayout content = ScreenLayout.scrollContent(this);
     content.addView(rateCard, rateCardParams);
     report = text("", 13, ink);
     report.setTypeface(Typeface.MONOSPACE);
     report.setTextIsSelectable(true);
     report.setPadding(dp(12), dp(12), dp(12), dp(12));
-    report.setBackground(shape(card, 12));
+    report.setBackground(shape(card, ScreenLayout.CARD_RADIUS_DP));
     content.addView(report, new LinearLayout.LayoutParams(-1, -2));
     scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-    LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
-    scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
-    root.addView(scroll, scrollParams);
     setContentView(root);
   }
 

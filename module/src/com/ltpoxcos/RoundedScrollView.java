@@ -11,9 +11,8 @@ final class RoundedScrollView extends ScrollView {
 
   RoundedScrollView(Context context) {
     super(context);
-    float density = getResources().getDisplayMetrics().density;
-    inset = (int) (20 * density + 0.5f);
-    radius = (int) (12 * density + 0.5f);
+    inset = ScreenLayout.horizontalInset(context);
+    radius = ScreenLayout.dp(context, ScreenLayout.CARD_RADIUS_DP);
   }
 
   @Override
