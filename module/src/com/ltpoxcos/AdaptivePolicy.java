@@ -514,6 +514,7 @@ final class AdaptivePolicy {
   }
 
   private static void scene(Scene s) {
+    if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
     rawIme = Config.refresh("ime") && s.ime;
     ime = IME.observe(rawIme, SystemClock.elapsedRealtime());
     pkg = s.pkg;
