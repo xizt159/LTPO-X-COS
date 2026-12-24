@@ -8,6 +8,7 @@ import android.os.Bundle;
 import java.lang.reflect.Method;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -20,6 +21,7 @@ public final class ConfigSyncTest {
     volatile boolean open;
     volatile boolean block;
     volatile boolean fail;
+    volatile boolean calledWithConfigLock;
     ContentObserver observer;
 
     @Override
@@ -29,6 +31,7 @@ public final class ConfigSyncTest {
 
     @Override
     public Bundle call(Uri uri, String method, String arg, Bundle extras) {
+      if (Thread.holdsLock(Config.class)) calledWithConfigLock = true;
       if (fail) return null;
       Bundle result = new Bundle();
       if ("shade_read".equals(method)) {
@@ -56,12 +59,24 @@ public final class ConfigSyncTest {
     Resolver resolver = new Resolver();
     context.resolver = resolver;
     Config.initForSystemServer(context);
+    if (resolver.calledWithConfigLock)
+      throw new AssertionError("initial provider call held the configuration monitor");
     AtomicInteger fullChanges = new AtomicInteger();
     AtomicInteger shadeChanges = new AtomicInteger();
     AtomicInteger loadFailures = new AtomicInteger();
-    Config.listen(fullChanges::incrementAndGet);
-    Config.listenShade(shadeChanges::incrementAndGet);
-    Config.listenLoadStatus(loadFailures::incrementAndGet);
+    AtomicBoolean listenerHeldConfigLock = new AtomicBoolean();
+    Config.listen(() -> {
+      if (Thread.holdsLock(Config.class)) listenerHeldConfigLock.set(true);
+      fullChanges.incrementAndGet();
+    });
+    Config.listenShade(() -> {
+      if (Thread.holdsLock(Config.class)) listenerHeldConfigLock.set(true);
+      shadeChanges.incrementAndGet();
+    });
+    Config.listenLoadStatus(() -> {
+      if (Thread.holdsLock(Config.class)) listenerHeldConfigLock.set(true);
+      loadFailures.incrementAndGet();
+    });
 
     resolver.open = true;
     resolver.observer.onChange(false, Config.SHADE_URI);
@@ -91,6 +106,16 @@ public final class ConfigSyncTest {
     Thread older = new Thread(reload);
     older.start();
     if (!resolver.firstRead.await(5, TimeUnit.SECONDS)) throw new AssertionError("no first read");
+    Thread preview = new Thread(() -> Config.previewRate(60));
+    preview.start();
+    preview.join(1000);
+    boolean previewBlocked = preview.isAlive();
+    if (previewBlocked) {
+      resolver.release.countDown();
+      older.join(5000);
+      preview.join(5000);
+      throw new AssertionError("blocked provider call prevented configuration preview");
+    }
     resolver.rate = 120;
     Thread newer = new Thread(reload);
     newer.start();
@@ -116,6 +141,8 @@ public final class ConfigSyncTest {
     resolver.observer.onChange(false, Config.URI);
     if (!Config.loadStatus().contains("fault:none"))
       throw new AssertionError("configuration did not recover");
+    if (resolver.calledWithConfigLock || listenerHeldConfigLock.get())
+      throw new AssertionError("provider or listener ran under the configuration monitor");
     System.out.println("PASS serialized configuration loads and isolated shade updates");
   }
 }
