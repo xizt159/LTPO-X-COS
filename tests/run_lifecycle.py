@@ -82,13 +82,9 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  '  com.ltpoxcos.xp.XposedBridge.call(update,core,80,null);\n  set("ime",true);',
  '  com.ltpoxcos.xp.XposedBridge.call(update,core,80,null);\n'
- '  Method variant=AnimationPolicy.selectUpdateVoteMethod(VariantCore.class,com.android.server.wm.OplusRefreshRateCore.Vote.class);\n'
- '  Method reversed=AnimationPolicy.selectUpdateVoteMethod(ReversedCore.class,com.android.server.wm.OplusRefreshRateCore.Vote.class);\n'
- '  yes(variant!=null&&AnimationPolicy.priorityIndex(variant,com.android.server.wm.OplusRefreshRateCore.Vote.class)==1);\n'
- '  yes(reversed!=null&&AnimationPolicy.priorityIndex(reversed,com.android.server.wm.OplusRefreshRateCore.Vote.class)==1);\n'
- '  yes(AnimationPolicy.selectUpdateVoteMethod(AmbiguousCore.class,com.android.server.wm.OplusRefreshRateCore.Vote.class)==null);\n'
+ '  for(Class<?> type:new Class<?>[]{VariantCore.class,ReversedCore.class,AmbiguousCore.class}){try{AnimationPolicy.selectUpdateVoteMethod(type,com.android.server.wm.OplusRefreshRateCore.Vote.class);throw new AssertionError("unexpected variant hook");}catch(NoSuchMethodException expected){checks++;}}\n'
  '  yes(AnimationPolicy.selectUpdateVoteMethod(core.getClass(),com.android.server.wm.OplusRefreshRateCore.Vote.class).equals(update));\n'
- '  yes(AnimationPolicy.status().contains("voteHooks:1/3:"));\n'
+ '  yes(AnimationPolicy.status().contains("voteHooks:1/1:updateVoteLocked(int,Vote)"));\n'
  '  set("ime",true);')
 
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(

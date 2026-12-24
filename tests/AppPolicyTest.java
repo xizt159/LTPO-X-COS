@@ -86,8 +86,8 @@ public class AppPolicyTest {
   yes(rateSnapshot.contains("resolvedPhysicalMax=90.0"));
   yes(rateSnapshot.contains("resolvedRenderMax=90.0"));
   XposedBridge.call(animUpdate,animCore,80,null);
-  yes(animCore.votes.get(85)==nativeLauncher);
-  yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
+  yes(animCore.votes.get(85).mRefreshRate==90f);
+  yes(AnimationPolicy.trackedVoteStatus().contains("launcher:90Hz"));
   XposedBridge.call(animUpdate,animCore,85,nativeLauncher);
   yes(animCore.votes.get(85)==nativeLauncher);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
