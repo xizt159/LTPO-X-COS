@@ -132,6 +132,7 @@ public final class DiagnosticsActivity extends Activity {
     LinearLayout root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
     root.setPadding(dp(20), dp(16), dp(20), dp(12));
+    root.setClipToPadding(false);
     root.setBackgroundColor(background);
 
     LinearLayout header = new LinearLayout(this);
@@ -203,6 +204,7 @@ public final class DiagnosticsActivity extends Activity {
     ScrollView scroll = new ScrollView(this);
     LinearLayout content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(20), 0, dp(20), 0);
     content.addView(rateCard, rateCardParams);
     report = text("", 13, ink);
     report.setTypeface(Typeface.MONOSPACE);
@@ -211,7 +213,9 @@ public final class DiagnosticsActivity extends Activity {
     report.setBackground(shape(card, 12));
     content.addView(report, new LinearLayout.LayoutParams(-1, -2));
     scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
+    scrollParams.setMargins(-dp(20), 0, -dp(20), 0);
+    root.addView(scroll, scrollParams);
     setContentView(root);
   }
 
