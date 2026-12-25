@@ -101,6 +101,9 @@ final class AodPanel {
     TextView value = ui.text(title + ": " + saved + suffix, 14, ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
+    TextView defaultValue = ui.text("Default: " + def + suffix, 12, ui.muted);
+    defaultValue.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+    settingCard.addView(defaultValue);
     SeekBar bar = new SeekBar(ui);
     bar.setPadding(ui.dp(12), bar.getPaddingTop(), ui.dp(12), bar.getPaddingBottom());
     bar.setMax(steps.length - 1);

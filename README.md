@@ -3,7 +3,8 @@
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS.
 
 On Android 12 and newer, the interface uses the system's wallpaper-derived colors; older versions use the standard LTPO-X palette.
-The dock blurs content behind it on Android 12 and newer; when hardware blur is unavailable, its background is opaque.
+The dock uses a neutral tint and a fading backdrop blur on Android 12 and newer; when hardware blur
+is unavailable, its background is opaque.
 
 **Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
 
@@ -20,7 +21,7 @@ The dock blurs content behind it on Android 12 and newer; when hardware blur is 
 
 | Feature                   | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Profile                   | One-tap **Battery** (120 Hz max, active camera and notification shade capped at 90 Hz, supported animations capped at 90 Hz, 1 Hz idle, safe caps on) or **Performance** (165 Hz, animations at 165 Hz) preset. Manual edits switch to Custom; **Save Current** stores a restorable Custom profile, and selecting it restores the saved settings.                                                                                                                    |
+| Profile                   | One-tap **Battery** (120 Hz max, active camera and notification shade capped at 90 Hz, supported animations capped at 90 Hz, 1 Hz idle, safe caps on) or **Performance** (165 Hz, animations at 165 Hz) preset. Manual edits switch to Custom; **Save Current** stores a restorable Custom profile, and selecting it restores the saved settings. Unsaved profile changes are highlighted and confirmed before switching.                                            |
 | Default maximum           | Choose 60, 90, 120, 144, or 165 Hz; 185 Hz is offered when supported by the device. Applies to apps without a more specific rate; explicit per-app/surface/launcher/animation rates can exceed it. LTPO can still lower the rate while idle.                                                                                                                                                                                                                         |
 | System display setting    | Enabling Display adjustments selects High (165 Hz); disabling it restores the prior setting. This does not guarantee every app renders at 165 fps; firmware app limits and frame pacing may still lower it.                                                                                                                                                                                                                                                          |
 | Battery Saver cap         | Optional 60 Hz maximum while the device's own Battery Saver is active; adaptive LTPO idle remains available.                                                                                                                                                                                                                                                                                                                                                         |
@@ -61,7 +62,8 @@ The AOD section has an independent master switch.
 
 Availability depends on the device's native AOD implementation.
 Brightness sliders use 10-unit steps (including their exact endpoints); the multiplier defaults to
-100% and uses 10% steps plus its 25% minimum. Existing saved values are retained.
+100% and uses 10% steps plus its 25% minimum. Each slider shows its default; existing saved values
+are retained.
 
 ## Installation
 

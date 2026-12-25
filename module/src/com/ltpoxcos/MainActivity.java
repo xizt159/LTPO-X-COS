@@ -312,6 +312,30 @@ public final class MainActivity extends Activity {
     renderPreservingScroll();
   }
 
+  private boolean hasUnsavedProfileChanges() {
+    return !state.getBoolean("custom_profile_matches", false)
+        && !state.getBoolean("profile_matches_preset", false);
+  }
+
+  private void selectProfile(String preset) {
+    if ("custom".equals(preset) && !state.getBoolean("custom_profile_saved", false)) {
+      applyPreset(preset);
+      return;
+    }
+    if (!hasUnsavedProfileChanges()) {
+      applyPreset(preset);
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Unsaved Custom profile")
+        .setMessage(
+            "Your current settings are applied, but have not been saved as your Custom profile."
+                + " Switching profiles will replace them. Use Save Current first to keep them.")
+        .setPositiveButton("Switch", (dialog, which) -> applyPreset(preset))
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
   private void saveCurrentProfile() {
     state = getContentResolver().call(Config.URI, "save_custom_profile", null, null);
     if (state == null) throw new IllegalStateException("Could not save custom profile");
@@ -499,7 +523,7 @@ public final class MainActivity extends Activity {
     renderContent();
     FrameLayout dockContainer =
         Build.VERSION.SDK_INT >= 31
-            ? new GlassDockBackdrop(this, scroll, bg)
+            ? new GlassDockBackdrop(this, body, scroll, bg)
             : new FrameLayout(this);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -507,25 +531,26 @@ public final class MainActivity extends Activity {
         new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             Build.VERSION.SDK_INT >= 31
-                ? new int[] {UiColors.alpha(colors.accentContainer, 0x60), UiColors.alpha(card, 0x70)}
+                ? dark
+                    ? new int[] {0x9917181b, 0x80202326}
+                    : new int[] {0x99ffffff, 0x80f1f2f3}
                 : dark
-                    ? new int[] {0xff37464e, 0xff293239}
-                    : new int[] {0xfff3fbfc, 0xffdcebed});
+                    ? new int[] {0xff303135, 0xff25272a}
+                    : new int[] {0xfff5f5f5, 0xffe6e7e8});
     dock.setCornerRadius(dp(28));
     dock.setStroke(
         dp(1),
-        Build.VERSION.SDK_INT >= 31
-            ? UiColors.alpha(colors.onAccentContainer, dark ? 0x66 : 0x55)
-            : dark ? 0x887f9da8 : 0xb3ffffff);
+        dark ? 0x55ffffff : 0x33000000);
     tabs.setBackground(dock);
     tabs.setElevation(dp(6));
     dockContainer.addView(tabs, new FrameLayout.LayoutParams(-1, -2));
     FrameLayout.LayoutParams dockParams =
         new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    dockParams.setMargins(inset, 0, inset, dp(8));
+    if (Build.VERSION.SDK_INT >= 31) dockParams.setMargins(0, 0, 0, 0);
+    else dockParams.setMargins(inset, 0, inset, dp(8));
     viewport.addView(dockContainer, dockParams);
     LinearLayout scrollBody = body;
-    dockContainer.addOnLayoutChangeListener(
+    tabs.addOnLayoutChangeListener(
         (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
           int bottomPadding = bottom - top + dp(16);
           if (scrollBody.getPaddingBottom() != bottomPadding)
@@ -858,18 +883,28 @@ public final class MainActivity extends Activity {
   private void populateProfileCard(LinearLayout profileCard) {
     final String active = state.getString("preset", "custom");
     final boolean customMatches = state.getBoolean("custom_profile_matches", false);
-    final boolean presetMatches = state.getBoolean("profile_matches_preset", false);
+    final boolean unsaved = hasUnsavedProfileChanges();
     LinearLayout header = new LinearLayout(this);
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(dp(8), dp(8), dp(8), dp(8));
     header.setBackground(ripple(Color.TRANSPARENT, 12));
     LinearLayout labels = vertical();
-    labels.addView(text("Profile", 16, ink));
+    LinearLayout profileTitle = new LinearLayout(this);
+    profileTitle.setGravity(Gravity.CENTER_VERTICAL);
+    profileTitle.addView(text("Profile", 16, ink));
+    if (unsaved) {
+      TextView indicator = badge("UNSAVED");
+      indicator.setTextSize(10);
+      LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(-2, -2);
+      indicatorParams.setMargins(dp(8), 0, 0, 0);
+      profileTitle.addView(indicator, indicatorParams);
+    }
+    labels.addView(profileTitle);
     String profileLabel =
         "battery".equals(active)
             ? "Battery"
             : "performance".equals(active) ? "Performance" : "Custom";
-    if ("custom".equals(active) && !customMatches) profileLabel += " · unsaved changes";
+    if (unsaved) profileLabel += " · unsaved changes";
     labels.addView(text(profileLabel, 12, muted));
     header.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
     ImageView expand = new ImageView(this);
@@ -893,7 +928,7 @@ public final class MainActivity extends Activity {
     };
     for (String[] option : options) {
       boolean dirtyCustom =
-          "custom".equals(option[0]) && "custom".equals(active) && !customMatches;
+          "custom".equals(option[0]) && "custom".equals(active) && unsaved;
       boolean selected =
           active.equals(option[0]) && (!"custom".equals(option[0]) || customMatches);
       TextView button =
@@ -905,13 +940,13 @@ public final class MainActivity extends Activity {
               : ripple(selected ? accent : card, 18));
       button.setContentDescription(
           option[1] + " profile" + (dirtyCustom ? ", unsaved changes" : ""));
-      button.setOnClickListener(v -> applyPreset(option[0]));
+      button.setOnClickListener(v -> selectProfile(option[0]));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
       lp.setMargins(dp(3), 0, dp(3), 0);
       seg.addView(button, lp);
     }
     profileCard.addView(seg);
-    boolean canSave = !customMatches && !presetMatches;
+    boolean canSave = unsaved;
     LinearLayout saveRow = new LinearLayout(this);
     saveRow.setGravity(Gravity.CENTER_VERTICAL);
     saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
