@@ -16,9 +16,12 @@ def main():
         root / "module/src/com/ltpoxcos/WakeGate.java",
         root / "module/src/com/ltpoxcos/AdaptiveState.java",
         root / "module/src/com/ltpoxcos/ImeLatch.java",
+        root / "module/src/com/ltpoxcos/ReapplyCooldown.java",
         root / "module/src/com/ltpoxcos/RefreshRateOverlay.java",
+        root / "module/src/com/ltpoxcos/SliderSteps.java",
         root / "tests/PolicyTest.java",
         root / "tests/RefreshRateOverlayTest.java",
+        root / "tests/SliderStepsTest.java",
     ]
     subprocess.run(
         [
@@ -39,6 +42,18 @@ def main():
     )
     subprocess.run(
         ["java", "-cp", str(output), "com.ltpoxcos.RefreshRateOverlayTest"],
+        check=True,
+    )
+    subprocess.run(
+        ["java", "-cp", str(output), "com.ltpoxcos.SliderStepsTest"],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "ui_colors_check.py"), str(output / "ui-colors")],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "dock_touch_check.py"), str(output / "dock-touch")],
         check=True,
     )
 

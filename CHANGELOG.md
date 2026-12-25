@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## v1.0.6 — 2026-12-23
 
 ### Added
@@ -10,6 +8,8 @@
 
 ### Changed
 
+- Refresh the interface with a floating navigation dock, collapsible profile and Diagnostics cards, and wallpaper-derived colors on Android 12 and newer.
+- Move Reapply to the Display tab and simplify the header actions.
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
 - Reduce idle sampling during sustained static content at 144 Hz.
 - Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.
