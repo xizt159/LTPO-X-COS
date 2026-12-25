@@ -39,6 +39,8 @@ public final class ProfileSettingsTest {
     check(provider.onCreate(), "provider initialization");
     provider.call("write", null, Config.preset("battery"));
     provider.call("save_custom_profile", null, null);
+    check("custom".equals(read(provider).getString("profile_baseline", "")),
+        "saved Custom must be the baseline for reversion");
     String[] booleans = {
       "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap",
       "block_lift", "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness",
@@ -95,12 +97,16 @@ public final class ProfileSettingsTest {
     check(state.getBoolean("profile_matches_preset"), "selected preset should be clean");
     writeInt(provider, "dark", 130);
     check(unsaved(read(provider)), "changes after preset selection should be unsaved");
+    check("performance".equals(read(provider).getString("profile_baseline", "")),
+        "edits based on a preset must not be mistaken for Custom reversion");
     check(changes(provider).equals("dark"), "preserved preset setting should be listed");
     writeInt(provider, "animation_rate", 90);
     check(changes(provider).equals("animation_rate;dark"),
         "preset-owned and preserved changes should both be listed");
     provider.call("load_custom_profile", null, null);
     state = read(provider);
+    check("custom".equals(state.getString("profile_baseline", "")),
+        "restored Custom must become the reversion baseline");
     check(!state.getBoolean("refresh") && state.getBoolean("aod")
         && state.getInt("dark") == 100 && !state.getBoolean("app_policies"),
         "custom profile must restore all saved in-app settings");

@@ -331,12 +331,17 @@ public final class MainActivity extends Activity {
       applyPreset(preset);
       return;
     }
+    boolean revert =
+        "custom".equals(preset) && "custom".equals(state.getString("profile_baseline", "custom"));
     new AlertDialog.Builder(this)
         .setTitle("Unsaved Custom profile")
         .setMessage(
-            "Your current settings are applied, but have not been saved as your Custom profile."
-                + " Switching profiles may replace them. Use Save Current first to keep them.")
-        .setPositiveButton("Switch", (dialog, which) -> applyPreset(preset))
+            revert
+                ? "Reverting restores your saved Custom profile and replaces unsaved changes."
+                    + " Use Save Current first to keep them."
+                : "Your current settings are applied, but have not been saved as your Custom profile."
+                    + " Switching profiles may replace them. Use Save Current first to keep them.")
+        .setPositiveButton(revert ? "Revert" : "Switch", (dialog, which) -> applyPreset(preset))
         .setNegativeButton("Cancel", null)
         .show();
   }
@@ -573,7 +578,7 @@ public final class MainActivity extends Activity {
         profileDot.setBackground(shape(tab == i ? colors.onAccent : accent, 4));
         FrameLayout.LayoutParams dotParams =
             new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
-        dotParams.setMargins(0, dp(5), dp(8), 0);
+        dotParams.setMargins(0, dp(4), dp(8), 0);
         iconFrame.addView(profileDot, dotParams);
       }
       TextView label =

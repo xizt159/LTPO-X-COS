@@ -287,6 +287,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putBoolean("custom_profile_matches", customProfileMatches(b));
       b.putBoolean("profile_matches_preset", matchesPreset(b));
       String baseline = prefs.getString("profile_baseline", prefs.getString("preset", "custom"));
+      b.putString("profile_baseline", baseline);
       b.putBoolean(
           "profile_unsaved",
           "battery".equals(baseline) || "performance".equals(baseline)
