@@ -15,9 +15,9 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 
 ## Interface
 
-- The bottom dock switches between **Display**, **AOD**, and **Diagnostics**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
+- The bottom dock switches between **Display**, **AOD**, **Diagnostics**, and **Profile**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
 - On Android 12 and newer, Material You colors follow the system's wallpaper-derived palette. Older Android versions use the standard LTPO-X palette. The opaque dock has a darkened tint; on Android 12 and newer its static fade does not blur underlying content.
-- The Profile card can be collapsed. Unsaved Custom changes are indicated and require confirmation before switching profiles.
+- The **Profile** tab shows the active profile and, when settings are unsaved, their changed values and **Save Current** button. A dot on the dock tab indicates unsaved changes; switching profiles requires confirmation. Saving stores settings in Custom, including AOD and the display master switch. Battery and Performance preserve settings outside their display presets. Per-app selections in system settings and the Android refresh-rate overlay are not saved in profiles.
 - **Diagnostics** shows the latest rate status and sanitized System server, SystemUI, and OPlus AOD reports. Tap populated card headings to expand or collapse them, or use **Refresh** to reload snapshots. Missing reports and read errors are shown in the cards.
 
 ## Display and refresh rate
@@ -79,7 +79,7 @@ are retained.
 5. LTPO-X manages the selected maximum regardless of the system refresh mode.
 6. To apply a notification-shade rate, optionally enable **LTPO-X - Notification shade** in Android Accessibility settings. It checks system-window metadata only and does not read notifications.
 
-The in-app **Restart scopes** action requires root and does not reload `system_server`; it does not replace a full reboot after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
+The in-app **Restart scopes** action requires root and requests a restart of running Settings, SystemUI, and OPlus AOD processes. Launcher-related policies run in `system_server`, which the action does not restart; a full reboot is still required after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
 
 ## Test builds and releases
 
@@ -104,7 +104,7 @@ Rate status separates the LTPO-X cap and its active scene from the last resolved
 
 The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
 
-Under **Display & Brightness → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
+Under **Profile → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 

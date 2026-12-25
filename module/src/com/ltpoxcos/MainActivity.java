@@ -22,13 +22,13 @@ import android.widget.*;
 import java.io.IOException;
 import java.util.*;
 
-/** Rounded cards, two distinct sections, and root only for explicitly requested actions. */
+/** Rounded cards, dock navigation, and root only for explicitly requested actions. */
 public final class MainActivity extends Activity {
   private static final ReapplyCooldown REAPPLY_COOLDOWN = new ReapplyCooldown();
   private boolean restarting;
-  private boolean profileExpanded;
   View reapplyButton;
   private DiagnosticsPanel diagnostics;
+  private ProfilesPanel profiles;
   private Switch refreshRateOverlaySwitch;
   private boolean refreshRateOverlayUpdating;
   private boolean refreshRateOverlaySyncing;
@@ -54,6 +54,18 @@ public final class MainActivity extends Activity {
     }
     refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
+    if (state != null) {
+      boolean refreshWasEnabled = on("refresh");
+      load();
+      updateProfileIndicator();
+      if (tab == 3) {
+        if (refreshWasEnabled != on("refresh")) renderPreservingScroll();
+        else {
+          profiles.refresh();
+          updateReapplyButton();
+        }
+      }
+    }
     if (tab == 2 && diagnostics != null) diagnostics.refresh();
   }
 
@@ -204,38 +216,51 @@ public final class MainActivity extends Activity {
   private void restartScopes() {
     if (restarting) return;
     new AlertDialog.Builder(this)
-        .setTitle("Restart SystemUI and AOD")
+        .setTitle("Restart scopes")
         .setMessage(
-            "Root is required to restart AOD and SystemUI. The interface may briefly disappear."
-                + " Without root, settings still work; restart the scopes manually. An APK update"
-                + " requires one full reboot to load system-server changes.")
+            "Root is required to restart running Settings, SystemUI and OPlus AOD processes."
+                + " Settings may close and unsaved changes there may be lost."
+                + " The interface may briefly disappear. Launcher is not restarted; its LTPO-X"
+                + " policies run in system_server. Android/system_server requires a full reboot."
+                + " Reboot after installing or updating the APK.")
         .setPositiveButton(
             "Restart",
             (dialog, w) -> {
               restarting = true;
               new Thread(
                       () -> {
-                        boolean granted = false, ok = false;
+                        boolean granted = false, ok = false, failed = false;
                         try {
                           granted = ScopeRestart.root();
                           if (granted) ok = ScopeRestart.restart();
-                        } catch (Exception ignored) {
+                        } catch (IOException error) {
+                          android.util.Log.e("LTPO-X-COS", "Unable to restart scopes", error);
+                          failed = true;
+                        } catch (InterruptedException error) {
+                          Thread.currentThread().interrupt();
+                          android.util.Log.e("LTPO-X-COS", "Scope restart interrupted", error);
+                          failed = true;
                         }
-                        final boolean root = granted, done = ok;
+                        final boolean root = granted, done = ok, error = failed;
                         runOnUiThread(
                             () -> {
                               restarting = false;
                               if (isFinishing()) return;
                               new AlertDialog.Builder(this)
-                                  .setTitle(done ? "Scopes restarted" : "Scope restart")
+                                  .setTitle(done ? "Restart requested" : "Scope restart")
                                   .setMessage(
                                       done
-                                          ? "Restart request sent to AOD and SystemUI."
-                                          : !root
-                                              ? "Root permission was not granted. Settings still"
-                                                  + " work; restart AOD and SystemUI manually or"
-                                                  + " reboot the phone."
-                                              : "Restart failed. Restart the scopes manually.")
+                                          ? "Restart requests sent to running Settings, SystemUI"
+                                              + " and OPlus AOD processes. A full reboot is still"
+                                              + " required for Android/system_server."
+                                          : error
+                                              ? "Could not complete the restart request. Check the"
+                                                  + " app log or reboot the phone."
+                                              : !root
+                                                  ? "Root was not granted or could not be verified."
+                                                      + " Restart the processes manually or reboot."
+                                                  : "Restart request failed or timed out. Restart"
+                                                      + " the processes manually or reboot.")
                                   .setPositiveButton("OK", null)
                                   .show();
                             });
@@ -247,11 +272,13 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private int tab = 0, bg, card, dividerColor, accent;
-  private UiColors colors;
+  private int tab = 0, bg, dividerColor;
+  int card, accent;
+  UiColors colors;
   int ink, muted;
   Bundle state;
-  private LinearLayout root, body, lastSettingGroup, lastSettingCard, profileCard;
+  private LinearLayout root, body, lastSettingGroup, lastSettingCard;
+  private View profileDot, profileTab;
   private ScrollView contentScroll;
   String[] rates = {"60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
   int[] hz = {60, 90, 120, 144, 165};
@@ -260,9 +287,9 @@ public final class MainActivity extends Activity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     diagnostics = new DiagnosticsPanel(this, b);
+    profiles = new ProfilesPanel(this);
     if (b != null) {
       tab = b.getInt("tab");
-      profileExpanded = b.getBoolean("profileExpanded");
     }
     detectRefreshRates();
     render();
@@ -272,7 +299,6 @@ public final class MainActivity extends Activity {
   protected void onSaveInstanceState(Bundle b) {
     super.onSaveInstanceState(b);
     b.putInt("tab", tab);
-    b.putBoolean("profileExpanded", profileExpanded);
     diagnostics.saveState(b);
   }
 
@@ -312,12 +338,11 @@ public final class MainActivity extends Activity {
     renderPreservingScroll();
   }
 
-  private boolean hasUnsavedProfileChanges() {
-    return !state.getBoolean("custom_profile_matches", false)
-        && !state.getBoolean("profile_matches_preset", false);
+  boolean hasUnsavedProfileChanges() {
+    return state.getBoolean("profile_unsaved", true);
   }
 
-  private void selectProfile(String preset) {
+  void selectProfile(String preset) {
     if ("custom".equals(preset) && !state.getBoolean("custom_profile_saved", false)) {
       applyPreset(preset);
       return;
@@ -326,17 +351,22 @@ public final class MainActivity extends Activity {
       applyPreset(preset);
       return;
     }
+    boolean revert =
+        "custom".equals(preset) && "custom".equals(state.getString("profile_baseline", "custom"));
     new AlertDialog.Builder(this)
         .setTitle("Unsaved Custom profile")
         .setMessage(
-            "Your current settings are applied, but have not been saved as your Custom profile."
-                + " Switching profiles will replace them. Use Save Current first to keep them.")
-        .setPositiveButton("Switch", (dialog, which) -> applyPreset(preset))
+            revert
+                ? "Reverting restores your saved Custom profile and replaces unsaved changes."
+                    + " Use Save Current first to keep them."
+                : "Your current settings are applied, but have not been saved as your Custom profile."
+                    + " Switching profiles may replace them. Use Save Current first to keep them.")
+        .setPositiveButton(revert ? "Revert" : "Switch", (dialog, which) -> applyPreset(preset))
         .setNegativeButton("Cancel", null)
         .show();
   }
 
-  private void saveCurrentProfile() {
+  void saveCurrentProfile() {
     state = getContentResolver().call(Config.URI, "save_custom_profile", null, null);
     if (state == null) throw new IllegalStateException("Could not save custom profile");
     Toast.makeText(this, "Custom profile saved.", Toast.LENGTH_SHORT).show();
@@ -379,6 +409,7 @@ public final class MainActivity extends Activity {
   void write(Bundle b) {
     getContentResolver().call(Config.URI, "write", null, b);
     load();
+    updateProfileIndicator();
   }
 
   private GradientDrawable shape(int color, int radius) {
@@ -389,21 +420,14 @@ public final class MainActivity extends Activity {
   }
 
   RippleDrawable ripple(int color, int radius) {
-    return new RippleDrawable(
-        ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
+    return ScreenLayout.ripple(this, color, radius);
   }
 
-  private RippleDrawable controlRipple(int color, int radius) {
-    return new RippleDrawable(
-        ColorStateList.valueOf(UiColors.alpha(accent, 0x66)),
-        shape(color, radius), shape(Color.WHITE, radius));
-  }
-
-  private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
+  RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
     GradientDrawable content = shape(color, radius);
     content.setStroke(dp(1), strokeColor);
     return new RippleDrawable(
-        ColorStateList.valueOf(0x33000000), content, shape(Color.WHITE, radius));
+        ColorStateList.valueOf(ScreenLayout.RIPPLE_COLOR), content, shape(Color.WHITE, radius));
   }
 
   TextView text(String value, int size, int color) {
@@ -415,7 +439,7 @@ public final class MainActivity extends Activity {
     return t;
   }
 
-  private TextView badge(String value) {
+  TextView badge(String value) {
     TextView badge = text(value, 8, colors.onAccentContainer);
     badge.setTypeface(null, Typeface.BOLD);
     badge.setGravity(Gravity.CENTER);
@@ -451,7 +475,9 @@ public final class MainActivity extends Activity {
   private void render() {
     cancelPendingToggleRefresh();
     refreshRateOverlaySwitch = null;
-    profileCard = null;
+    profiles.clear();
+    profileDot = null;
+    profileTab = null;
     load();
     boolean dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
     colors = UiColors.from(this);
@@ -488,8 +514,8 @@ public final class MainActivity extends Activity {
     ImageView restartIcon = new ImageView(this);
     restartIcon.setImageDrawable(new ToolbarIcon(ink));
     restart.addView(restartIcon, 0, new LinearLayout.LayoutParams(dp(20), dp(20)));
-    restart.setContentDescription("Restart SystemUI and AOD, root required");
-    restart.setTooltipText("Restart SystemUI and AOD (root required)");
+    restart.setContentDescription("Restart scopes: Settings, SystemUI and OPlus AOD, root required");
+    restart.setTooltipText("Restart scopes: Settings, SystemUI and OPlus AOD (root required)");
     restart.setOnClickListener(v -> restartScopes());
     LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(dp(48), -2);
     restartParams.setMargins(dp(8), 0, 0, 0);
@@ -521,7 +547,7 @@ public final class MainActivity extends Activity {
     body.setPadding(inset, 0, inset, dp(96));
     scroll.addView(body);
     renderContent();
-    FrameLayout dockContainer = new DockBackdrop(this, bg);
+    DockBackdrop dockContainer = new DockBackdrop(this, bg);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
     GradientDrawable dock = shape(UiColors.dockBackground(bg), 28);
@@ -537,11 +563,11 @@ public final class MainActivity extends Activity {
     LinearLayout scrollBody = body;
     tabs.addOnLayoutChangeListener(
         (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-          int bottomPadding = bottom - top + dp(16);
+          int bottomPadding = dockContainer.scrollBottomPadding(bottom - top);
           if (scrollBody.getPaddingBottom() != bottomPadding)
             scrollBody.setPadding(inset, 0, inset, bottomPadding);
         });
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       final int selected = i;
       LinearLayout item = vertical();
       item.setGravity(Gravity.CENTER);
@@ -549,17 +575,32 @@ public final class MainActivity extends Activity {
       item.setBackground(ripple(Color.TRANSPARENT, 18));
       item.setSelected(tab == i);
       item.setContentDescription(
-          (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display" : "Diagnostics")
+          (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display"
+              : i == 2 ? "Diagnostics" : "Profile")
               + (tab == i ? ", selected" : ""));
       ImageView icon = new ImageView(this);
       icon.setImageDrawable(new NavigationIcon(i, tab == i ? colors.onAccent : muted));
       icon.setPadding(dp(16), dp(4), dp(16), dp(4));
       icon.setBackground(shape(tab == i ? accent : Color.TRANSPARENT, 16));
-      item.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(32)));
+      FrameLayout iconFrame = new FrameLayout(this);
+      iconFrame.addView(icon, new FrameLayout.LayoutParams(-1, -1));
+      item.addView(iconFrame, new LinearLayout.LayoutParams(dp(56), dp(32)));
+      if (i == 3) {
+        profileTab = item;
+        profileDot = new View(this);
+        profileDot.setBackground(shape(tab == i ? colors.onAccent : accent, 4));
+        FrameLayout.LayoutParams dotParams =
+            new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
+        dotParams.setMargins(0, dp(4), dp(8), 0);
+        iconFrame.addView(profileDot, dotParams);
+      }
       TextView label =
-          text(i == 0 ? "Display" : i == 1 ? "AOD" : "Diagnostics", 12,
+          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Diagnostics" : "Profile", 12,
               tab == i ? ink : muted);
       label.setGravity(Gravity.CENTER);
+      label.setSingleLine(true);
+      label.setAutoSizeTextTypeUniformWithConfiguration(
+          9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
       item.addView(label);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
       lp.setMargins(dp(3), 0, dp(3), 0);
@@ -571,6 +612,15 @@ public final class MainActivity extends Activity {
             render();
           });
     }
+    updateProfileIndicator();
+  }
+
+  private void updateProfileIndicator() {
+    if (profileDot == null || profileTab == null || state == null) return;
+    boolean unsaved = hasUnsavedProfileChanges();
+    profileDot.setVisibility(unsaved ? View.VISIBLE : View.INVISIBLE);
+    profileTab.setContentDescription(
+        "Profile" + (tab == 3 ? ", selected" : "") + (unsaved ? ", unsaved changes" : ""));
   }
 
   private LinearLayout headerAction(String label) {
@@ -578,7 +628,7 @@ public final class MainActivity extends Activity {
     button.setGravity(Gravity.CENTER);
     button.setPadding(dp(3), dp(4), dp(3), dp(4));
     button.setMinimumHeight(dp(56));
-    button.setBackground(controlRipple(card, 16));
+    button.setBackground(ripple(card, 16));
     TextView caption = text(label, 10, ink);
     caption.setIncludeFontPadding(false);
     caption.setPadding(0, 0, 0, 0);
@@ -594,12 +644,13 @@ public final class MainActivity extends Activity {
     if (reapplyButton != null) reapplyButton.removeCallbacks(reapplyReady);
     reapplyButton = null;
     refreshRateOverlaySwitch = null;
-    profileCard = null;
+    profiles.clear();
     lastSettingGroup = null;
     lastSettingCard = null;
     if (tab == 0) new DisplayPanel(this).buildView();
     else if (tab == 1) new AodPanel(this).buildView();
-    else diagnostics.buildView(body);
+    else if (tab == 2) diagnostics.buildView(body);
+    else profiles.buildView();
     currentBody.removeAllViews();
     while (nextBody.getChildCount() > 0) {
       View child = nextBody.getChildAt(0);
@@ -618,31 +669,10 @@ public final class MainActivity extends Activity {
       return;
     }
     int scrollY = oldScroll.getScrollY();
-    LinearLayout oldProfileCard = profileCard;
-    int oldProfileCardHeight = oldProfileCard == null ? 0 : oldProfileCard.getHeight();
-    int oldProfileCardTop = 0;
-    if (oldScroll != null && oldProfileCard != null) {
-      int[] scrollLocation = new int[2];
-      int[] cardLocation = new int[2];
-      oldScroll.getLocationInWindow(scrollLocation);
-      oldProfileCard.getLocationInWindow(cardLocation);
-      oldProfileCardTop = cardLocation[1] - scrollLocation[1] + scrollY;
-    }
     load();
+    updateProfileIndicator();
     renderContent();
-    ScrollView scroll = oldScroll;
-    LinearLayout newProfileCard = profileCard;
-    int priorCardTop = oldProfileCardTop;
-    int priorCardHeight = oldProfileCardHeight;
-    boolean wasBelowProfileCard =
-        oldScroll != null && oldProfileCard != null && scrollY >= priorCardTop + priorCardHeight;
-    scroll.post(
-        () -> {
-          int adjustedScrollY = scrollY;
-          if (wasBelowProfileCard && newProfileCard != null)
-            adjustedScrollY += newProfileCard.getHeight() - priorCardHeight;
-          scroll.scrollTo(0, adjustedScrollY);
-        });
+    oldScroll.post(() -> oldScroll.scrollTo(0, scrollY));
   }
 
   private void cancelPendingToggleRefresh() {
@@ -694,8 +724,7 @@ public final class MainActivity extends Activity {
         lastSettingGroup == group && lastSettingCard != null
             ? lastSettingCard
             : addSettingCard(group);
-    TextView disclosure =
-        ScreenLayout.info(this, message, muted, accent, ripple(Color.TRANSPARENT, 12));
+    TextView disclosure = ScreenLayout.info(this, message, muted, accent);
     settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
   }
 
@@ -721,7 +750,6 @@ public final class MainActivity extends Activity {
         (button, value) -> {
           save(key, value);
           if ("refresh".equals(key) || "aod".equals(key)) scheduleToggleRefresh();
-          else refreshProfileCard();
         });
     row.setOnClickListener(
         v -> {
@@ -859,113 +887,6 @@ public final class MainActivity extends Activity {
     } catch (ActivityNotFoundException error) {
       Toast.makeText(this, "Accessibility settings are unavailable.", Toast.LENGTH_LONG).show();
     }
-  }
-
-  void profileSegment(LinearLayout group) {
-    profileCard = addSettingCard(group);
-    populateProfileCard(profileCard);
-  }
-
-  private void refreshProfileCard() {
-    if (profileCard == null) return;
-    profileCard.removeAllViews();
-    populateProfileCard(profileCard);
-  }
-
-  private void populateProfileCard(LinearLayout profileCard) {
-    final String active = state.getString("preset", "custom");
-    final boolean customMatches = state.getBoolean("custom_profile_matches", false);
-    final boolean unsaved = hasUnsavedProfileChanges();
-    LinearLayout header = new LinearLayout(this);
-    header.setGravity(Gravity.CENTER_VERTICAL);
-    header.setPadding(dp(8), dp(8), dp(8), dp(8));
-    header.setBackground(ripple(Color.TRANSPARENT, 12));
-    LinearLayout labels = vertical();
-    LinearLayout profileTitle = new LinearLayout(this);
-    profileTitle.setGravity(Gravity.CENTER_VERTICAL);
-    profileTitle.addView(text("Profile", 16, ink));
-    if (unsaved) {
-      TextView indicator = badge("UNSAVED");
-      indicator.setTextSize(10);
-      LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(-2, -2);
-      indicatorParams.setMargins(dp(8), 0, 0, 0);
-      profileTitle.addView(indicator, indicatorParams);
-    }
-    labels.addView(profileTitle);
-    String profileLabel =
-        "battery".equals(active)
-            ? "Battery"
-            : "performance".equals(active) ? "Performance" : "Custom";
-    if (unsaved) profileLabel += " · unsaved changes";
-    labels.addView(text(profileLabel, 12, muted));
-    header.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    ImageView expand = new ImageView(this);
-    expand.setImageDrawable(new ExpandMoreIcon(ink));
-    expand.setRotation(profileExpanded ? 180 : 0);
-    header.addView(expand, new LinearLayout.LayoutParams(dp(40), dp(40)));
-    header.setContentDescription(
-        "Profile, " + profileLabel + (profileExpanded ? ", collapse" : ", expand"));
-    header.setOnClickListener(
-        v -> {
-          profileExpanded = !profileExpanded;
-          refreshProfileCard();
-        });
-    profileCard.addView(header);
-    if (!profileExpanded) return;
-    LinearLayout seg = new LinearLayout(this);
-    seg.setOrientation(LinearLayout.HORIZONTAL);
-    seg.setPadding(dp(5), dp(8), dp(5), dp(8));
-    String[][] options = {
-      {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
-    };
-    for (String[] option : options) {
-      boolean dirtyCustom =
-          "custom".equals(option[0]) && "custom".equals(active) && unsaved;
-      boolean selected =
-          active.equals(option[0]) && (!"custom".equals(option[0]) || customMatches);
-      TextView button =
-          text(option[1], 14, selected ? colors.onAccent : dirtyCustom ? accent : muted);
-      button.setGravity(Gravity.CENTER);
-      button.setBackground(
-          dirtyCustom
-              ? outlinedRipple(UiColors.alpha(accent, 0x33), 18, accent)
-              : ripple(selected ? accent : card, 18));
-      button.setContentDescription(
-          option[1] + " profile" + (dirtyCustom ? ", unsaved changes" : ""));
-      button.setOnClickListener(v -> selectProfile(option[0]));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
-      lp.setMargins(dp(3), 0, dp(3), 0);
-      seg.addView(button, lp);
-    }
-    profileCard.addView(seg);
-    boolean canSave = unsaved;
-    LinearLayout saveRow = new LinearLayout(this);
-    saveRow.setGravity(Gravity.CENTER_VERTICAL);
-    saveRow.setPadding(dp(8), dp(8), dp(8), dp(8));
-    TextView save = text("Save Current", 14, ink);
-    save.setGravity(Gravity.CENTER);
-    save.setBackground(ripple(card, 14));
-    save.setEnabled(canSave);
-    save.setAlpha(canSave ? 1f : 0.45f);
-    save.setContentDescription(
-        canSave ? "Save current settings as the Custom profile" : "Current profile is up to date");
-    if (canSave) save.setOnClickListener(v -> saveCurrentProfile());
-    saveRow.addView(save, new LinearLayout.LayoutParams(dp(112), dp(38)));
-    TextView saveHint =
-        text(
-            canSave
-                ? state.getBoolean("custom_profile_saved", false)
-                    ? "Overwrites saved Custom"
-                    : "Creates saved Custom"
-                : "No unsaved changes",
-            11,
-            muted);
-    saveHint.setSingleLine(true);
-    saveHint.setEllipsize(TextUtils.TruncateAt.END);
-    LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
-    hintParams.setMargins(dp(10), 0, 0, 0);
-    saveRow.addView(saveHint, hintParams);
-    profileCard.addView(saveRow);
   }
 
   private void detectRefreshRates() {
@@ -1250,6 +1171,13 @@ public final class MainActivity extends Activity {
       } else if (tab == 0) {
         canvas.drawRoundRect(3, 4, 21, 20, 3, 3, paint);
         canvas.drawLine(9, 17, 15, 17, paint);
+      } else if (tab == 3) {
+        canvas.drawLine(4, 6, 20, 6, paint);
+        canvas.drawLine(4, 12, 20, 12, paint);
+        canvas.drawLine(4, 18, 20, 18, paint);
+        canvas.drawCircle(9, 6, 2, paint);
+        canvas.drawCircle(15, 12, 2, paint);
+        canvas.drawCircle(9, 18, 2, paint);
       } else {
         canvas.drawRoundRect(3, 3, 21, 21, 3, 3, paint);
         Path pulse = new Path();

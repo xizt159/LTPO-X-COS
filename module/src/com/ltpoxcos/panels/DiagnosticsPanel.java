@@ -1,14 +1,11 @@
 package com.ltpoxcos;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -137,7 +134,7 @@ final class DiagnosticsPanel {
     refresh.setGravity(Gravity.CENTER);
     refresh.setPadding(dp(12), 0, dp(12), 0);
     refresh.setMinWidth(dp(84));
-    refresh.setBackground(buttonRipple(card, 14));
+    refresh.setBackground(ScreenLayout.ripple(context, card, 14));
     refresh.setContentDescription("Reload diagnostic snapshots");
     refresh.setOnClickListener(
         v -> {
@@ -159,7 +156,8 @@ final class DiagnosticsPanel {
 
     LinearLayout rateCard = ScreenLayout.card(context, card);
     rateHeading = ScreenLayout.cardHeading(context, "", muted);
-    rateHeading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
+    rateHeading.setBackground(
+        ScreenLayout.ripple(context, Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
     rateHeading.setOnClickListener(
         v -> {
           rateExpanded = !rateExpanded;
@@ -175,8 +173,7 @@ final class DiagnosticsPanel {
                 + " Reports are limited to one every 10 seconds per component."
                 + " Resolved maximum rates are not panel measurements and can include other votes.",
             muted,
-            accent,
-            buttonRipple(Color.TRANSPARENT, 12));
+            accent);
     rateDetails.addView(note, new LinearLayout.LayoutParams(-1, -2));
     rateSummary = text("", 13, muted);
     rateSummary.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -217,7 +214,9 @@ final class DiagnosticsPanel {
     boolean expanded = reportsExpanded[index];
     TextView heading = reportHeadings[index];
     heading.setBackground(
-        collapsible ? buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP) : null);
+        collapsible
+            ? ScreenLayout.ripple(context, Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP)
+            : null);
     heading.setClickable(collapsible);
     heading.setFocusable(collapsible);
     if (collapsible) {
@@ -255,19 +254,6 @@ final class DiagnosticsPanel {
     updateReportCard(index);
   }
 
-  private RippleDrawable buttonRipple(int color, int radius) {
-    return new RippleDrawable(
-        ColorStateList.valueOf(UiColors.alpha(accent, 0x66)),
-        shape(color, radius), shape(Color.WHITE, radius));
-  }
-
-  private GradientDrawable shape(int color, int radius) {
-    GradientDrawable content = new GradientDrawable();
-    content.setColor(color);
-    content.setCornerRadius(dp(radius));
-    return content;
-  }
-
   boolean refresh() {
     try {
       Bundle snapshots =
@@ -276,7 +262,7 @@ final class DiagnosticsPanel {
       String systemServerStatus = snapshots.getString("system_server_status", "");
       rateSummary.setText(
           rateStatusSummary(systemServerStatus)
-              + "\nLast reported: "
+              + "\n\u2022 Last reported: "
               + formatTime(snapshots.getString("system_server_at", "")));
       for (int i = 0; i < REPORT_SOURCES.length; i++) {
         String source = REPORT_SOURCES[i];
@@ -297,31 +283,31 @@ final class DiagnosticsPanel {
   }
 
   private String rateStatusSummary(String status) {
-    return "Requested default maximum: "
-        + rateLabel(rateStatusField(status, "requestedDefaultMax"))
-        + "\nApp policy rate: "
-        + rateLabel(rateStatusField(status, "effectiveAppRate"))
-        + "\nLTPO-X policy cap: "
-        + rateLabel(rateStatusField(status, "systemPolicyCap"))
-        + "\nLTPO-X cap source: "
+    return "\u2022 Requested default maximum: "
+        + DiagnosticRate.label(rateStatusField(status, "requestedDefaultMax"))
+        + "\n\u2022 App policy rate: "
+        + DiagnosticRate.label(rateStatusField(status, "effectiveAppRate"))
+        + "\n\u2022 LTPO-X policy cap: "
+        + DiagnosticRate.label(rateStatusField(status, "systemPolicyCap"))
+        + "\n\u2022 LTPO-X cap source: "
         + rateStatusField(status, "capReason")
-        + "\nLast resolved maximum rates (physical/render): "
-        + rateLabel(rateStatusField(status, "resolvedPhysicalMax"))
+        + "\n\u2022 Last resolved maximum rates (physical/render): "
+        + DiagnosticRate.label(rateStatusField(status, "resolvedPhysicalMax"))
         + " / "
-        + rateLabel(rateStatusField(status, "resolvedRenderMax"))
-        + "\nConfigured animation rate: "
-        + rateLabel(rateStatusField(status, "animationRate"))
-        + "\nModified animation votes: "
+        + DiagnosticRate.label(rateStatusField(status, "resolvedRenderMax"))
+        + "\n\u2022 Configured animation rate: "
+        + DiagnosticRate.label(rateStatusField(status, "animationRate"))
+        + "\n\u2022 Modified animation votes: "
         + rateStatusField(status, "animationVotes")
-        + "\nLast observed adaptive app picker (may be stale): "
+        + "\n\u2022 Last observed adaptive app picker (may be stale): "
         + rateStatusField(status, "adaptivePicker")
-        + "\nLast observed keyboard bounds (may be stale): "
+        + "\n\u2022 Last observed keyboard bounds (may be stale): "
         + rateStatusField(status, "imeBounds")
-        + "\nConfiguration: "
+        + "\n\u2022 Configuration: "
         + rateStatusField(status, "configStatus")
-        + "\nVendor app vote: "
+        + "\n\u2022 Vendor app vote: "
         + rateStatusField(status, "vendorAppRequest")
-        + "\nPanel rate: "
+        + "\n\u2022 Panel rate: "
         + ("unverified".equals(rateStatusField(status, "panelRate"))
             ? "Unverified"
             : rateStatusField(status, "panelRate"));
@@ -337,19 +323,6 @@ final class DiagnosticsPanel {
     int valueEnd = status.indexOf(';', valueStart);
     if (valueEnd < 0 || valueEnd > blockEnd) valueEnd = blockEnd;
     return status.substring(valueStart, valueEnd);
-  }
-
-  private String rateLabel(String value) {
-    if ("none".equals(value)) return "None";
-    if ("unknown".equals(value)) return "Unknown";
-    if ("0".equals(value)) return "Off";
-    try {
-      float rate = Float.parseFloat(value);
-      if (!Float.isFinite(rate) || rate < 0) return "Unknown";
-      return (rate == (int) rate ? Integer.toString((int) rate) : Float.toString(rate)) + " Hz";
-    } catch (NumberFormatException ignored) {
-      return value;
-    }
   }
 
   private String reportText(Bundle snapshots, String source, String status) {

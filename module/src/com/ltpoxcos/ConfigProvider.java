@@ -21,6 +21,14 @@ public final class ConfigProvider extends ContentProvider {
   private static final String[] CUSTOM_PROFILE_INTEGER_KEYS = {
     "rate", "animation_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"
   };
+  private static final String[] PRESERVED_PROFILE_BOOLEAN_KEYS = {
+    "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift",
+    "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark",
+    "initial_bright", "running_brightness"
+  };
+  private static final String[] PRESERVED_PROFILE_INTEGER_KEYS = {
+    "fixed", "dark", "bright", "multiplier"
+  };
   private android.content.SharedPreferences prefs;
   private static volatile boolean shadeOpen;
 
@@ -30,6 +38,7 @@ public final class ConfigProvider extends ContentProvider {
     migrateAnimationRate();
     migrateSurfaceRates();
     migrateCustomProfile();
+    migratePreservedProfileSettings();
     return true;
   }
 
@@ -76,28 +85,94 @@ public final class ConfigProvider extends ContentProvider {
       editor.putBoolean("custom_profile_" + key, current.getBoolean(key));
     for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
       editor.putInt("custom_profile_" + key, current.getInt(key));
+    savePreservedProfileSettings(editor, "custom_profile_", current);
+    editor.putBoolean("custom_profile_match_app_policies", current.getBoolean("app_policies"));
     editor.putBoolean("custom_profile_saved", true);
-    if (selectCustom) editor.putString("preset", "custom");
+    if (selectCustom) {
+      editor.putString("preset", "custom");
+      editor.putString("profile_baseline", "custom");
+    }
     if (!editor.commit()) throw new IllegalStateException("Cannot save custom profile");
+  }
+
+  private void savePreservedProfileSettings(
+      android.content.SharedPreferences.Editor editor, String prefix, Bundle current) {
+    for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS)
+      editor.putBoolean(prefix + key, current.getBoolean(key));
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
+      editor.putInt(prefix + key, current.getInt(key));
+  }
+
+  private void migratePreservedProfileSettings() {
+    Bundle current = call("read", null, null);
+    android.content.SharedPreferences.Editor editor = prefs.edit();
+    boolean saved = prefs.getBoolean("custom_profile_saved", false);
+    boolean changed = false;
+    if (!prefs.contains("profile_baseline")) {
+      editor.putString("profile_baseline", prefs.getString("preset", "custom"));
+      changed = true;
+    }
+    for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
+      if (!prefs.contains("preset_baseline_" + key)) {
+        editor.putBoolean("preset_baseline_" + key, current.getBoolean(key));
+        changed = true;
+      }
+      if (saved && !prefs.contains("custom_profile_" + key)) {
+        editor.putBoolean("custom_profile_" + key, current.getBoolean(key));
+        changed = true;
+      }
+    }
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS) {
+      if (!prefs.contains("preset_baseline_" + key)) {
+        editor.putInt("preset_baseline_" + key, current.getInt(key));
+        changed = true;
+      }
+      if (saved && !prefs.contains("custom_profile_" + key)) {
+        editor.putInt("custom_profile_" + key, current.getInt(key));
+        changed = true;
+      }
+    }
+    if (changed && !editor.commit()) throw new IllegalStateException("Cannot migrate profile settings");
+  }
+
+  private boolean preservedProfileMatches(Bundle current, String prefix) {
+    for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
+      if (!profileBooleanMatches(current, key, prefix)) return false;
+    }
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
+      if (!profileIntegerMatches(current, key, prefix, false)) return false;
+    return true;
+  }
+
+  private boolean profileBooleanMatches(Bundle current, String key, String prefix) {
+    String savedKey = prefix + key;
+    if ("custom_profile_".equals(prefix) && "app_policies".equals(key)
+        && prefs.contains("custom_profile_match_app_policies"))
+      savedKey = "custom_profile_match_app_policies";
+    return prefs.contains(savedKey)
+        && current.getBoolean(key) == prefs.getBoolean(savedKey, false);
+  }
+
+  private boolean profileIntegerMatches(
+      Bundle current, String key, String prefix, boolean presetOwned) {
+    String savedKey = prefix + key;
+    if (!prefs.contains(savedKey)) return false;
+    int saved = prefs.getInt(savedKey, 0);
+    if (presetOwned) {
+      if ("rate".equals(key)) saved = Config.validRate(saved);
+      else if ("animation_rate".equals(key)) saved = Config.validAnimationRate(saved);
+      else saved = validSurfaceRate(saved);
+    }
+    return current.getInt(key) == saved;
   }
 
   private boolean customProfileMatches(Bundle current) {
     if (!prefs.getBoolean("custom_profile_saved", false)) return false;
-    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS) {
-      String savedKey = "custom_profile_" + key;
-      if (!prefs.contains(savedKey)
-          || current.getBoolean(key) != prefs.getBoolean(savedKey, false)) return false;
-    }
-    for (String key : CUSTOM_PROFILE_INTEGER_KEYS) {
-      String savedKey = "custom_profile_" + key;
-      if (!prefs.contains(savedKey)) return false;
-      int saved = prefs.getInt(savedKey, 0);
-      if ("rate".equals(key)) saved = Config.validRate(saved);
-      else if ("animation_rate".equals(key)) saved = Config.validAnimationRate(saved);
-      else saved = validSurfaceRate(saved);
-      if (current.getInt(key) != saved) return false;
-    }
-    return true;
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS)
+      if (!profileBooleanMatches(current, key, "custom_profile_")) return false;
+    for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
+      if (!profileIntegerMatches(current, key, "custom_profile_", true)) return false;
+    return preservedProfileMatches(current, "custom_profile_");
   }
 
   private boolean matchesPreset(Bundle current, String name) {
@@ -106,11 +181,42 @@ public final class ConfigProvider extends ContentProvider {
       if (current.getBoolean(key) != expected.getBoolean(key)) return false;
     for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
       if (current.getInt(key) != expected.getInt(key)) return false;
-    return true;
+    return preservedProfileMatches(current, "preset_baseline_");
   }
 
   private boolean matchesPreset(Bundle current) {
     return matchesPreset(current, "battery") || matchesPreset(current, "performance");
+  }
+
+  private Bundle profileChanges() {
+    Bundle result = new Bundle();
+    Bundle current = call("read", null, null);
+    String baseline = prefs.getString("profile_baseline", prefs.getString("preset", "custom"));
+    boolean preset = "battery".equals(baseline) || "performance".equals(baseline);
+    if (!preset && !prefs.getBoolean("custom_profile_saved", false)) {
+      result.putBoolean("baseline_missing", true);
+      return result;
+    }
+    Bundle expected = preset ? Config.preset(baseline) : null;
+    String prefix = preset ? "preset_baseline_" : "custom_profile_";
+    StringBuilder changes = new StringBuilder();
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS)
+      if (preset ? current.getBoolean(key) != expected.getBoolean(key)
+          : !profileBooleanMatches(current, key, prefix)) appendProfileChange(changes, key);
+    for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
+      if (preset ? current.getInt(key) != expected.getInt(key)
+          : !profileIntegerMatches(current, key, prefix, true)) appendProfileChange(changes, key);
+    for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS)
+      if (!profileBooleanMatches(current, key, prefix)) appendProfileChange(changes, key);
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
+      if (!profileIntegerMatches(current, key, prefix, false)) appendProfileChange(changes, key);
+    result.putString("changes", changes.toString());
+    return result;
+  }
+
+  private static void appendProfileChange(StringBuilder changes, String key) {
+    if (changes.length() > 0) changes.append(';');
+    changes.append(key);
   }
 
   private void loadCustomProfile() {
@@ -134,7 +240,19 @@ public final class ConfigProvider extends ContentProvider {
       if ("shade_rate".equals(key) && !prefs.contains(savedKey)) continue;
       editor.putInt(key, validSurfaceRate(prefs.getInt(savedKey, 0)));
     }
+    for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
+      String savedKey = "custom_profile_" + key;
+      if (prefs.contains(savedKey)) editor.putBoolean(key, prefs.getBoolean(savedKey, false));
+    }
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS) {
+      String savedKey = "custom_profile_" + key;
+      if (prefs.contains(savedKey)) editor.putInt(key, prefs.getInt(savedKey, 0));
+    }
+    if (prefs.contains("custom_profile_app_policies"))
+      editor.putBoolean(
+          "custom_profile_match_app_policies", prefs.getBoolean("custom_profile_app_policies", false));
     editor.putString("preset", "custom");
+    editor.putString("profile_baseline", "custom");
     if (!editor.commit()) throw new IllegalStateException("Cannot restore custom profile");
   }
 
@@ -168,6 +286,13 @@ public final class ConfigProvider extends ContentProvider {
       b.putBoolean("custom_profile_saved", prefs.getBoolean("custom_profile_saved", false));
       b.putBoolean("custom_profile_matches", customProfileMatches(b));
       b.putBoolean("profile_matches_preset", matchesPreset(b));
+      String baseline = prefs.getString("profile_baseline", prefs.getString("preset", "custom"));
+      b.putString("profile_baseline", baseline);
+      b.putBoolean(
+          "profile_unsaved",
+          "battery".equals(baseline) || "performance".equals(baseline)
+              ? !matchesPreset(b, baseline)
+              : !customProfileMatches(b));
       b.putString("app_profiles", prefs.getString("app_profiles", ""));
       b.putString("apps", prefs.getString("apps", ""));
       return b;
@@ -182,6 +307,11 @@ public final class ConfigProvider extends ContentProvider {
         b.putString(source + "_at", prefs.getString(key + "_at", ""));
       }
       return b;
+    }
+    if ("profile_changes".equals(method)) {
+      if (Binder.getCallingUid() != android.os.Process.myUid())
+        throw new SecurityException("Profile changes are restricted to this app");
+      return profileChanges();
     }
     if ("diagnostics_write".equals(method)) {
       if (Binder.getCallingUid() != 1000)
@@ -291,6 +421,16 @@ public final class ConfigProvider extends ContentProvider {
               extras.getString("packages", ""),
               extras.getString("policy", ""));
       e.putString("app_profiles", encoded);
+      if (!prefs.getBoolean("app_policies", Config.defaultOn("app_policies"))) {
+        // External policy selection must not modify the saved Custom profile or mark it dirty.
+        if (prefs.getBoolean("custom_profile_saved", false)
+            && !prefs.getBoolean(
+                "custom_profile_match_app_policies",
+                prefs.getBoolean("custom_profile_app_policies", false)))
+          e.putBoolean("custom_profile_match_app_policies", true);
+        if (!prefs.getBoolean("preset_baseline_app_policies", false))
+          e.putBoolean("preset_baseline_app_policies", true);
+      }
       e.putBoolean("app_policies", true);
       if (!e.commit()) throw new IllegalStateException("Cannot save profiles");
       getContext().getContentResolver().notifyChange(Config.URI, null);
@@ -311,6 +451,11 @@ public final class ConfigProvider extends ContentProvider {
     if (extras.containsKey("rate")) e.putInt("rate", Config.validRate(extras.getInt("rate")));
     if (extras.containsKey("preset"))
       e.putString("preset", extras.getString("preset", "custom"));
+    if (owner && ("battery".equals(extras.getString("preset", ""))
+        || "performance".equals(extras.getString("preset", "")))) {
+      savePreservedProfileSettings(e, "preset_baseline_", call("read", null, null));
+      e.putString("profile_baseline", extras.getString("preset", ""));
+    }
     if (owner) {
       for (String k : new String[] {"dark", "bright", "multiplier", "fixed"})
         if (extras.containsKey(k))
