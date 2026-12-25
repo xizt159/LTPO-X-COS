@@ -17,15 +17,13 @@ import android.widget.FrameLayout;
 
 @TargetApi(31)
 final class GlassDockBackdrop extends FrameLayout {
-  private final View source;
-  private final View viewport;
+  private final RoundedScrollView viewport;
   private final int background;
   private final int blurPadding;
   private final float cornerRadius;
   private final RenderNode backdrop = new RenderNode("dock backdrop");
   private final Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final int[] sourceLocation = new int[2];
   private final int[] viewportLocation = new int[2];
   private final int[] dockLocation = new int[2];
   private final View.OnScrollChangeListener scrollListener =
@@ -33,9 +31,8 @@ final class GlassDockBackdrop extends FrameLayout {
   private final ViewTreeObserver.OnGlobalLayoutListener layoutListener = this::invalidate;
   private final ViewTreeObserver.OnPreDrawListener drawListener;
 
-  GlassDockBackdrop(Context context, View source, View viewport, int background) {
+  GlassDockBackdrop(Context context, RoundedScrollView viewport, int background) {
     super(context);
-    this.source = source;
     this.viewport = viewport;
     this.background = background;
     setWillNotDraw(false);
@@ -49,7 +46,7 @@ final class GlassDockBackdrop extends FrameLayout {
     fadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
     drawListener =
         () -> {
-          if (source.isDirty()) invalidate();
+          if (viewport.isDirty()) invalidate();
           return true;
         };
     blurPadding = ScreenLayout.dp(context, 48);
@@ -61,7 +58,7 @@ final class GlassDockBackdrop extends FrameLayout {
   @Override
   protected void onAttachedToWindow() {
     super.onAttachedToWindow();
-    ViewTreeObserver observer = source.getViewTreeObserver();
+    ViewTreeObserver observer = viewport.getViewTreeObserver();
     viewport.setOnScrollChangeListener(scrollListener);
     observer.addOnGlobalLayoutListener(layoutListener);
     observer.addOnPreDrawListener(drawListener);
@@ -69,7 +66,7 @@ final class GlassDockBackdrop extends FrameLayout {
 
   @Override
   protected void onDetachedFromWindow() {
-    ViewTreeObserver observer = source.getViewTreeObserver();
+    ViewTreeObserver observer = viewport.getViewTreeObserver();
     if (observer.isAlive()) {
       observer.removeOnGlobalLayoutListener(layoutListener);
       observer.removeOnPreDrawListener(drawListener);
@@ -91,17 +88,13 @@ final class GlassDockBackdrop extends FrameLayout {
       backdrop.setPosition(0, 0, width, height);
       Canvas recording = backdrop.beginRecording(width, height);
       recording.drawColor(background);
-      source.getLocationInWindow(sourceLocation);
       viewport.getLocationInWindow(viewportLocation);
       getLocationInWindow(dockLocation);
       int viewportX = blurPadding + viewportLocation[0] - dockLocation[0];
       int viewportY = blurPadding + viewportLocation[1] - dockLocation[1];
-      recording.clipRect(
-          viewportX, viewportY, viewportX + viewport.getWidth(), viewportY + viewport.getHeight());
-      recording.translate(
-          blurPadding + sourceLocation[0] - dockLocation[0] - source.getScrollX(),
-          blurPadding + sourceLocation[1] - dockLocation[1] - source.getScrollY());
-      source.draw(recording);
+      recording.translate(viewportX, viewportY);
+      RenderNode content = viewport.recordedContent();
+      if (content != null && content.hasDisplayList()) recording.drawRenderNode(content);
       backdrop.endRecording();
       int layer = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
       int save = canvas.save();

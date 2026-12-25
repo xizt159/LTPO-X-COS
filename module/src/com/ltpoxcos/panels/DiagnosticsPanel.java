@@ -33,6 +33,7 @@ final class DiagnosticsPanel {
   private boolean rateUnavailable;
   private final TextView[] reports = new TextView[REPORT_SOURCES.length];
   private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
+  private final boolean[] reportCollapsible = new boolean[REPORT_SOURCES.length];
   private boolean[] reportsExpanded = new boolean[REPORT_SOURCES.length];
 
   DiagnosticsPanel(Context context, Bundle state) {
@@ -192,8 +193,7 @@ final class DiagnosticsPanel {
     LinearLayout reportCard = ScreenLayout.card(context, card);
 
     TextView heading = ScreenLayout.cardHeading(context, "", muted);
-    heading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
-    TextView report = text("", 13, ink);
+    TextView report = text("No status reported yet.", 13, ink);
     report.setTypeface(Typeface.MONOSPACE);
     report.setTextIsSelectable(true);
     report.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -201,6 +201,7 @@ final class DiagnosticsPanel {
     reportHeadings[index] = heading;
     heading.setOnClickListener(
         v -> {
+          if (!reportCollapsible[index]) return;
           reportsExpanded[index] = !reportsExpanded[index];
           updateReportCard(index);
         });
@@ -212,9 +213,20 @@ final class DiagnosticsPanel {
   }
 
   private void updateReportCard(int index) {
+    boolean collapsible = reportCollapsible[index];
     boolean expanded = reportsExpanded[index];
-    updateHeading(reportHeadings[index], REPORT_TITLES[index], expanded);
-    reports[index].setVisibility(expanded ? View.VISIBLE : View.GONE);
+    TextView heading = reportHeadings[index];
+    heading.setBackground(
+        collapsible ? buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP) : null);
+    heading.setClickable(collapsible);
+    heading.setFocusable(collapsible);
+    if (collapsible) {
+      updateHeading(heading, REPORT_TITLES[index], expanded);
+    } else {
+      heading.setText(REPORT_TITLES[index]);
+      heading.setContentDescription(REPORT_TITLES[index]);
+    }
+    reports[index].setVisibility(!collapsible || expanded ? View.VISIBLE : View.GONE);
   }
 
   private void updateRateCard() {
@@ -237,8 +249,9 @@ final class DiagnosticsPanel {
     heading.setContentDescription((expanded ? "Collapse " : "Expand ") + title);
   }
 
-  private void setReportContent(int index, String content) {
+  private void setReportContent(int index, String content, boolean collapsible) {
     reports[index].setText(content);
+    reportCollapsible[index] = collapsible;
     updateReportCard(index);
   }
 
@@ -268,7 +281,7 @@ final class DiagnosticsPanel {
       for (int i = 0; i < REPORT_SOURCES.length; i++) {
         String source = REPORT_SOURCES[i];
         String status = snapshots.getString(source + "_status", "");
-        setReportContent(i, reportText(snapshots, source, status));
+        setReportContent(i, reportText(snapshots, source, status), !status.isEmpty());
       }
       rateUnavailable = false;
       updateRateCard();
@@ -278,7 +291,7 @@ final class DiagnosticsPanel {
       updateRateCard();
       rateSummary.setText("Rate status unavailable.");
       for (int i = 0; i < reports.length; i++)
-        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName());
+        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName(), true);
       return false;
     }
   }

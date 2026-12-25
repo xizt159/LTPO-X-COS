@@ -513,7 +513,7 @@ public final class MainActivity extends Activity {
     int inset = ScreenLayout.horizontalInset(this);
     viewportParams.setMargins(-inset, 0, -inset, 0);
     root.addView(viewport, viewportParams);
-    ScrollView scroll = new RoundedScrollView(this);
+    RoundedScrollView scroll = new RoundedScrollView(this, true);
     viewport.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     contentScroll = scroll;
     scroll.setFillViewport(true);
@@ -523,7 +523,7 @@ public final class MainActivity extends Activity {
     renderContent();
     FrameLayout dockContainer =
         Build.VERSION.SDK_INT >= 31
-            ? new GlassDockBackdrop(this, body, scroll, bg)
+            ? new GlassDockBackdrop(this, scroll, bg)
             : new FrameLayout(this);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
