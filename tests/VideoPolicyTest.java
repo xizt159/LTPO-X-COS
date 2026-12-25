@@ -140,6 +140,26 @@ public class VideoPolicyTest {
         set(AdaptivePolicy.class,"rawIme",false);imeLatch.clear();
         set(AdaptivePolicy.class,"ime",false);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==165);
         arm();set(AdaptivePolicy.class,"sceneFull",false);recompute.invoke(null);yes((Integer)get(AdaptivePolicy.class,"cap")==165);
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        ((java.util.concurrent.atomic.AtomicBoolean)get(VideoIdlePolicy.class,"INPUT_SCHEDULE_POSTED")).set(false);
+        arm();set(VideoIdlePolicy.class,"playing",false);long inputAt=SystemClock.now;
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE));
+        yes(io.tasks.isEmpty());yes((Long)get(VideoIdlePolicy.class,"lastInput")==inputAt);
+
+        arm();set(VideoIdlePolicy.class,"active",false);set(VideoIdlePolicy.class,"previous",null);
+        SurfaceSnapshot.dump=fixture;sample();yes(io.tasks.firstKey()==SystemClock.now+500);
+        SurfaceSnapshot.dump=fixture.replace("frame=5540","frame=5555").replace("frame=1062","frame=1063");
+        io.until(SystemClock.now+500);yes(VideoIdlePolicy.watching());
+        SurfaceSnapshot.dump="Permission denied";
+        io.until(SystemClock.now+1000);yes(!VideoIdlePolicy.watching());yes(io.tasks.firstKey()==SystemClock.now+1000);
+        io.until(SystemClock.now+1000);yes(io.tasks.firstKey()==SystemClock.now+2000);
+        io.until(SystemClock.now+2000);yes(io.tasks.firstKey()==SystemClock.now+4000);
+        io.until(SystemClock.now+4000);yes(io.tasks.firstKey()==SystemClock.now+4000);
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_MOVE));
+        io.until(SystemClock.now);yes(io.tasks.firstKey()==SystemClock.now+VideoIdlePolicy.QUIET_MS+20);
+        call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(2));
+        call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(3));
+        yes(io.tasks.firstKey()==SystemClock.now);
         System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate assertions");
     }
 }

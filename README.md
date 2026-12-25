@@ -2,10 +2,6 @@
 
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS.
 
-On Android 12 and newer, the interface uses the system's wallpaper-derived colors; older versions use the standard LTPO-X palette.
-The dock has an opaque, slightly darkened background tint and a static fading backdrop on Android
-12 and newer. The backdrop does not blur the content behind it.
-
 **Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
 
 [Download APK](https://github.com/xizt159/LTPO-X-COS/releases/latest) · [Releases](https://github.com/xizt159/LTPO-X-COS/releases) · [Changelog](CHANGELOG.md)
@@ -16,6 +12,13 @@ The dock has an opaque, slightly darkened background tint and a static fading ba
 - Reference device: OnePlus 15 / CPH2745 on ColorOS 17. OxygenOS 16 has also been reported working.
 - Requires a rooted device with an Xposed-compatible runtime that supports modern libxposed API 102. Magisk or KernelSU alone is not a substitute for that runtime.
 - The module changes Android/OEM Java behavior; it does not install panel timings or modify the kernel.
+
+## Interface
+
+- The bottom dock switches between **Display**, **AOD**, and **Diagnostics**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
+- On Android 12 and newer, Material You colors follow the system's wallpaper-derived palette. Older Android versions use the standard LTPO-X palette. The opaque dock has a darkened tint; on Android 12 and newer its static fade does not blur underlying content.
+- The Profile card can be collapsed. Unsaved Custom changes are indicated and require confirmation before switching profiles.
+- **Diagnostics** shows the latest rate status and sanitized System server, SystemUI, and OPlus AOD reports. Tap populated card headings to expand or collapse them, or use **Refresh** to reload snapshots. Missing reports and read errors are shown in the cards.
 
 ## Display and refresh rate
 
@@ -32,6 +35,8 @@ The dock has an opaque, slightly darkened background tint and a static fading ba
 
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
 During sustained static content, the experimental 144 Hz idle path samples less often; touch still immediately releases its idle cap.
+Passive video needs a playing session and compatible visible video evidence (Google Photos also supports sessionless playback). After two seconds without input, a second sample can confirm playback after 500 ms. Missing evidence is retried at increasing intervals up to four seconds; touch, scene, or playback-state changes can prompt an earlier check. Some apps or video surfaces may not be recognized.
+Unchanged system refresh settings are not rewritten on configuration reload.
 
 ## Per-app refresh policies
 

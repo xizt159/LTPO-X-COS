@@ -5,6 +5,10 @@ public class AppPolicyTest {
  static final class TestRange {final float min,max;TestRange(float lo,float hi){min=lo;max=hi;}}
  static final class TestRanges {final TestRange physical,render;TestRanges(float physicalMax,float renderMax){physical=new TestRange(0,physicalMax);render=new TestRange(0,renderMax);}}
  static final class TestSpecs {final TestRanges primary,appRequest;TestSpecs(){this(165,165);}TestSpecs(float physical,float render){primary=new TestRanges(physical,render);appRequest=new TestRanges(144,165);}}
+ static final class BoostPolicy extends com.android.server.wm.OplusRefreshRatePolicyImpl {
+  @Override public boolean isActivityDisableBoostForHome(Object o){return false;}
+  @Override public void startAppSwitchBoost(Object o){try{XposedBridge.call(com.android.server.wm.OplusRefreshRateCore.class.getDeclaredMethod("updateVoteLocked",int.class,com.android.server.wm.OplusRefreshRateCore.Vote.class),com.android.server.wm.OplusRefreshRateCore.INSTANCE,90,new com.android.server.wm.OplusRefreshRateCore.Vote(120f));}catch(Exception e){throw new RuntimeException(e);}}
+ }
  static void scene(String pkg,boolean full)throws Exception{Class<?> c=Class.forName("com.ltpoxcos.AdaptivePolicy$Scene");Constructor<?> ctor=c.getDeclaredConstructor(String.class,int.class,boolean.class,boolean.class);ctor.setAccessible(true);Method m=AdaptivePolicy.class.getDeclaredMethod("scene",c);m.setAccessible(true);m.invoke(null,ctor.newInstance(pkg,42,false,full));}
  static boolean hasRate(Object o,float min,float max){if(o instanceof RateVote){RateVote r=(RateVote)o;return r.min==min&&Math.abs(r.max-max)<.02f;}if(o instanceof CombinedVote)for(Object v:((CombinedVote)o).mVotes)if(hasRate(v,min,max))return true;return false;}
  public static void main(String[] args)throws Exception{
@@ -114,6 +118,38 @@ public class AppPolicyTest {
   XposedBridge.call(animUpdate,animCore,85,nativeLauncher);
   yes(animCore.votes.get(85)==nativeLauncher);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
+  set("launcherPackages",java.util.Collections.singleton("com.android.launcher123"));
+  Field thermalKnown=AnimationPolicy.class.getDeclaredField("thermalKnown");thermalKnown.setAccessible(true);
+  Method request=pickerPolicy.getClass().getDeclaredMethod("requestRefreshRate",int.class,int.class,float.class,boolean.class);
+  animCore.votes.remove(80);thermalKnown.setBoolean(null,false);
+  XposedBridge.call(request,pickerPolicy,90,0,120f,true);
+  yes(animCore.votes.get(90).mRefreshRate==90f);
+  animCore.mVotes=null;
+  XposedBridge.call(request,pickerPolicy,90,0,120f,true);
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  animCore.mVotes=animCore.votes;thermalKnown.setBoolean(null,false);
+  Method boost=pickerPolicy.getClass().getDeclaredMethod("startAppSwitchBoost",Object.class);
+  XposedBridge.call(boost,new BoostPolicy(),new Object());
+  yes(animCore.votes.get(90).mRefreshRate==90f);
+  XposedBridge.call(animUpdate,animCore,80,new com.android.server.wm.OplusRefreshRateCore.Vote(60f));
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  thermalKnown.setBoolean(null,false);
+  XposedBridge.call(request,pickerPolicy,90,0,120f,true);
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  XposedBridge.call(boost,new BoostPolicy(),new Object());
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  animCore.votes.remove(80);Config.animationHz=0;thermalKnown.setBoolean(null,false);
+  XposedBridge.call(request,pickerPolicy,90,0,120f,true);
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  XposedBridge.call(boost,new BoostPolicy(),new Object());
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  Config.animationHz=90;set("ime",true);
+  XposedBridge.call(request,pickerPolicy,90,0,120f,true);
+  yes(animCore.votes.get(90).mRefreshRate==120f);set("ime",false);
+  Config.animationHz=90;set("launcherPackages",java.util.Collections.emptySet());
+  XposedBridge.call(request,pickerPolicy,90,0,120f,true);
+  yes(animCore.votes.get(90).mRefreshRate==120f);
+  set("launcherPackages",java.util.Collections.singleton("com.test.launcher"));
   Config.shadeHz=90;Config.flags.put("shade_open",true);recompute.invoke(null);
   yes((Integer)get("cap")==90);
   yes(((String)diagnosticSnapshot.invoke(null)).contains("capReason=surface: shade=90"));
