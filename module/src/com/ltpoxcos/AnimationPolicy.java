@@ -64,9 +64,13 @@ final class AnimationPolicy {
     return s != null && !s.isEmpty() && s.peek() == 40;
   }
 
-  private static boolean allowed(int priority) {
+  private static boolean scopeAllowed(int priority) {
     if (priority == 40 || priority == 85 || priority == 90) Idle144Policy.interaction();
-    if (!Config.animationEnabled() || AdaptivePolicy.activeRequest()) return false;
+    return Config.animationEnabled() && !AdaptivePolicy.activeRequest();
+  }
+
+  private static boolean allowed(int priority) {
+    if (!scopeAllowed(priority)) return false;
     if (priority == 40) return true;
     boolean yes =
         thermalHook
@@ -232,6 +236,7 @@ final class AnimationPolicy {
                             && (launcher || priority == 90 && inside())) {
                           // Read the actual current vote map, including a clear80 vote,
                           // rather than waiting for a future thermal callback.
+                          thermalKnown = false;
                           try {
                             Object votes = field(p.thisObject, "mVotes");
                             if (votes != null) {
@@ -319,7 +324,7 @@ final class AnimationPolicy {
                           if ((priority == 40 || priority == 90)
                               && p.args[2] instanceof Float
                               && Math.abs((Float) p.args[2] - 120f) < 0.1f
-                              && allowed(priority)) {
+                              && (priority == 40 ? allowed(priority) : scopeAllowed(priority))) {
                             try {
                               Object source =
                                   XposedHelpers.callStaticMethod(
@@ -357,7 +362,7 @@ final class AnimationPolicy {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam p) {
                       boolean yes = false;
-                      if (allowed(90))
+                      if (scopeAllowed(90))
                         try {
                           yes =
                               Boolean.FALSE.equals(

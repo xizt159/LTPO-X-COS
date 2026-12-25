@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Log;
+import java.util.Objects;
 
 final class RefreshModePolicy {
   private static final String TAG = "LTPO-X-COS";
@@ -52,6 +53,7 @@ final class RefreshModePolicy {
   }
 
   private static void put(ContentResolver resolver, String key, String value) {
+    if (Objects.equals(Settings.System.getString(resolver, key), value)) return;
     if (!Settings.System.putString(resolver, key, value)) {
       throw new IllegalStateException("Could not update system setting: " + key);
     }

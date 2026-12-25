@@ -26,6 +26,9 @@ final class VideoIdlePolicy {
   private static MediaController selected;
   private static MediaController.Callback callback;
   private static boolean pending;
+  private static final Runnable SAMPLE_TASK = VideoIdlePolicy::sample;
+  private static long sampleDue;
+  private static int missingEvidence;
   private static VideoFrameEvidence.Sample previous;
   private static long previousAt;
   private static volatile long snapshots, engaged;
@@ -73,10 +76,13 @@ final class VideoIdlePolicy {
                         held = false;
                       invalidate("interaction");
                       Handler h = io;
-                      if (h != null && INPUT_SCHEDULE_POSTED.compareAndSet(false, true)) {
+                      if (h != null
+                          && eligible()
+                          && INPUT_SCHEDULE_POSTED.compareAndSet(false, true)) {
                         if (!h.post(
                             () -> {
                               INPUT_SCHEDULE_POSTED.set(false);
+                              missingEvidence = 0;
                               schedule(QUIET_MS + 20);
                             })) {
                           INPUT_SCHEDULE_POSTED.set(false);
@@ -209,6 +215,7 @@ final class VideoIdlePolicy {
       h.post(
           () -> {
             previous = null;
+            missingEvidence = 0;
             select();
             if (sessionlessVideoTarget()) schedule(0);
           });
@@ -282,6 +289,7 @@ final class VideoIdlePolicy {
     if (playing != now) {
       playing = now;
       previous = null;
+      missingEvidence = 0;
       invalidate(now ? "playback-start" : "not-playing");
     }
     if (now || sessionlessVideoTarget()) schedule(0);
@@ -325,10 +333,24 @@ final class VideoIdlePolicy {
   }
 
   private static void schedule(long delay) {
-    if (!pending && eligible()) {
-      pending = true;
-      io.postDelayed(VideoIdlePolicy::sample, delay);
+    Handler h = io;
+    if (h == null || !eligible()) return;
+    long due = SystemClock.uptimeMillis() + delay;
+    if (pending) {
+      if (due >= sampleDue) return;
+      h.removeCallbacks(SAMPLE_TASK);
     }
+    sampleDue = due;
+    pending = true;
+    if (!h.postDelayed(SAMPLE_TASK, delay)) {
+      pending = false;
+      android.util.Log.i("LTPO-X-COS", "video evidence scheduling failed");
+    }
+  }
+
+  private static long missingEvidenceDelay() {
+    missingEvidence = Math.min(missingEvidence + 1, 3);
+    return 1000L << (missingEvidence - 1);
   }
 
   private static void sample() {
@@ -340,12 +362,14 @@ final class VideoIdlePolicy {
     }
     if (recentInteraction()) {
       previous = null;
-      schedule(500);
+      long remaining = QUIET_MS - (SystemClock.elapsedRealtime() - lastInput);
+      schedule(held ? QUIET_MS : Math.max(20, remaining + 20));
       return;
     }
     final long token = GENERATION.get();
     final String owner = pkg;
     final int process = pid;
+    long delay = 1000;
     try {
       VideoFrameEvidence.Sample current =
           VideoFrameEvidence.parse(SurfaceSnapshot.read(), owner, process);
@@ -372,11 +396,17 @@ final class VideoIdlePolicy {
         uiFps = -1;
         videoFps = -1;
       }
+      boolean first = previous == null;
       boolean good =
           VideoFrameEvidence.stablePlayback(
               previous, current, elapsed, !held && now - lastInput >= 4000);
       previous = current;
       previousAt = now;
+      if (current == null) delay = missingEvidenceDelay();
+      else {
+        missingEvidence = 0;
+        if (first) delay = 500;
+      }
       if (good) {
         lease = now + LEASE_MS;
         boolean was = active;
@@ -400,8 +430,9 @@ final class VideoIdlePolicy {
     } catch (Throwable ignored) {
       previous = null;
       invalidate("evidence-unavailable");
+      delay = missingEvidenceDelay();
     }
-    schedule(1000);
+    schedule(delay);
   }
 
   private static void invalidate(String why) {
