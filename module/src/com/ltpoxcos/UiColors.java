@@ -6,7 +6,7 @@ import android.graphics.Color;
 import android.os.Build;
 
 final class UiColors {
-  static final int DOCK_SHADE = 0x14000000;
+  private static final int DOCK_SHADE = 0x14000000;
   final int background, card, text, muted, divider, accent, onAccent;
   final int accentContainer, onAccentContainer;
 
