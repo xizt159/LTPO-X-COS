@@ -50,10 +50,15 @@ files = {
         import android.graphics.Canvas;
         import android.view.MotionEvent;
         public class FrameLayout {
-            private int paddingTop;
-            public FrameLayout(Context context) {}
-            public void setPadding(int left, int top, int right, int bottom) { paddingTop=top; }
+            private int paddingTop, paddingBottom;
+            private final Context context;
+            public FrameLayout(Context context) { this.context=context; }
+            public Context getContext() { return context; }
+            public void setPadding(int left, int top, int right, int bottom) {
+                paddingTop=top; paddingBottom=bottom;
+            }
             public int getPaddingTop() { return paddingTop; }
+            public int getPaddingBottom() { return paddingBottom; }
             public void setWillNotDraw(boolean value) {}
             protected void onDraw(Canvas canvas) {}
             public boolean onTouchEvent(MotionEvent event) { return false; }
@@ -63,6 +68,7 @@ files = {
         package com.ltpoxcos;
         import android.content.Context;
         final class ScreenLayout {
+            static final int LAST_CARD_SPACING_DP = 12;
             static int horizontalInset(Context context) { return 20; }
             static int dp(Context context, float value) { return (int)value; }
         }
@@ -89,7 +95,12 @@ files = {
                 Build.VERSION.SDK_INT=31;
                 DockBackdrop dock = new DockBackdrop(context, 0xff101214);
                 int dockTop = dock.getPaddingTop();
-                check(dockTop > 0, "the fade must leave space above the dock");
+                check(dockTop >= 28 && dockTop < 32,
+                        "the fade should be only slightly shorter");
+                int tabsHeight = 64;
+                check(dock.scrollBottomPadding(tabsHeight) + ScreenLayout.LAST_CARD_SPACING_DP
+                                >= tabsHeight + dock.getPaddingTop() + dock.getPaddingBottom(),
+                        "the final card must end above the fade at maximum scroll");
                 check(!dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, dockTop - 1)),
                         "fade above the dock must allow touches through");
                 check(dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, dockTop)),
@@ -101,6 +112,8 @@ files = {
                         "a blocked gesture must remain consumed outside the dock");
                 Build.VERSION.SDK_INT=30;
                 DockBackdrop legacy = new DockBackdrop(context, 0xff101214);
+                check(legacy.scrollBottomPadding(tabsHeight) == tabsHeight + 16,
+                        "legacy scroll clearance must remain unchanged");
                 check(legacy.onTouchEvent(event(MotionEvent.ACTION_DOWN, 0)),
                         "the legacy dock must also block touches");
                 System.out.println("PASS dock touch blocking and fade pass-through checks");

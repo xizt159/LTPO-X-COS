@@ -510,12 +510,12 @@ public final class MainActivity extends Activity {
     subtitle.setSingleLine(true);
     subtitle.setEllipsize(TextUtils.TruncateAt.END);
     heading.addView(subtitle);
-    LinearLayout restart = headerAction("Restart\nscopes");
+    LinearLayout restart = headerAction("Restart");
     ImageView restartIcon = new ImageView(this);
     restartIcon.setImageDrawable(new ToolbarIcon(ink));
     restart.addView(restartIcon, 0, new LinearLayout.LayoutParams(dp(20), dp(20)));
-    restart.setContentDescription("Restart Settings, SystemUI and OPlus AOD, root required");
-    restart.setTooltipText("Restart Settings, SystemUI and OPlus AOD (root required)");
+    restart.setContentDescription("Restart scopes: Settings, SystemUI and OPlus AOD, root required");
+    restart.setTooltipText("Restart scopes: Settings, SystemUI and OPlus AOD (root required)");
     restart.setOnClickListener(v -> restartScopes());
     LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(dp(48), -2);
     restartParams.setMargins(dp(8), 0, 0, 0);
@@ -547,7 +547,7 @@ public final class MainActivity extends Activity {
     body.setPadding(inset, 0, inset, dp(96));
     scroll.addView(body);
     renderContent();
-    FrameLayout dockContainer = new DockBackdrop(this, bg);
+    DockBackdrop dockContainer = new DockBackdrop(this, bg);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
     GradientDrawable dock = shape(UiColors.dockBackground(bg), 28);
@@ -563,7 +563,7 @@ public final class MainActivity extends Activity {
     LinearLayout scrollBody = body;
     tabs.addOnLayoutChangeListener(
         (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-          int bottomPadding = bottom - top + dp(16);
+          int bottomPadding = dockContainer.scrollBottomPadding(bottom - top);
           if (scrollBody.getPaddingBottom() != bottomPadding)
             scrollBody.setPadding(inset, 0, inset, bottomPadding);
         });
