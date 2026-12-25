@@ -4,6 +4,12 @@
 
 ### Changed
 
+- Shorten the restart action label and give bottom navigation a floating translucent dock.
+- Move Diagnostics into the dock and shorten the Always-on Display label to AOD.
+- Organize each tab's content in its own panel file.
+
+### Changed
+
 - Move display and AOD navigation to the bottom, collapse profile controls by default, and move Reapply near the top with a short request cooldown.
 
 ## v1.0.6 — 2026-12-23

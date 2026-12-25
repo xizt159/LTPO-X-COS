@@ -27,7 +27,8 @@ public final class MainActivity extends Activity {
   private static final ReapplyCooldown REAPPLY_COOLDOWN = new ReapplyCooldown();
   private boolean restarting;
   private boolean profileExpanded;
-  private View reapplyButton;
+  View reapplyButton;
+  private DiagnosticsPanel diagnostics;
   private Switch refreshRateOverlaySwitch;
   private boolean refreshRateOverlayUpdating;
   private boolean refreshRateOverlaySyncing;
@@ -49,6 +50,7 @@ public final class MainActivity extends Activity {
     super.onResume();
     refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
+    if (tab == 2 && diagnostics != null) diagnostics.refresh();
   }
 
   private String version() {
@@ -113,11 +115,11 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private void openSupportedApps() {
+  void openSupportedApps() {
     openSettingsFragmentAsRoot(SUPPORTED_APPS_FRAGMENT, "Supported apps");
   }
 
-  private void openRefreshRateSettings() {
+  void openRefreshRateSettings() {
     openSettingsFragmentAsRoot(REFRESH_RATE_FRAGMENT, "Refresh rate");
   }
 
@@ -241,16 +243,18 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private int tab = 0, bg, card, ink, muted, dividerColor, accent = 0xff56c8d7;
-  private Bundle state;
+  private int tab = 0, bg, card, dividerColor, accent = 0xff56c8d7;
+  int ink, muted;
+  Bundle state;
   private LinearLayout root, body, lastSettingGroup, lastSettingCard, profileCard;
   private ScrollView contentScroll;
-  private String[] rates = {"60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
-  private int[] hz = {60, 90, 120, 144, 165};
+  String[] rates = {"60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
+  int[] hz = {60, 90, 120, 144, 165};
 
   @Override
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    diagnostics = new DiagnosticsPanel(this, b);
     if (b != null) {
       tab = b.getInt("tab");
       profileExpanded = b.getBoolean("profileExpanded");
@@ -264,9 +268,10 @@ public final class MainActivity extends Activity {
     super.onSaveInstanceState(b);
     b.putInt("tab", tab);
     b.putBoolean("profileExpanded", profileExpanded);
+    diagnostics.saveState(b);
   }
 
-  private int dp(float n) {
+  int dp(float n) {
     return (int) (n * getResources().getDisplayMetrics().density + 0.5f);
   }
 
@@ -275,7 +280,7 @@ public final class MainActivity extends Activity {
     if (state == null) state = new Bundle();
   }
 
-  private boolean on(String k) {
+  boolean on(String k) {
     return state.getBoolean(k, Config.defaultOn(k));
   }
 
@@ -309,7 +314,7 @@ public final class MainActivity extends Activity {
     renderPreservingScroll();
   }
 
-  private void requestReapply() {
+  void requestReapply() {
     if (!on("refresh")) return;
     if (!REAPPLY_COOLDOWN.begin(SystemClock.elapsedRealtime())) return;
     updateReapplyButton();
@@ -342,7 +347,7 @@ public final class MainActivity extends Activity {
 
   private final Runnable reapplyReady = this::updateReapplyButton;
 
-  private void write(Bundle b) {
+  void write(Bundle b) {
     getContentResolver().call(Config.URI, "write", null, b);
     load();
   }
@@ -354,7 +359,7 @@ public final class MainActivity extends Activity {
     return d;
   }
 
-  private RippleDrawable ripple(int color, int radius) {
+  RippleDrawable ripple(int color, int radius) {
     return new RippleDrawable(
         ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
   }
@@ -371,7 +376,7 @@ public final class MainActivity extends Activity {
         ColorStateList.valueOf(0x33000000), content, shape(Color.WHITE, radius));
   }
 
-  private TextView text(String value, int size, int color) {
+  TextView text(String value, int size, int color) {
     TextView t = new TextView(this);
     t.setText(value);
     t.setTextSize(size);
@@ -407,7 +412,7 @@ public final class MainActivity extends Activity {
     labels.addView(titleRow);
   }
 
-  private LinearLayout vertical() {
+  LinearLayout vertical() {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(LinearLayout.VERTICAL);
     return l;
@@ -447,14 +452,14 @@ public final class MainActivity extends Activity {
     subtitle.setSingleLine(true);
     subtitle.setEllipsize(TextUtils.TruncateAt.END);
     heading.addView(subtitle);
-    LinearLayout restart = headerAction("Restart UI\n& AOD");
+    LinearLayout restart = headerAction("Restart");
     ImageView restartIcon = new ImageView(this);
     restartIcon.setImageDrawable(new ToolbarIcon(ink));
     restart.addView(restartIcon, 0, new LinearLayout.LayoutParams(dp(20), dp(20)));
     restart.setContentDescription("Restart SystemUI and AOD, root required");
     restart.setTooltipText("Restart SystemUI and AOD (root required)");
     restart.setOnClickListener(v -> restartScopes());
-    LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(dp(72), -2);
+    LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(dp(48), -2);
     restartParams.setMargins(dp(8), 0, 0, 0);
     header.addView(restart, restartParams);
     LinearLayout helpButton = headerAction("Help");
@@ -471,16 +476,41 @@ public final class MainActivity extends Activity {
     header.addView(helpButton, helpParams);
     View spacer = new View(this);
     root.addView(spacer, new LinearLayout.LayoutParams(1, dp(12)));
-    ScrollView scroll = ScreenLayout.addScroll(root);
+    FrameLayout viewport = new FrameLayout(this);
+    LinearLayout.LayoutParams viewportParams = new LinearLayout.LayoutParams(-1, 0, 1);
+    int inset = ScreenLayout.horizontalInset(this);
+    viewportParams.setMargins(-inset, 0, -inset, 0);
+    root.addView(viewport, viewportParams);
+    ScrollView scroll = new RoundedScrollView(this);
+    viewport.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     contentScroll = scroll;
     scroll.setFillViewport(true);
     body = ScreenLayout.scrollContent(this);
+    body.setPadding(inset, 0, inset, dp(96));
     scroll.addView(body);
     renderContent();
     LinearLayout tabs = new LinearLayout(this);
-    tabs.setPadding(0, dp(6), 0, dp(4));
-    root.addView(tabs);
-    for (int i = 0; i < 2; i++) {
+    tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
+    GradientDrawable dock =
+        new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            dark ? new int[] {0xb85a6b75, 0xd6293239} : new int[] {0xeef9ffff, 0xd9d4e5e9});
+    dock.setCornerRadius(dp(28));
+    dock.setStroke(dp(1), dark ? 0x887f9da8 : 0xb3ffffff);
+    tabs.setBackground(dock);
+    tabs.setElevation(dp(6));
+    FrameLayout.LayoutParams dockParams =
+        new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    dockParams.setMargins(inset, 0, inset, dp(8));
+    viewport.addView(tabs, dockParams);
+    LinearLayout scrollBody = body;
+    tabs.addOnLayoutChangeListener(
+        (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+          int bottomPadding = bottom - top + dp(16);
+          if (scrollBody.getPaddingBottom() != bottomPadding)
+            scrollBody.setPadding(inset, 0, inset, bottomPadding);
+        });
+    for (int i = 0; i < 3; i++) {
       final int selected = i;
       LinearLayout item = vertical();
       item.setGravity(Gravity.CENTER);
@@ -488,14 +518,16 @@ public final class MainActivity extends Activity {
       item.setBackground(ripple(Color.TRANSPARENT, 18));
       item.setSelected(tab == i);
       item.setContentDescription(
-          (i == 0 ? "Display and Brightness" : "Always-on Display")
+          (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display" : "Diagnostics")
               + (tab == i ? ", selected" : ""));
       ImageView icon = new ImageView(this);
-      icon.setImageDrawable(new NavigationIcon(i == 1, tab == i ? 0xff102327 : muted));
+      icon.setImageDrawable(new NavigationIcon(i, tab == i ? 0xff102327 : muted));
       icon.setPadding(dp(16), dp(4), dp(16), dp(4));
       icon.setBackground(shape(tab == i ? accent : Color.TRANSPARENT, 16));
       item.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(32)));
-      TextView label = text(i == 0 ? "Display" : "Always-on", 12, tab == i ? ink : muted);
+      TextView label =
+          text(i == 0 ? "Display" : i == 1 ? "AOD" : "Diagnostics", 12,
+              tab == i ? ink : muted);
       label.setGravity(Gravity.CENTER);
       item.addView(label);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
@@ -534,18 +566,9 @@ public final class MainActivity extends Activity {
     profileCard = null;
     lastSettingGroup = null;
     lastSettingCard = null;
-    if (tab == 0) display();
-    else aod();
-    LinearLayout diagnostics = group("Diagnostics");
-    LinearLayout.LayoutParams diagnosticsParams =
-        (LinearLayout.LayoutParams) diagnostics.getLayoutParams();
-    diagnosticsParams.bottomMargin = dp(ScreenLayout.LAST_CARD_SPACING_DP);
-    action(
-        diagnostics,
-        "View diagnostics",
-        "Hook and adapter status reported by system components",
-        false,
-        () -> startActivity(new Intent(this, DiagnosticsActivity.class)));
+    if (tab == 0) new DisplayPanel(this).buildView();
+    else if (tab == 1) new AodPanel(this).buildView();
+    else diagnostics.buildView(body);
     currentBody.removeAllViews();
     while (nextBody.getChildCount() > 0) {
       View child = nextBody.getChildAt(0);
@@ -556,7 +579,7 @@ public final class MainActivity extends Activity {
     updateReapplyButton();
   }
 
-  private void renderPreservingScroll() {
+  void renderPreservingScroll() {
     cancelPendingToggleRefresh();
     ScrollView oldScroll = contentScroll;
     if (oldScroll == null || body == null) {
@@ -611,7 +634,7 @@ public final class MainActivity extends Activity {
     root.postDelayed(pendingToggleRefresh, 250L);
   }
 
-  private LinearLayout group(String title) {
+  LinearLayout group(String title) {
     LinearLayout l = ScreenLayout.card(this, card);
     l.addView(ScreenLayout.cardHeading(this, title, muted));
     body.addView(l, ScreenLayout.cardParams(this, false));
@@ -620,7 +643,7 @@ public final class MainActivity extends Activity {
     return l;
   }
 
-  private LinearLayout addSettingCard(LinearLayout group) {
+  LinearLayout addSettingCard(LinearLayout group) {
     if (group.getChildCount() > 1) {
       View divider = new View(this);
       divider.setBackgroundColor(dividerColor);
@@ -635,7 +658,7 @@ public final class MainActivity extends Activity {
     return settingCard;
   }
 
-  private void info(LinearLayout group, String message) {
+  void info(LinearLayout group, String message) {
     LinearLayout settingCard =
         lastSettingGroup == group && lastSettingCard != null
             ? lastSettingCard
@@ -645,7 +668,7 @@ public final class MainActivity extends Activity {
     settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
   }
 
-  private void toggle(LinearLayout group, String key, String title, String summary, String master) {
+  void toggle(LinearLayout group, String key, String title, String summary, String master) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -675,12 +698,12 @@ public final class MainActivity extends Activity {
         });
   }
 
-  private void action(
+  void action(
       LinearLayout group, String title, String subtitle, boolean selection, Runnable click) {
     action(group, title, subtitle, selection, null, click);
   }
 
-  private void action(
+  void action(
       LinearLayout group,
       String title,
       String subtitle,
@@ -714,11 +737,11 @@ public final class MainActivity extends Activity {
     row.setOnClickListener(v -> click.run());
   }
 
-  private void displayRate(LinearLayout group, String key, String title, String summary) {
+  void displayRate(LinearLayout group, String key, String title, String summary) {
     displayRate(group, key, title, summary, null);
   }
 
-  private void displayRate(
+  void displayRate(
       LinearLayout group, String key, String title, String summary, String requirement) {
     int current = state.getInt(key, 0);
     String currentLabel = current == 0 ? "Automatic" : current + " Hz";
@@ -731,7 +754,7 @@ public final class MainActivity extends Activity {
         () -> selectDisplayRate(key, title));
   }
 
-  private void animationRate(LinearLayout group) {
+  void animationRate(LinearLayout group) {
     int current = state.getInt("animation_rate", 90);
     String currentLabel = current == 0 ? "Off" : current + " Hz";
     action(
@@ -792,7 +815,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private void openNotificationShadeAccessibility() {
+  void openNotificationShadeAccessibility() {
     try {
       startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
     } catch (ActivityNotFoundException error) {
@@ -800,7 +823,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private void profileSegment(LinearLayout group) {
+  void profileSegment(LinearLayout group) {
     profileCard = addSettingCard(group);
     populateProfileCard(profileCard);
   }
@@ -896,292 +919,6 @@ public final class MainActivity extends Activity {
     profileCard.addView(saveRow);
   }
 
-  private void display() {
-    LinearLayout l = group("Display & Brightness");
-    toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
-    boolean enabled = on("refresh");
-    if (enabled) profileSegment(l);
-    if (enabled) {
-      l = group("Troubleshooting");
-      LinearLayout row = new LinearLayout(this);
-      row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(dp(12), dp(8), dp(12), dp(8));
-      row.setBackground(ripple(Color.TRANSPARENT, 12));
-      LinearLayout labels = vertical();
-      labels.addView(text("Reapply LTPO-X settings", 16, ink));
-      labels.addView(text("Request a reload without changing Battery Saver", 12, muted));
-      row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-      TextView icon = text("↻", 24, ink);
-      icon.setGravity(Gravity.CENTER);
-      row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-      row.setContentDescription(
-          "Reapply LTPO-X settings. Request a reload without changing Battery Saver.");
-      row.setOnClickListener(v -> requestReapply());
-      reapplyButton = row;
-      addSettingCard(l).addView(row);
-    }
-    l = group("Refresh rate");
-    action(
-        l,
-        "Open display settings",
-        "Open system refresh-rate controls",
-        false,
-        this::openRefreshRateSettings);
-    if (enabled) {
-      action(
-          l,
-          "Default maximum: " + state.getInt("rate", 165) + " Hz",
-          "Requested rate, not measured panel refresh",
-          true,
-          () -> {
-            int selected = Arrays.binarySearch(hz, state.getInt("rate", 165));
-            new AlertDialog.Builder(this)
-                .setTitle("Default maximum refresh rate")
-                .setSingleChoiceItems(
-                    rates,
-                    Math.max(0, selected),
-                            (d, n) -> {
-                              Bundle b = new Bundle();
-                              b.putInt("rate", hz[n]);
-                              b.putString("preset", "custom");
-                              write(b);
-                              d.dismiss();
-                              renderPreservingScroll();
-                            })
-                .setNegativeButton("Cancel", null)
-                .show();
-          });
-      info(
-          l,
-          "App, surface, launcher, and animation rates can override this default."
-              + " System limits may reduce refresh. See Diagnostics for rate status."
-              + " Idle minimum: 1 Hz at 60/90/120 Hz; enable “144 → 120 while idle”"
-              + " for 1 Hz at 144 Hz. At 165 Hz, the idle floor depends on firmware"
-              + " (about 33–55 Hz).");
-      toggle(
-          l,
-          "disable_ltpo",
-          "Disable LTPO during interaction",
-          "Hold the selected rate; video, keyboard and thermal ceilings still apply",
-          "refresh");
-      toggle(
-          l,
-          "app_policies",
-          "Enable per-app refresh policies",
-          "Choose fixed or variable per app in the native Supported apps page",
-          "refresh");
-      info(
-          l,
-          "Fixed per-app policies use the vendor rate request where available while that app is foreground."
-              + " This may use more battery during active use; variable policies do not use the vendor pin.");
-      action(
-          l,
-          "Supported apps",
-          "Per-app refresh controls in system settings",
-          false,
-          this::openSupportedApps);
-      l = group("Surface & animation rates");
-      info(
-          l,
-          "Automatic follows the app/default rate. Surface and launcher selections apply only in"
-              + " their active scene; Battery Saver and thermal limits still apply.");
-      displayRate(
-          l,
-          "lock_rate",
-          "Lock screen rate",
-          "Applies while locked and during wake, unlock, and screen-off animations. AOD remains phone-controlled.");
-      displayRate(
-          l,
-          "launcher_rate",
-          "Launcher rate",
-          "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
-      animationRate(l);
-      displayRate(
-          l,
-          "camera_rate",
-          "Camera rate",
-          "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
-      displayRate(
-          l,
-          "shade_rate",
-          "Notification shade rate",
-          "Optional service detects when the notification shade is open.",
-          "ACCESS");
-      action(
-          l,
-          "Notification shade accessibility",
-          "Detects shade state; never reads notifications.",
-          false,
-          this::openNotificationShadeAccessibility);
-      l = group("Battery Saver");
-      toggle(
-          l,
-          "battery_saver_cap",
-          "Battery Saver Cap",
-          "Limits the maximum to 60 Hz while Android Battery Saver is active; LTPO idle remains"
-              + " adaptive.",
-          "refresh");
-      l = group("LTPO and interaction");
-      toggle(
-          l,
-          "low_light",
-          "Allow idle at low brightness",
-          "Retain DC eligibility and the guarded native idle path",
-          "refresh");
-      toggle(
-          l,
-          "tables",
-          "1 Hz idle tables",
-          "Adapt known 60/90/120/165 Hz tables; hardware confirmation is required",
-          "refresh");
-      toggle(
-          l,
-          "fast_idle",
-          "Shorter idle timeout",
-          "600 ms instead of 2500 ms for the known default profile; no forced sequence",
-          "refresh");
-      toggle(
-          l,
-          "ime",
-          "Keyboard: 60 Hz ceiling",
-          "Starts after 300 ms. Typing stays capped; page scrolling restores the normal rate"
-              + " when keyboard bounds are available.",
-          "refresh");
-      toggle(
-          l,
-          "video",
-          "Video: 30–60 Hz while watching",
-          "After content settles and input stops; scrolling immediately restores the interaction"
-              + " ceiling",
-          "refresh");
-    }
-    l = group("Developer options");
-    refreshRateOverlayToggle(l);
-    if (enabled) {
-      toggle(
-          l,
-          "gate144",
-          "144 → 120 while idle",
-          "Use the real 120 Hz timing for 1 Hz idle, then return to 144 Hz on interaction",
-          "refresh");
-      info(
-          l,
-          "Switch only after static content and no input. No 120 Hz panel commands are copied into"
-              + " the 144 Hz timing. Device testing is required.");
-    }
-    syncRefreshRateOverlayState();
-  }
-
-  private void aod() {
-    LinearLayout l = group("Always-On Display");
-    toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
-    if (on("aod")) {
-      l = group("AOD features");
-      toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
-      toggle(
-          l,
-          "all_day",
-          "All-day display",
-          "Expose the all-day panoramic option in system settings",
-          "aod");
-      toggle(
-          l,
-          "block_tap",
-          "Two taps to reveal AOD, then one tap to lock",
-          "Once AOD is visible, the next tap wakes the lock screen without dismissing it",
-          "aod");
-      toggle(
-          l,
-          "block_lift",
-          "Block lift-to-show AOD",
-          "Prevent motion from revealing AOD; tap gestures still work",
-          "aod");
-      toggle(
-          l,
-          "battery_only",
-          "Battery percentage only on AOD",
-          "Show only the percentage instead of the status bar; lock screen stays unchanged",
-          "aod");
-      toggle(
-          l,
-          "dark_visible",
-          "Prevent hiding in darkness",
-          "Keep AOD visible through the low-light hiding path",
-          "aod");
-      l = group("Wallpaper");
-      toggle(
-          l,
-          "hide_wallpaper",
-          "Hide AOD wallpaper",
-          "Black backdrop in all AOD modes; switch off to restore native behavior",
-          "aod");
-      info(
-          l,
-          "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
-              + " The lock screen wallpaper returns on wake.");
-      l = group("Brightness");
-      toggle(
-          l,
-          "fixed_brightness",
-          "Fixed AOD brightness",
-          "Overrides initial brightness and multiplier; switch off to restore your previous"
-              + " settings",
-          "aod");
-      slider(l, "fixed", "Fixed brightness level", 80, 2, 255, "");
-      toggle(
-          l,
-          "initial_dark",
-          "Customize initial brightness in darkness",
-          "Independent of initial brightness in light",
-          "aod");
-      slider(l, "dark", "Initial brightness in darkness", 80, 1, 255, "");
-      toggle(
-          l,
-          "initial_bright",
-          "Customize initial brightness in light",
-          "Use the native value when this switch is off",
-          "aod");
-      slider(l, "bright", "Initial brightness in light", 160, 1, 255, "");
-      toggle(
-          l,
-          "running_brightness",
-          "Adjust running brightness",
-          "Scale normalized Android 17 values once, without multiplying forwarded calls twice",
-          "aod");
-      slider(l, "multiplier", "Brightness multiplier", 160, 25, 300, "%");
-    }
-  }
-
-  private void slider(
-      LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
-    LinearLayout settingCard = addSettingCard(group);
-    TextView value = text(title + ": " + state.getInt(key, def) + suffix, 14, ink);
-    value.setPadding(dp(12), dp(12), dp(12), 0);
-    settingCard.addView(value);
-    SeekBar bar = new SeekBar(this);
-    bar.setPadding(dp(12), bar.getPaddingTop(), dp(12), bar.getPaddingBottom());
-    bar.setMax(max - min);
-    bar.setProgress(state.getInt(key, def) - min);
-    bar.setContentDescription(title);
-    bar.setEnabled(on("aod"));
-    settingCard.addView(bar, new LinearLayout.LayoutParams(-1, dp(45)));
-    bar.setOnSeekBarChangeListener(
-        new SeekBar.OnSeekBarChangeListener() {
-          public void onStartTrackingTouch(SeekBar b) {}
-
-          public void onProgressChanged(SeekBar b, int n, boolean user) {
-            value.setText(title + ": " + (n + min) + suffix);
-          }
-
-          public void onStopTrackingTouch(SeekBar b) {
-            Bundle next = new Bundle();
-            next.putInt(key, b.getProgress() + min);
-            next.putString("preset", "custom");
-            write(next);
-          }
-        });
-  }
-
   private void detectRefreshRates() {
     TreeSet<Integer> available = new TreeSet<>(Arrays.asList(60, 90, 120, 144, 165));
     for (android.view.Display.Mode mode :
@@ -1199,7 +936,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private void refreshRateOverlayToggle(LinearLayout group) {
+  void refreshRateOverlayToggle(LinearLayout group) {
     Switch overlay = new Switch(this);
     refreshRateOverlaySwitch = overlay;
     overlay.setContentDescription("Show refresh rate");
@@ -1231,7 +968,7 @@ public final class MainActivity extends Activity {
         });
   }
 
-  private void syncRefreshRateOverlayState() {
+  void syncRefreshRateOverlayState() {
     Switch toggle = refreshRateOverlaySwitch;
     if (toggle == null || refreshRateOverlayUpdating || refreshRateOverlayStateLoading) return;
     if (refreshRateOverlayStateRead) {
@@ -1436,10 +1173,10 @@ public final class MainActivity extends Activity {
 
   private static final class NavigationIcon extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final boolean aod;
+    private final int tab;
 
-    NavigationIcon(boolean aod, int color) {
-      this.aod = aod;
+    NavigationIcon(int tab, int color) {
+      this.tab = tab;
       paint.setColor(color);
       paint.setStrokeWidth(1.8f);
       paint.setStyle(Paint.Style.STROKE);
@@ -1453,7 +1190,7 @@ public final class MainActivity extends Activity {
       int save = canvas.save();
       canvas.translate(bounds.left, bounds.top);
       canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
-      if (aod) {
+      if (tab == 1) {
         Path moon = new Path();
         moon.moveTo(15, 3);
         moon.cubicTo(8, 3, 4, 8, 5, 14);
@@ -1461,9 +1198,19 @@ public final class MainActivity extends Activity {
         moon.cubicTo(12, 19, 8, 13, 10, 8);
         moon.cubicTo(11, 5, 13, 4, 15, 3);
         canvas.drawPath(moon, paint);
-      } else {
+      } else if (tab == 0) {
         canvas.drawRoundRect(3, 4, 21, 20, 3, 3, paint);
         canvas.drawLine(9, 17, 15, 17, paint);
+      } else {
+        canvas.drawRoundRect(3, 3, 21, 21, 3, 3, paint);
+        Path pulse = new Path();
+        pulse.moveTo(5, 12);
+        pulse.lineTo(8, 12);
+        pulse.lineTo(10, 8);
+        pulse.lineTo(13, 16);
+        pulse.lineTo(15, 12);
+        pulse.lineTo(19, 12);
+        canvas.drawPath(pulse, paint);
       }
       canvas.restoreToCount(save);
     }

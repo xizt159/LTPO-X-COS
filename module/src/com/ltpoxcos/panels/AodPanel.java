@@ -1,0 +1,124 @@
+package com.ltpoxcos;
+
+import android.os.Bundle;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+final class AodPanel {
+  private final MainActivity ui;
+
+  AodPanel(MainActivity ui) {
+    this.ui = ui;
+  }
+
+  void buildView() {
+    LinearLayout l = ui.group("Always-On Display");
+    ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
+    if (ui.on("aod")) {
+      l = ui.group("AOD features");
+      ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
+      ui.toggle(
+          l,
+          "all_day",
+          "All-day display",
+          "Expose the all-day panoramic option in system settings",
+          "aod");
+      ui.toggle(
+          l,
+          "block_tap",
+          "Two taps to reveal AOD, then one tap to lock",
+          "Once AOD is visible, the next tap wakes the lock screen without dismissing it",
+          "aod");
+      ui.toggle(
+          l,
+          "block_lift",
+          "Block lift-to-show AOD",
+          "Prevent motion from revealing AOD; tap gestures still work",
+          "aod");
+      ui.toggle(
+          l,
+          "battery_only",
+          "Battery percentage only on AOD",
+          "Show only the percentage instead of the status bar; lock screen stays unchanged",
+          "aod");
+      ui.toggle(
+          l,
+          "dark_visible",
+          "Prevent hiding in darkness",
+          "Keep AOD visible through the low-light hiding path",
+          "aod");
+      l = ui.group("Wallpaper");
+      ui.toggle(
+          l,
+          "hide_wallpaper",
+          "Hide AOD wallpaper",
+          "Black backdrop in all AOD modes; switch off to restore native behavior",
+          "aod");
+      ui.info(
+          l,
+          "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
+              + " The lock screen wallpaper returns on wake.");
+      l = ui.group("Brightness");
+      ui.toggle(
+          l,
+          "fixed_brightness",
+          "Fixed AOD brightness",
+          "Overrides initial brightness and multiplier; switch off to restore your previous"
+              + " settings",
+          "aod");
+      slider(l, "fixed", "Fixed brightness level", 80, 2, 255, "");
+      ui.toggle(
+          l,
+          "initial_dark",
+          "Customize initial brightness in darkness",
+          "Independent of initial brightness in light",
+          "aod");
+      slider(l, "dark", "Initial brightness in darkness", 80, 1, 255, "");
+      ui.toggle(
+          l,
+          "initial_bright",
+          "Customize initial brightness in light",
+          "Use the native value when this switch is off",
+          "aod");
+      slider(l, "bright", "Initial brightness in light", 160, 1, 255, "");
+      ui.toggle(
+          l,
+          "running_brightness",
+          "Adjust running brightness",
+          "Scale normalized Android 17 values once, without multiplying forwarded calls twice",
+          "aod");
+      slider(l, "multiplier", "Brightness multiplier", 160, 25, 300, "%");
+    }
+  }
+
+  private void slider(
+      LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
+    LinearLayout settingCard = ui.addSettingCard(group);
+    TextView value = ui.text(title + ": " + ui.state.getInt(key, def) + suffix, 14, ui.ink);
+    value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
+    settingCard.addView(value);
+    SeekBar bar = new SeekBar(ui);
+    bar.setPadding(ui.dp(12), bar.getPaddingTop(), ui.dp(12), bar.getPaddingBottom());
+    bar.setMax(max - min);
+    bar.setProgress(ui.state.getInt(key, def) - min);
+    bar.setContentDescription(title);
+    bar.setEnabled(ui.on("aod"));
+    settingCard.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(45)));
+    bar.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar b) {}
+
+          public void onProgressChanged(SeekBar b, int n, boolean user) {
+            value.setText(title + ": " + (n + min) + suffix);
+          }
+
+          public void onStopTrackingTouch(SeekBar b) {
+            Bundle next = new Bundle();
+            next.putInt(key, b.getProgress() + min);
+            next.putString("preset", "custom");
+            ui.write(next);
+          }
+        });
+  }
+}
