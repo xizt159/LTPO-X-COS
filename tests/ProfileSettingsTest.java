@@ -1,0 +1,172 @@
+package com.ltpoxcos;
+
+import android.os.Binder;
+import android.os.Bundle;
+
+public final class ProfileSettingsTest {
+  private static void check(boolean value, String message) {
+    if (!value) throw new AssertionError(message);
+  }
+
+  private static Bundle read(ConfigProvider provider) {
+    return provider.call("read", null, null);
+  }
+
+  private static void writeBoolean(ConfigProvider provider, String key, boolean value) {
+    Bundle update = new Bundle();
+    update.putBoolean(key, value);
+    update.putString("preset", "custom");
+    provider.call("write", null, update);
+  }
+
+  private static void writeInt(ConfigProvider provider, String key, int value) {
+    Bundle update = new Bundle();
+    update.putInt(key, value);
+    update.putString("preset", "custom");
+    provider.call("write", null, update);
+  }
+
+  private static boolean unsaved(Bundle state) {
+    return state.getBoolean("profile_unsaved");
+  }
+
+  private static String changes(ConfigProvider provider) {
+    return provider.call("profile_changes", null, null).getString("changes", "");
+  }
+
+  public static void main(String[] args) {
+    ConfigProvider provider = new ConfigProvider();
+    check(provider.onCreate(), "provider initialization");
+    provider.call("write", null, Config.preset("battery"));
+    provider.call("save_custom_profile", null, null);
+    String[] booleans = {
+      "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap",
+      "block_lift", "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness",
+      "initial_dark", "initial_bright", "running_brightness", "fast_idle", "tables",
+      "low_light", "video", "ime", "disable_ltpo", "battery_saver_cap", "gate144"
+    };
+    for (String key : booleans) {
+      boolean original = read(provider).getBoolean(key);
+      writeBoolean(provider, key, !original);
+      check(unsaved(read(provider)), key + " should be unsaved");
+      check(changes(provider).equals(key), key + " should be the only listed change");
+      writeBoolean(provider, key, original);
+      check(!unsaved(read(provider)), key + " should be clean after reverting");
+      check(changes(provider).isEmpty(), key + " should disappear after reverting");
+    }
+    for (String key : new String[] {
+        "rate", "animation_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"}) {
+      int original = read(provider).getInt(key);
+      writeInt(provider, key, original == 60 ? 90 : 60);
+      check(unsaved(read(provider)) && changes(provider).equals(key),
+          key + " should be listed as a changed rate");
+      writeInt(provider, key, original);
+      check(!unsaved(read(provider)) && changes(provider).isEmpty(),
+          key + " should disappear after reverting");
+    }
+    for (String key : new String[] {"fixed", "dark", "bright", "multiplier"}) {
+      int original = read(provider).getInt(key);
+      writeInt(provider, key, original + 10);
+      check(unsaved(read(provider)), key + " should be unsaved");
+      check(changes(provider).equals(key), key + " should be the only listed change");
+      writeInt(provider, key, original);
+      check(!unsaved(read(provider)), key + " should be clean after reverting");
+      check(changes(provider).isEmpty(), key + " should disappear after reverting");
+    }
+    writeInt(provider, "animation_rate", 120);
+    provider.call("save_custom_profile", null, null);
+    writeInt(provider, "animation_rate", 90);
+    check(unsaved(read(provider)),
+        "matching another preset must not hide changes to a saved Custom profile");
+    provider.call("load_custom_profile", null, null);
+
+    writeBoolean(provider, "refresh", false);
+    writeBoolean(provider, "aod", true);
+    writeInt(provider, "dark", 100);
+    writeBoolean(provider, "app_policies", false);
+    provider.call("save_custom_profile", null, null);
+    writeBoolean(provider, "refresh", true);
+    writeBoolean(provider, "aod", false);
+    writeInt(provider, "dark", 120);
+    provider.call("write", null, Config.preset("performance"));
+    Bundle state = read(provider);
+    check(state.getBoolean("refresh") && !state.getBoolean("aod") && state.getInt("dark") == 120,
+        "preset must preserve independent settings");
+    check(state.getBoolean("profile_matches_preset"), "selected preset should be clean");
+    writeInt(provider, "dark", 130);
+    check(unsaved(read(provider)), "changes after preset selection should be unsaved");
+    check(changes(provider).equals("dark"), "preserved preset setting should be listed");
+    writeInt(provider, "animation_rate", 90);
+    check(changes(provider).equals("animation_rate;dark"),
+        "preset-owned and preserved changes should both be listed");
+    provider.call("load_custom_profile", null, null);
+    state = read(provider);
+    check(!state.getBoolean("refresh") && state.getBoolean("aod")
+        && state.getInt("dark") == 100 && !state.getBoolean("app_policies"),
+        "custom profile must restore all saved in-app settings");
+
+    Binder.uid = 1000;
+    Bundle selection = new Bundle();
+    selection.putString("packages", "com.test.one");
+    selection.putString("policy", "v90");
+    provider.call("app_profile", null, selection);
+    Binder.uid = 12345;
+    check(read(provider).getBoolean("app_policies"), "external selection should enable policies");
+    check(!unsaved(read(provider)), "external selection should not mark the profile unsaved");
+    check(changes(provider).isEmpty(), "external selection should not be listed as a change");
+    writeBoolean(provider, "app_policies", false);
+    check(unsaved(read(provider)), "in-app switch should still be tracked");
+    writeBoolean(provider, "app_policies", true);
+    check(!unsaved(read(provider)), "reverting the in-app switch should be clean");
+    provider.call("load_custom_profile", null, null);
+    check(!read(provider).getBoolean("app_policies"),
+        "external selection must not overwrite the saved Custom profile");
+    check(!read(provider).getString("app_profiles", "").isEmpty(),
+        "loading a profile must not alter external per-app selections");
+
+    ConfigProvider noCustom = new ConfigProvider();
+    noCustom.getContext().prefs.edit().putString("preset", "battery").commit();
+    check(noCustom.onCreate(), "preset initialization");
+    noCustom.call("write", null, Config.preset("battery"));
+    writeBoolean(noCustom, "app_policies", false);
+    check(unsaved(read(noCustom)), "global switch should be tracked without a Custom profile");
+    noCustom.call("write", null, Config.preset("battery"));
+    writeBoolean(noCustom, "aod", true);
+    Binder.uid = 1000;
+    noCustom.call("app_profile", null, selection);
+    Binder.uid = 12345;
+    check(unsaved(read(noCustom)), "external selection must not discard other unsaved changes");
+    writeBoolean(noCustom, "aod", false);
+    check(!unsaved(read(noCustom)), "external enable should not dirty a selected preset");
+
+    Binder.uid = 54321;
+    try {
+      provider.call("profile_changes", null, null);
+      throw new AssertionError("untrusted profile changes read allowed");
+    } catch (SecurityException expected) {
+    }
+    Binder.uid = 12345;
+
+    ConfigProvider missingBaseline = new ConfigProvider();
+    missingBaseline.getContext().prefs.edit().putString("preset", "unknown").commit();
+    check(missingBaseline.onCreate(), "missing baseline initialization");
+    check(unsaved(read(missingBaseline))
+            && missingBaseline.call("profile_changes", null, null).getBoolean("baseline_missing"),
+        "missing custom baseline should be reported without inventing changes");
+
+    ConfigProvider legacy = new ConfigProvider();
+    legacy.getContext().prefs.edit()
+        .putBoolean("custom_profile_saved", true)
+        .putString("preset", "custom")
+        .putBoolean("aod", true)
+        .putInt("dark", 130)
+        .commit();
+    check(legacy.onCreate(), "legacy initialization");
+    writeBoolean(legacy, "aod", false);
+    writeInt(legacy, "dark", 140);
+    legacy.call("load_custom_profile", null, null);
+    check(read(legacy).getBoolean("aod") && read(legacy).getInt("dark") == 130,
+        "legacy Custom profiles should retain existing settings on upgrade");
+    System.out.println("PASS in-app Custom profile tracking and external policy isolation");
+  }
+}

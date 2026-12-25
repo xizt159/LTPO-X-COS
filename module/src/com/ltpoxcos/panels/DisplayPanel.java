@@ -17,7 +17,6 @@ final class DisplayPanel {
     LinearLayout l = ui.group("Display & Brightness");
     ui.toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = ui.on("refresh");
-    if (enabled) ui.profileSegment(l);
     if (enabled) {
       l = ui.group("Troubleshooting");
       ImageView icon = new ImageView(ui);
