@@ -1,14 +1,11 @@
 package com.ltpoxcos;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -137,7 +134,7 @@ final class DiagnosticsPanel {
     refresh.setGravity(Gravity.CENTER);
     refresh.setPadding(dp(12), 0, dp(12), 0);
     refresh.setMinWidth(dp(84));
-    refresh.setBackground(buttonRipple(card, 14));
+    refresh.setBackground(ScreenLayout.ripple(context, card, 14));
     refresh.setContentDescription("Reload diagnostic snapshots");
     refresh.setOnClickListener(
         v -> {
@@ -159,7 +156,8 @@ final class DiagnosticsPanel {
 
     LinearLayout rateCard = ScreenLayout.card(context, card);
     rateHeading = ScreenLayout.cardHeading(context, "", muted);
-    rateHeading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
+    rateHeading.setBackground(
+        ScreenLayout.ripple(context, Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
     rateHeading.setOnClickListener(
         v -> {
           rateExpanded = !rateExpanded;
@@ -175,8 +173,7 @@ final class DiagnosticsPanel {
                 + " Reports are limited to one every 10 seconds per component."
                 + " Resolved maximum rates are not panel measurements and can include other votes.",
             muted,
-            accent,
-            buttonRipple(Color.TRANSPARENT, 12));
+            accent);
     rateDetails.addView(note, new LinearLayout.LayoutParams(-1, -2));
     rateSummary = text("", 13, muted);
     rateSummary.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -217,7 +214,9 @@ final class DiagnosticsPanel {
     boolean expanded = reportsExpanded[index];
     TextView heading = reportHeadings[index];
     heading.setBackground(
-        collapsible ? buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP) : null);
+        collapsible
+            ? ScreenLayout.ripple(context, Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP)
+            : null);
     heading.setClickable(collapsible);
     heading.setFocusable(collapsible);
     if (collapsible) {
@@ -253,19 +252,6 @@ final class DiagnosticsPanel {
     reports[index].setText(content);
     reportCollapsible[index] = collapsible;
     updateReportCard(index);
-  }
-
-  private RippleDrawable buttonRipple(int color, int radius) {
-    return new RippleDrawable(
-        ColorStateList.valueOf(UiColors.alpha(accent, 0x66)),
-        shape(color, radius), shape(Color.WHITE, radius));
-  }
-
-  private GradientDrawable shape(int color, int radius) {
-    GradientDrawable content = new GradientDrawable();
-    content.setColor(color);
-    content.setCornerRadius(dp(radius));
-    return content;
   }
 
   boolean refresh() {

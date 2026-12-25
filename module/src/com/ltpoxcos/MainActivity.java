@@ -400,21 +400,14 @@ public final class MainActivity extends Activity {
   }
 
   RippleDrawable ripple(int color, int radius) {
-    return new RippleDrawable(
-        ColorStateList.valueOf(0x33000000), shape(color, radius), shape(Color.WHITE, radius));
-  }
-
-  private RippleDrawable controlRipple(int color, int radius) {
-    return new RippleDrawable(
-        ColorStateList.valueOf(UiColors.alpha(accent, 0x66)),
-        shape(color, radius), shape(Color.WHITE, radius));
+    return ScreenLayout.ripple(this, color, radius);
   }
 
   RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
     GradientDrawable content = shape(color, radius);
     content.setStroke(dp(1), strokeColor);
     return new RippleDrawable(
-        ColorStateList.valueOf(0x33000000), content, shape(Color.WHITE, radius));
+        ColorStateList.valueOf(ScreenLayout.RIPPLE_COLOR), content, shape(Color.WHITE, radius));
   }
 
   TextView text(String value, int size, int color) {
@@ -615,7 +608,7 @@ public final class MainActivity extends Activity {
     button.setGravity(Gravity.CENTER);
     button.setPadding(dp(3), dp(4), dp(3), dp(4));
     button.setMinimumHeight(dp(56));
-    button.setBackground(controlRipple(card, 16));
+    button.setBackground(ripple(card, 16));
     TextView caption = text(label, 10, ink);
     caption.setIncludeFontPadding(false);
     caption.setPadding(0, 0, 0, 0);
@@ -711,8 +704,7 @@ public final class MainActivity extends Activity {
         lastSettingGroup == group && lastSettingCard != null
             ? lastSettingCard
             : addSettingCard(group);
-    TextView disclosure =
-        ScreenLayout.info(this, message, muted, accent, ripple(Color.TRANSPARENT, 12));
+    TextView disclosure = ScreenLayout.info(this, message, muted, accent);
     settingCard.addView(disclosure, new LinearLayout.LayoutParams(-1, -2));
   }
 

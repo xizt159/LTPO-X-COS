@@ -2,8 +2,10 @@ package com.ltpoxcos;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.drawable.Drawable;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -18,6 +20,7 @@ final class ScreenLayout {
   static final int CARD_RADIUS_DP = 12;
   static final int CARD_SPACING_DP = 20;
   static final int LAST_CARD_SPACING_DP = 12;
+  static final int RIPPLE_COLOR = 0x33000000;
   private static final int HORIZONTAL_INSET_DP = 20;
 
   private ScreenLayout() {}
@@ -94,14 +97,24 @@ final class ScreenLayout {
     return params;
   }
 
-  static TextView info(Context context, String message, int color, int accent, Drawable background) {
+  static RippleDrawable ripple(Context context, int color, int radius) {
+    GradientDrawable background = new GradientDrawable();
+    background.setColor(color);
+    background.setCornerRadius(dp(context, radius));
+    GradientDrawable mask = new GradientDrawable();
+    mask.setColor(Color.WHITE);
+    mask.setCornerRadius(dp(context, radius));
+    return new RippleDrawable(ColorStateList.valueOf(RIPPLE_COLOR), background, mask);
+  }
+
+  static TextView info(Context context, String message, int color, int accent) {
     TextView disclosure = new TextView(context);
     disclosure.setTextSize(12);
     disclosure.setTextColor(color);
     disclosure.setIncludeFontPadding(false);
     disclosure.setGravity(Gravity.START);
     disclosure.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6));
-    disclosure.setBackground(background);
+    disclosure.setBackground(ripple(context, Color.TRANSPARENT, 12));
     disclosure.setClickable(true);
     disclosure.setFocusable(true);
     disclosure.setContentDescription("Show information");

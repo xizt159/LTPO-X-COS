@@ -1,6 +1,5 @@
 package com.ltpoxcos;
 
-import android.graphics.Color;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -40,8 +39,7 @@ final class ProfilesPanel {
             "Battery and Performance preserve AOD and other independent settings."
                 + " Custom restores your saved settings.",
             ui.muted,
-            ui.accent,
-            ui.ripple(Color.TRANSPARENT, 12));
+            ui.accent);
     profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout seg = new LinearLayout(ui);
     seg.setOrientation(LinearLayout.HORIZONTAL);
