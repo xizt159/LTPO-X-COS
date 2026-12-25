@@ -284,19 +284,19 @@ final class DiagnosticsPanel {
 
   private String rateStatusSummary(String status) {
     return "\u2022 Requested default maximum: "
-        + rateLabel(rateStatusField(status, "requestedDefaultMax"))
+        + DiagnosticRate.label(rateStatusField(status, "requestedDefaultMax"))
         + "\n\u2022 App policy rate: "
-        + rateLabel(rateStatusField(status, "effectiveAppRate"))
+        + DiagnosticRate.label(rateStatusField(status, "effectiveAppRate"))
         + "\n\u2022 LTPO-X policy cap: "
-        + rateLabel(rateStatusField(status, "systemPolicyCap"))
+        + DiagnosticRate.label(rateStatusField(status, "systemPolicyCap"))
         + "\n\u2022 LTPO-X cap source: "
         + rateStatusField(status, "capReason")
         + "\n\u2022 Last resolved maximum rates (physical/render): "
-        + rateLabel(rateStatusField(status, "resolvedPhysicalMax"))
+        + DiagnosticRate.label(rateStatusField(status, "resolvedPhysicalMax"))
         + " / "
-        + rateLabel(rateStatusField(status, "resolvedRenderMax"))
+        + DiagnosticRate.label(rateStatusField(status, "resolvedRenderMax"))
         + "\n\u2022 Configured animation rate: "
-        + rateLabel(rateStatusField(status, "animationRate"))
+        + DiagnosticRate.label(rateStatusField(status, "animationRate"))
         + "\n\u2022 Modified animation votes: "
         + rateStatusField(status, "animationVotes")
         + "\n\u2022 Last observed adaptive app picker (may be stale): "
@@ -323,19 +323,6 @@ final class DiagnosticsPanel {
     int valueEnd = status.indexOf(';', valueStart);
     if (valueEnd < 0 || valueEnd > blockEnd) valueEnd = blockEnd;
     return status.substring(valueStart, valueEnd);
-  }
-
-  private String rateLabel(String value) {
-    if ("none".equals(value)) return "None";
-    if ("unknown".equals(value)) return "Unknown";
-    if ("0".equals(value)) return "Off";
-    try {
-      float rate = Float.parseFloat(value);
-      if (!Float.isFinite(rate) || rate < 0) return "Unknown";
-      return (rate == (int) rate ? Integer.toString((int) rate) : Float.toString(rate)) + " Hz";
-    } catch (NumberFormatException ignored) {
-      return value;
-    }
   }
 
   private String reportText(Bundle snapshots, String source, String status) {
