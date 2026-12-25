@@ -52,7 +52,8 @@ public final class UnifiedTest {
             Object target=instance(name);call(target,"onClick",new Class<?>[]{com.android.systemui.keyguard.OplusBlackScreenGestureEvent.class},new com.android.systemui.keyguard.OplusBlackScreenGestureEvent());yes((Integer)field(target,"calls")==1);
             Config.flags.put("block_tap",false);call(target,"onClick",new Class<?>[]{com.android.systemui.keyguard.OplusBlackScreenGestureEvent.class},new com.android.systemui.keyguard.OplusBlackScreenGestureEvent());yes((Integer)field(target,"calls")==2);Config.flags.put("block_tap",true);
         }
-        Object service=instance("com.android.systemui.doze.DozeService");call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},.25f);yes(Math.abs((Float)field(service,"sent")-.4f)<.0001f);
+        Object service=instance("com.android.systemui.doze.DozeService");call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},.25f);yes((Float)field(service,"sent")==.25f);
+        Config.numbers.put("multiplier",160);call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},.25f);yes(Math.abs((Float)field(service,"sent")-.4f)<.0001f);
         Config.flags.put("running_brightness",false);call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},.25f);yes((Float)field(service,"sent")==.25f);
         Object ex=instance("com.oplus.systemui.aod.OplusDozeServiceExImpl");yes((Integer)call(ex,"setBrightnessBeforeDozing",new Class<?>[0])==80);
         Config.flags.put("running_brightness",true);call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},79f/254);yes(Math.abs((Float)field(service,"sent")-79f/254)<.00001f);
