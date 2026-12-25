@@ -302,6 +302,17 @@ public final class MainActivity extends Activity {
     renderPreservingScroll();
   }
 
+  private void requestReapply() {
+    try {
+      Config.requestReapply(this);
+      Toast.makeText(this, "Reapply requested; the resulting rate is not verified.", Toast.LENGTH_LONG)
+          .show();
+    } catch (RuntimeException error) {
+      android.util.Log.e("LTPO-X-COS", "Unable to request settings reapply", error);
+      Toast.makeText(this, "Could not request settings reapply.", Toast.LENGTH_LONG).show();
+    }
+  }
+
   private void write(Bundle b) {
     getContentResolver().call(Config.URI, "write", null, b);
     load();
@@ -814,6 +825,12 @@ public final class MainActivity extends Activity {
     if (enabled) {
       action(
           l,
+          "Reapply LTPO-X settings",
+          "Request a reload; does not change Battery Saver or reset OEM limits",
+          false,
+          this::requestReapply);
+      action(
+          l,
           "Default maximum: " + state.getInt("rate", 165) + " Hz",
           "Requested rate, not measured panel refresh",
           true,
@@ -928,7 +945,8 @@ public final class MainActivity extends Activity {
           l,
           "ime",
           "Keyboard: 60 Hz ceiling",
-          "Start 300 ms after the keyboard appears; scrolling restores normal rate, then idle returns to 60 Hz",
+          "Starts after 300 ms. Typing stays capped; page scrolling restores the normal rate"
+              + " when keyboard bounds are available.",
           "refresh");
       toggle(
           l,

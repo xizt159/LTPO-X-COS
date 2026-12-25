@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.PowerManager;
@@ -42,6 +43,8 @@ final class AdaptivePolicy {
   private static volatile String pkg = "", reason = "initializing", fault = "none";
   private static volatile int pid;
   private static volatile boolean sceneFull, rawIme;
+  private static volatile Rect imeBounds;
+  private static volatile String lastImeBoundsStatus = "not observed";
   private static volatile long voteReads, policyChanges, sceneReads;
   private static volatile float resolvedPhysicalMax = -1f, resolvedRenderMax = -1f;
   private static Method physicalVote, renderVote, notifySpecs;
@@ -76,16 +79,22 @@ final class AdaptivePolicy {
     final String pkg;
     final int pid;
     final boolean ime, full;
+    final Rect imeBounds;
 
     Scene(String p, int process, boolean shown) {
       this(p, process, shown, false);
     }
 
     Scene(String p, int process, boolean shown, boolean fullscreen) {
+      this(p, process, shown, fullscreen, null);
+    }
+
+    Scene(String p, int process, boolean shown, boolean fullscreen, Rect bounds) {
       pkg = p;
       pid = process;
       ime = shown;
       full = fullscreen;
+      imeBounds = bounds;
     }
   }
 
@@ -363,10 +372,14 @@ final class AdaptivePolicy {
       Object keyboard = field(display, "mInputMethodWindow");
       Object attr = field(keyboard, "mAttrs");
       boolean shown;
+      Rect bounds = null;
       try {
         Object controller = XposedHelpers.callMethod(display, "getInsetsStateController");
         Object provider = XposedHelpers.callMethod(controller, "getImeSourceProvider");
         shown = Boolean.TRUE.equals(XposedHelpers.callMethod(provider, "isImeShowing"));
+        Object frame = field(field(provider, "mSource"), "mFrame");
+        if (shown && frame instanceof Rect && !((Rect) frame).isEmpty())
+          bounds = new Rect((Rect) frame);
         imeSource = "insets-provider";
       } catch (Throwable unsupported) {
         shown =
@@ -384,7 +397,7 @@ final class AdaptivePolicy {
                       == WindowManager.LayoutParams.TYPE_INPUT_METHOD
                   || ((WindowManager.LayoutParams) focusAttrs).type
                       == WindowManager.LayoutParams.TYPE_INPUT_METHOD_DIALOG))) {
-        enqueue(new Scene(pkg, pid, shown, sceneFull));
+        enqueue(new Scene(pkg, pid, shown, sceneFull, bounds));
         return;
       }
       Object owner = focus == null ? null : XposedHelpers.callMethod(focus, "getOwningPackage");
@@ -400,7 +413,8 @@ final class AdaptivePolicy {
               owner instanceof String ? (String) owner : "",
               process instanceof Number ? ((Number) process).intValue() : 0,
               shown,
-              full));
+              full,
+              bounds));
     } catch (Throwable t) {
       fault = "scene-" + t.getClass().getSimpleName();
     }
@@ -448,6 +462,7 @@ final class AdaptivePolicy {
                     IME.clear();
                     ime = false;
                     rawIme = false;
+                    imeBounds = null;
                   }
                   VideoIdlePolicy.screen(interactive);
                   recompute();
@@ -516,6 +531,8 @@ final class AdaptivePolicy {
   private static void scene(Scene s) {
     if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
     rawIme = Config.refresh("ime") && s.ime;
+    imeBounds = rawIme ? s.imeBounds : null;
+    if (rawIme) lastImeBoundsStatus = imeBounds == null ? "unavailable" : "available";
     ime = IME.observe(rawIme, SystemClock.elapsedRealtime());
     pkg = s.pkg;
     pid = s.pid;
@@ -595,6 +612,7 @@ final class AdaptivePolicy {
       IME.clear();
       ime = false;
       rawIme = false;
+      imeBounds = null;
     }
     Idle144Policy.scene(
         pkg, pid, sceneFull, interactive && !ime && !rawIme && !VideoIdlePolicy.playingVideo());
@@ -773,6 +791,10 @@ final class AdaptivePolicy {
     scheduleRateReport();
   }
 
+  static void pickerCandidateChanged() {
+    scheduleRateReport();
+  }
+
   private static String rateStatusKey() {
     return Config.rate()
             + ":"
@@ -791,6 +813,10 @@ final class AdaptivePolicy {
             + Config.animationRate()
             + ":"
             + AnimationPolicy.trackedVoteStatus()
+            + ":"
+            + Hook.adaptivePickerStatus()
+            + ":"
+            + lastImeBoundsStatus
             + ":"
             + Config.loadFault();
   }
@@ -987,6 +1013,13 @@ final class AdaptivePolicy {
     return interactive && (ime || VideoIdlePolicy.watching() || Idle144Policy.active());
   }
 
+  static boolean outsideKeyboard(float x, float y) {
+    Rect bounds = imeBounds;
+    return ime
+        && bounds != null
+        && (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom);
+  }
+
   static boolean coldAndUnrestricted() {
     try {
       PowerManager p = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
@@ -1119,6 +1152,10 @@ final class AdaptivePolicy {
         + Config.animationRate()
         + ";animationVotes="
         + AnimationPolicy.trackedVoteStatus()
+        + ";adaptivePicker="
+        + Hook.adaptivePickerStatus()
+        + ";imeBounds="
+        + lastImeBoundsStatus
         + ";configStatus="
         + Config.loadStatus()
         + ";panelRate=unverified}";

@@ -30,6 +30,10 @@ final class VideoIdlePolicy {
   private static long previousAt;
   private static volatile long snapshots, engaged;
   private static volatile double uiFps = -1, videoFps = -1;
+  private static volatile float imeTouchSlopSquared = -1;
+  private static int imePointerId = -1;
+  private static float imeTouchX, imeTouchY;
+  private static boolean imeDragging, imeTouchOutside;
 
   static void installInput(ClassLoader cl) {
     try {
@@ -61,7 +65,7 @@ final class VideoIdlePolicy {
                           && action != MotionEvent.ACTION_SCROLL
                           && action != MotionEvent.ACTION_POINTER_DOWN
                           && action != MotionEvent.ACTION_POINTER_UP) return;
-                      if (action == MotionEvent.ACTION_MOVE) AdaptivePolicy.imeScrollInteraction();
+                      updateImeScroll(e, action);
                       Idle144Policy.interaction();
                       lastInput = SystemClock.elapsedRealtime();
                       if (action == MotionEvent.ACTION_DOWN) held = true;
@@ -91,8 +95,47 @@ final class VideoIdlePolicy {
     }
   }
 
+  private static void updateImeScroll(MotionEvent e, int action) {
+    if (action == MotionEvent.ACTION_DOWN) {
+      imePointerId = e.getPointerId(0);
+      imeTouchX = e.getX(0);
+      imeTouchY = e.getY(0);
+      imeDragging = false;
+      imeTouchOutside = AdaptivePolicy.outsideKeyboard(imeTouchX, imeTouchY);
+    } else if (action == MotionEvent.ACTION_MOVE) {
+      if (!imeTouchOutside) return;
+      float slopSquared = imeTouchSlopSquared;
+      if (slopSquared < 0) {
+        AdaptivePolicy.imeScrollInteraction();
+        return;
+      }
+      int index = e.findPointerIndex(imePointerId);
+      if (imePointerId < 0 || index < 0) return;
+      float dx = e.getX(index) - imeTouchX, dy = e.getY(index) - imeTouchY;
+      if (!imeDragging && dx * dx + dy * dy > slopSquared) imeDragging = true;
+      if (imeDragging) AdaptivePolicy.imeScrollInteraction();
+    } else if (action == MotionEvent.ACTION_SCROLL) {
+      if (AdaptivePolicy.outsideKeyboard(e.getX(0), e.getY(0)))
+        AdaptivePolicy.imeScrollInteraction();
+    } else if (action == MotionEvent.ACTION_UP
+        || action == MotionEvent.ACTION_CANCEL
+        || (action == MotionEvent.ACTION_POINTER_UP
+            && e.getPointerId(e.getActionIndex()) == imePointerId)) {
+      imePointerId = -1;
+      imeDragging = false;
+      imeTouchOutside = false;
+    }
+  }
+
   static synchronized void start(Context c, Handler handler, Runnable onChanged) {
     if (io != null) return;
+    try {
+      int touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
+      if (touchSlop <= 0) throw new IllegalStateException("Invalid touch slop");
+      imeTouchSlopSquared = (float) touchSlop * touchSlop;
+    } catch (RuntimeException error) {
+      android.util.Log.w("LTPO-X-COS", "Keyboard scroll threshold unavailable", error);
+    }
     main = handler;
     changed = onChanged;
     HandlerThread t = new HandlerThread("LTPO-X-COSVideoEvidence");
