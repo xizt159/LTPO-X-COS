@@ -276,7 +276,7 @@ final class DiagnosticsPanel {
       String systemServerStatus = snapshots.getString("system_server_status", "");
       rateSummary.setText(
           rateStatusSummary(systemServerStatus)
-              + "\nLast reported: "
+              + "\n\u2022 Last reported: "
               + formatTime(snapshots.getString("system_server_at", "")));
       for (int i = 0; i < REPORT_SOURCES.length; i++) {
         String source = REPORT_SOURCES[i];
@@ -297,31 +297,31 @@ final class DiagnosticsPanel {
   }
 
   private String rateStatusSummary(String status) {
-    return "Requested default maximum: "
+    return "\u2022 Requested default maximum: "
         + rateLabel(rateStatusField(status, "requestedDefaultMax"))
-        + "\nApp policy rate: "
+        + "\n\u2022 App policy rate: "
         + rateLabel(rateStatusField(status, "effectiveAppRate"))
-        + "\nLTPO-X policy cap: "
+        + "\n\u2022 LTPO-X policy cap: "
         + rateLabel(rateStatusField(status, "systemPolicyCap"))
-        + "\nLTPO-X cap source: "
+        + "\n\u2022 LTPO-X cap source: "
         + rateStatusField(status, "capReason")
-        + "\nLast resolved maximum rates (physical/render): "
+        + "\n\u2022 Last resolved maximum rates (physical/render): "
         + rateLabel(rateStatusField(status, "resolvedPhysicalMax"))
         + " / "
         + rateLabel(rateStatusField(status, "resolvedRenderMax"))
-        + "\nConfigured animation rate: "
+        + "\n\u2022 Configured animation rate: "
         + rateLabel(rateStatusField(status, "animationRate"))
-        + "\nModified animation votes: "
+        + "\n\u2022 Modified animation votes: "
         + rateStatusField(status, "animationVotes")
-        + "\nLast observed adaptive app picker (may be stale): "
+        + "\n\u2022 Last observed adaptive app picker (may be stale): "
         + rateStatusField(status, "adaptivePicker")
-        + "\nLast observed keyboard bounds (may be stale): "
+        + "\n\u2022 Last observed keyboard bounds (may be stale): "
         + rateStatusField(status, "imeBounds")
-        + "\nConfiguration: "
+        + "\n\u2022 Configuration: "
         + rateStatusField(status, "configStatus")
-        + "\nVendor app vote: "
+        + "\n\u2022 Vendor app vote: "
         + rateStatusField(status, "vendorAppRequest")
-        + "\nPanel rate: "
+        + "\n\u2022 Panel rate: "
         + ("unverified".equals(rateStatusField(status, "panelRate"))
             ? "Unverified"
             : rateStatusField(status, "panelRate"));

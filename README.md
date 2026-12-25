@@ -15,9 +15,9 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 
 ## Interface
 
-- The bottom dock switches between **Display**, **AOD**, **Diagnostics**, and **Profiles**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
+- The bottom dock switches between **Display**, **AOD**, **Diagnostics**, and **Profile**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
 - On Android 12 and newer, Material You colors follow the system's wallpaper-derived palette. Older Android versions use the standard LTPO-X palette. The opaque dock has a darkened tint; on Android 12 and newer its static fade does not blur underlying content.
-- The **Profiles** tab shows the active profile and, when settings are unsaved, their changed values. A dot on the dock tab indicates unsaved changes; switching profiles requires confirmation. **Save Current** stores settings in Custom, including AOD and the display master switch. Battery and Performance preserve settings outside their display presets. Per-app selections in system settings and the Android refresh-rate overlay are not saved in profiles.
+- The **Profile** tab shows the active profile and, when settings are unsaved, their changed values and **Save Current** button. A dot on the dock tab indicates unsaved changes; switching profiles requires confirmation. Saving stores settings in Custom, including AOD and the display master switch. Battery and Performance preserve settings outside their display presets. Per-app selections in system settings and the Android refresh-rate overlay are not saved in profiles.
 - **Diagnostics** shows the latest rate status and sanitized System server, SystemUI, and OPlus AOD reports. Tap populated card headings to expand or collapse them, or use **Refresh** to reload snapshots. Missing reports and read errors are shown in the cards.
 
 ## Display and refresh rate

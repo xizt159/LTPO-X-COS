@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Refresh the interface with Material You colors on Android 12 and newer, collapsible profile and Diagnostics cards, and Display, AOD, Diagnostics, and Profiles dock tabs. Profiles shows unsaved changes and their current values, with a dock indicator. The opaque tinted dock uses a static fade rather than live blur and blocks touches to controls underneath.
+- Refresh the interface with Material You colors on Android 12 and newer, collapsible Diagnostics cards, and Display, AOD, Diagnostics, and Profile dock tabs. Profile shows unsaved changes and their current values, with a dock indicator. The opaque tinted dock uses a static fade rather than live blur and blocks touches to controls underneath.
 - Move Reapply to the Display tab and simplify the header actions.
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
 - Reduce idle sampling during sustained static content at 144 Hz.

@@ -267,7 +267,7 @@ public final class MainActivity extends Activity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     diagnostics = new DiagnosticsPanel(this, b);
-    profiles = new ProfilesPanel(this, b);
+    profiles = new ProfilesPanel(this);
     if (b != null) {
       tab = b.getInt("tab");
     }
@@ -279,7 +279,6 @@ public final class MainActivity extends Activity {
   protected void onSaveInstanceState(Bundle b) {
     super.onSaveInstanceState(b);
     b.putInt("tab", tab);
-    profiles.saveState(b);
     diagnostics.saveState(b);
   }
 
@@ -559,7 +558,7 @@ public final class MainActivity extends Activity {
       item.setSelected(tab == i);
       item.setContentDescription(
           (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display"
-              : i == 2 ? "Diagnostics" : "Profiles")
+              : i == 2 ? "Diagnostics" : "Profile")
               + (tab == i ? ", selected" : ""));
       ImageView icon = new ImageView(this);
       icon.setImageDrawable(new NavigationIcon(i, tab == i ? colors.onAccent : muted));
@@ -578,7 +577,7 @@ public final class MainActivity extends Activity {
         iconFrame.addView(profileDot, dotParams);
       }
       TextView label =
-          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Diagnostics" : "Profiles", 12,
+          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Diagnostics" : "Profile", 12,
               tab == i ? ink : muted);
       label.setGravity(Gravity.CENTER);
       label.setSingleLine(true);
@@ -603,7 +602,7 @@ public final class MainActivity extends Activity {
     boolean unsaved = hasUnsavedProfileChanges();
     profileDot.setVisibility(unsaved ? View.VISIBLE : View.INVISIBLE);
     profileTab.setContentDescription(
-        "Profiles" + (tab == 3 ? ", selected" : "") + (unsaved ? ", unsaved changes" : ""));
+        "Profile" + (tab == 3 ? ", selected" : "") + (unsaved ? ", unsaved changes" : ""));
   }
 
   private LinearLayout headerAction(String label) {
@@ -1081,7 +1080,7 @@ public final class MainActivity extends Activity {
     write(b);
   }
 
-  static final class ExpandMoreIcon extends Drawable {
+  private static final class ExpandMoreIcon extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     ExpandMoreIcon(int color) {
