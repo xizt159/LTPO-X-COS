@@ -3,8 +3,8 @@
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS.
 
 On Android 12 and newer, the interface uses the system's wallpaper-derived colors; older versions use the standard LTPO-X palette.
-The dock uses a neutral tint and a fading backdrop blur on Android 12 and newer; when hardware blur
-is unavailable, its background is opaque.
+The dock uses a background-matched tint and a fading backdrop blur on Android 12 and newer; when
+hardware blur is unavailable, its background is opaque.
 
 **Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
 

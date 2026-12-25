@@ -28,7 +28,8 @@ final class GlassDockBackdrop extends FrameLayout {
   private final int[] sourceLocation = new int[2];
   private final int[] viewportLocation = new int[2];
   private final int[] dockLocation = new int[2];
-  private final ViewTreeObserver.OnScrollChangedListener scrollListener = this::invalidate;
+  private final View.OnScrollChangeListener scrollListener =
+      (view, x, y, oldX, oldY) -> invalidate();
   private final ViewTreeObserver.OnGlobalLayoutListener layoutListener = this::invalidate;
   private final ViewTreeObserver.OnPreDrawListener drawListener;
 
@@ -61,7 +62,7 @@ final class GlassDockBackdrop extends FrameLayout {
   protected void onAttachedToWindow() {
     super.onAttachedToWindow();
     ViewTreeObserver observer = source.getViewTreeObserver();
-    observer.addOnScrollChangedListener(scrollListener);
+    viewport.setOnScrollChangeListener(scrollListener);
     observer.addOnGlobalLayoutListener(layoutListener);
     observer.addOnPreDrawListener(drawListener);
   }
@@ -70,10 +71,10 @@ final class GlassDockBackdrop extends FrameLayout {
   protected void onDetachedFromWindow() {
     ViewTreeObserver observer = source.getViewTreeObserver();
     if (observer.isAlive()) {
-      observer.removeOnScrollChangedListener(scrollListener);
       observer.removeOnGlobalLayoutListener(layoutListener);
       observer.removeOnPreDrawListener(drawListener);
     }
+    viewport.setOnScrollChangeListener(null);
     backdrop.discardDisplayList();
     super.onDetachedFromWindow();
   }
@@ -107,6 +108,7 @@ final class GlassDockBackdrop extends FrameLayout {
       canvas.translate(-blurPadding, -blurPadding);
       canvas.drawRenderNode(backdrop);
       canvas.restoreToCount(save);
+      canvas.drawColor(UiColors.alpha(background, 0x66));
       canvas.drawRect(0, 0, getWidth(), getHeight(), fadePaint);
       canvas.restoreToCount(layer);
     }
