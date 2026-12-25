@@ -87,6 +87,35 @@ public final class Hook implements IXposedHookLoadPackage {
 
   private static volatile Object lastDc;
   private static volatile int lastDcRequested = -1;
+  private static volatile AdaptivePickerObservation adaptivePickerObservation;
+
+  private static final class AdaptivePickerObservation {
+    final String policy;
+    final int candidate;
+
+    AdaptivePickerObservation(String policy, int candidate) {
+      this.policy = policy;
+      this.candidate = candidate;
+    }
+  }
+
+  private static void observeAdaptivePicker(String policy, int candidate) {
+    AdaptivePickerObservation previous = adaptivePickerObservation;
+    if (previous != null && previous.candidate == candidate && previous.policy.equals(policy))
+      return;
+    adaptivePickerObservation = new AdaptivePickerObservation(policy, candidate);
+    AdaptivePolicy.pickerCandidateChanged();
+  }
+
+  static String adaptivePickerStatus() {
+    AdaptivePickerObservation observation = adaptivePickerObservation;
+    if (observation == null) return "not observed";
+    for (Map.Entry<Integer, Integer> entry : rateIds.entrySet())
+      if (entry.getValue() == observation.candidate)
+        return observation.policy + ", candidate " + entry.getKey() + " Hz (ID "
+            + observation.candidate + ")";
+    return observation.policy + ", candidate ID " + observation.candidate + " (unmapped)";
+  }
 
   static void configurationChanged() {
     Object dc = lastDc;
@@ -381,6 +410,14 @@ public final class Hook implements IXposedHookLoadPackage {
               AppProfiles.Rule appRule = Config.profile(selectedPkg);
               if (appRule != null) {
                 if (!Config.foregroundOwner(selectedPkg)) return;
+                if (appRule.explicit()
+                    && !appRule.fixed()
+                    && !"com.ltpoxcos".equals(selectedPkg)
+                    && !"com.android.settings".equals(selectedPkg)
+                    && !AdaptivePolicy.isLauncherPackage(selectedPkg)
+                    && !AdaptivePolicy.activeRequest()
+                    && !AdaptivePolicy.hasSpecialRateFor(selectedPkg))
+                  observeAdaptivePicker(appRule.mode.equals("follow") ? "follow" : "variable", picked);
                 if (appRule.explicit()
                     && (appRule.fixed() || AdaptivePolicy.hasSpecialRateFor(selectedPkg))
                     && (picked == 1 || picked == 2 || picked == 3 || picked == 4 || picked == 7))

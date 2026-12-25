@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## v1.0.6 — 2026-12-23
 
 ### Added
@@ -10,10 +8,15 @@
 
 ### Changed
 
+- Refresh the interface with Material You colors on Android 12 and newer, collapsible Diagnostics cards, and Display, AOD, Diagnostics, and Profile dock tabs. Profile shows unsaved changes and their current values, with a dock indicator. The opaque tinted dock uses a static fade rather than live blur and blocks touches to controls underneath.
+- Move Reapply to the Profile tab and simplify the header actions.
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
 - Reduce idle sampling during sustained static content at 144 Hz.
+- Confirm compatible passive video with a shorter initial sampling interval, and back off repeated missing evidence up to four seconds. Interaction, scene, and playback changes can prompt earlier checks.
+- Avoid video-specific scheduling when ineligible and skip unchanged system refresh-setting writes on configuration reload.
 - Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.
 - Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
+- Include in-app display, AOD, and master-switch settings in Custom profiles and unsaved-change tracking, while keeping per-app system selections and the Android refresh-rate overlay separate.
 
 ### Fixed
 
@@ -21,6 +24,7 @@
 - Serialize configuration loads to prevent an older snapshot from replacing newer settings.
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
 - Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
+- Allow recognized animation requests to reach the thermal-vote check when the current thermal vote predates hook installation; unknown or restrictive thermal state still prevents rewriting.
 
 ### Release
 

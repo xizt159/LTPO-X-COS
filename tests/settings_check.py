@@ -6,7 +6,8 @@ t=ast.parse((r/'tests/provider_check.py').read_text(encoding='utf-8'));files=ast
 files.pop('com/ltpoxcos/xp/XposedHelpers.java')
 files['android/content/SharedPreferences.java']=files['android/content/SharedPreferences.java'].replace('public Editor edit(){return new Editor();}', 'public boolean contains(String k){return map.containsKey(k);}public Editor edit(){return new Editor();}')
 files['android/content/ContentResolver.java']='''package android.content;import java.util.*;public class ContentResolver {public int notifications;public android.os.Bundle response;public android.os.Bundle modeState=new android.os.Bundle();public Map<String,String> values=new HashMap<>();public ContentResolver(){modeState.putBoolean("active",false);}public android.os.Bundle call(android.net.Uri u,String m,String arg,android.os.Bundle b){if(!"refresh_mode_state".equals(m))return response;if("read".equals(arg))return new android.os.Bundle(modeState);if("save".equals(arg)){if(!modeState.getBoolean("active")){modeState=new android.os.Bundle(b);modeState.putBoolean("active",true);}return new android.os.Bundle(modeState);}if("clear".equals(arg)){modeState=new android.os.Bundle();modeState.putBoolean("active",false);return android.os.Bundle.EMPTY;}throw new IllegalArgumentException(arg);}public void registerContentObserver(android.net.Uri u,boolean n,android.database.ContentObserver o){}public void notifyChange(android.net.Uri u,Object o){notifications++;}}'''
-files['android/provider/Settings.java']='''package android.provider;public final class Settings {public static final class System {public static String getString(android.content.ContentResolver r,String k){return r.values.get(k);}public static boolean putString(android.content.ContentResolver r,String k,String v){if(v==null)r.values.remove(k);else r.values.put(k,v);return true;}}}'''
+files['android/content/ContentResolver.java']=files['android/content/ContentResolver.java'].replace('public void notifyChange(android.net.Uri u,Object o){', 'public void notifyChange(android.net.Uri u,Object o,int flags){notifyChange(u,o);}public void notifyChange(android.net.Uri u,Object o){')
+files['android/provider/Settings.java']='''package android.provider;public final class Settings {public static final class System {public static int writes;public static String getString(android.content.ContentResolver r,String k){return r.values.get(k);}public static boolean putString(android.content.ContentResolver r,String k,String v){writes++;if(v==null)r.values.remove(k);else r.values.put(k,v);return true;}}}'''
 files['android/os/UserHandle.java']='package android.os;public class UserHandle {public static final int USER_CURRENT=-2;}'
 files['android/util/Log.java']='package android.util;public class Log {public static int e(String t,String m,Throwable e){return 0;}public static int w(String t,String m,Throwable e){return 0;}}'
 files['android/content/Context.java']=files['android/content/Context.java'].replace('public class Context {','public class Context {public Resources getResources(){return new Resources();}public static class Resources {public Configuration getConfiguration(){return new Configuration();}}public static class Configuration {public Locales getLocales(){return new Locales();}}public static class Locales {public java.util.Locale get(int n){return java.util.Locale.ENGLISH;}}')
@@ -37,15 +38,22 @@ public class RefreshModePolicyTest {
         yes(resolver.values.get("peak_refresh_rate").equals("165.0"));
         yes(resolver.values.get("user_refresh_rate").equals("165"));
         yes(resolver.modeState.getBoolean("active"));
+        yes(android.provider.Settings.System.writes == 2);
+        RefreshModePolicy.sync(context, true);
+        yes(android.provider.Settings.System.writes == 2);
 
         resolver.values.put("peak_refresh_rate", "90.0");
         RefreshModePolicy.sync(context, true);
         yes(resolver.modeState.getString("peak", "").equals("120.0"));
         yes(resolver.values.get("peak_refresh_rate").equals("165.0"));
+        yes(android.provider.Settings.System.writes == 3);
         RefreshModePolicy.sync(context, false);
         yes(resolver.values.get("peak_refresh_rate").equals("120.0"));
         yes(resolver.values.get("user_refresh_rate").equals("120"));
         yes(!resolver.modeState.getBoolean("active"));
+        yes(android.provider.Settings.System.writes == 5);
+        RefreshModePolicy.sync(context, false);
+        yes(android.provider.Settings.System.writes == 5);
 
         resolver.values.clear();
         RefreshModePolicy.sync(context, true);

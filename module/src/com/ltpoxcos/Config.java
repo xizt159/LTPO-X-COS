@@ -93,6 +93,7 @@ final class Config {
   private static final List<Runnable> listeners = new ArrayList<>();
   private static final List<Runnable> shadeListeners = new ArrayList<>();
   private static final List<Runnable> loadStatusListeners = new ArrayList<>();
+  private static final Object LOAD_LOCK = new Object();
 
   static boolean defaultOn(String key) {
     for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return DEFAULTS[i];
@@ -254,11 +255,11 @@ final class Config {
     loadStatusListeners.add(r);
   }
 
-  static synchronized void init(Context c) {
+  static void init(Context c) {
     initialize(c, false);
   }
 
-  static synchronized void initForSystemServer(Context c) {
+  static void initForSystemServer(Context c) {
     initialize(c, true);
   }
 
@@ -268,73 +269,93 @@ final class Config {
       throw new IllegalStateException("Configuration loader is unavailable");
   }
 
+  static void requestReapply(Context context) {
+    context.getContentResolver().notifyChange(URI, null, 0);
+  }
+
   private static void initialize(Context c, boolean loadImmediately) {
     if (c == null) return;
-    if (context == null) {
-      Context application = c.getApplicationContext();
-      context = application == null ? c : application;
-    }
-    if (handler == null) {
-      HandlerThread t = new HandlerThread("UnifiedDisplayConfig");
-      t.start();
-      handler = new Handler(t.getLooper());
-    }
-    if (!observerRegistered) {
-      context
-          .getContentResolver()
-          .registerContentObserver(
-              URI,
-              true,
-              new ContentObserver(handler) {
-                @Override
-                public void onChange(boolean self) {
-                  load();
-                }
+    synchronized (Config.class) {
+      if (context == null) {
+        Context application = c.getApplicationContext();
+        context = application == null ? c : application;
+      }
+      if (handler == null) {
+        HandlerThread t = new HandlerThread("UnifiedDisplayConfig");
+        t.start();
+        handler = new Handler(t.getLooper());
+      }
+      if (!observerRegistered) {
+        context
+            .getContentResolver()
+            .registerContentObserver(
+                URI,
+                true,
+                new ContentObserver(handler) {
+                  @Override
+                  public void onChange(boolean self) {
+                    load();
+                  }
 
-                @Override
-                public void onChange(boolean self, Uri uri) {
-                  if (SHADE_URI.equals(uri)) loadShade();
-                  else load();
-                }
-              });
-      observerRegistered = true;
+                  @Override
+                  public void onChange(boolean self, Uri uri) {
+                    if (SHADE_URI.equals(uri)) loadShade();
+                    else load();
+                  }
+                });
+        observerRegistered = true;
+      }
     }
     if (loadImmediately) load();
     else if (!handler.post(Config::load))
       throw new IllegalStateException("Configuration loader is unavailable");
   }
 
-  private static synchronized void load() {
+  private static void load() {
     try {
-      Bundle next = context.getContentResolver().call(URI, "read", null, null);
-      if (next == null) throw new IllegalStateException("Configuration unavailable");
-      previewProfiles(next);
-      successfulLoads++;
-      loadFault = "none";
+      synchronized (LOAD_LOCK) {
+        Bundle next = context.getContentResolver().call(URI, "read", null, null);
+        if (next == null) throw new IllegalStateException("Configuration unavailable");
+        synchronized (Config.class) {
+          previewProfiles(next);
+          successfulLoads++;
+          loadFault = "none";
+        }
+      }
       notifyListeners(listeners);
     } catch (Throwable error) {
       loadFailed(error);
     }
   }
 
-  private static synchronized void loadShade() {
+  private static void loadShade() {
     try {
-      Bundle state = context.getContentResolver().call(URI, "shade_read", null, null);
-      if (state == null) throw new IllegalStateException("Shade state unavailable");
-      boolean open = state.getBoolean("open");
-      if (values.getBoolean("shade_open", false) != open) {
-        Bundle next = new Bundle(values);
-        next.putBoolean("shade_open", open);
-        values = next;
-        notifyListeners(shadeListeners);
+      boolean changed = false;
+      synchronized (LOAD_LOCK) {
+        Bundle state = context.getContentResolver().call(URI, "shade_read", null, null);
+        if (state == null) throw new IllegalStateException("Shade state unavailable");
+        boolean open = state.getBoolean("open");
+        synchronized (Config.class) {
+          if (values.getBoolean("shade_open", false) != open) {
+            Bundle next = new Bundle(values);
+            next.putBoolean("shade_open", open);
+            values = next;
+            changed = true;
+          }
+        }
       }
+      if (changed) notifyListeners(shadeListeners);
     } catch (Throwable error) {
       loadFailed(error);
     }
   }
 
   private static void notifyListeners(List<Runnable> source) {
-    for (Runnable r : new ArrayList<>(source))
+    List<Runnable> copy;
+    synchronized (Config.class) {
+      copy = new ArrayList<>(source);
+    }
+    for (Runnable r : copy)
       try {
         r.run();
       } catch (Throwable error) {
@@ -343,22 +364,24 @@ final class Config {
   }
 
   private static void loadFailed(Throwable error) {
-    failedLoads++;
-    loadFault = error.getClass().getSimpleName();
+    synchronized (Config.class) {
+      failedLoads++;
+      loadFault = error.getClass().getSimpleName();
+      // A provider unavailable during early boot must not leave system_server on defaults forever.
+      if (handler != null && !retryPending) {
+        retryPending = true;
+        handler.postDelayed(
+            () -> {
+              synchronized (Config.class) {
+                retryPending = false;
+              }
+              load();
+            },
+            Math.min(30000L, 1000L << Math.min(5, failedLoads)));
+      }
+    }
     android.util.Log.w("LTPO-X-COS", "Configuration load failed", error);
     notifyListeners(loadStatusListeners);
-    // A provider unavailable during early boot must not leave system_server on defaults forever.
-    if (handler != null && !retryPending) {
-      retryPending = true;
-      handler.postDelayed(
-          () -> {
-            synchronized (Config.class) {
-              retryPending = false;
-            }
-            load();
-          },
-          Math.min(30000L, 1000L << Math.min(5, failedLoads)));
-    }
   }
 
   static void bootstrap(ClassLoader cl) {

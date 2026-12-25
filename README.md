@@ -13,21 +13,30 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 - Requires a rooted device with an Xposed-compatible runtime that supports modern libxposed API 102. Magisk or KernelSU alone is not a substitute for that runtime.
 - The module changes Android/OEM Java behavior; it does not install panel timings or modify the kernel.
 
+## Interface
+
+- The bottom dock switches between **Display**, **AOD**, **Diagnostics**, and **Profile**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
+- On Android 12 and newer, Material You colors follow the system's wallpaper-derived palette. Older Android versions use the standard LTPO-X palette. The opaque dock has a darkened tint; on Android 12 and newer its static fade does not blur underlying content.
+- The **Profile** tab shows the active profile and, when settings are unsaved, their changed values and **Save Current** button. A dot on the dock tab indicates unsaved changes; switching profiles requires confirmation. Saving stores settings in Custom, including AOD and the display master switch. Battery and Performance preserve settings outside their display presets. Per-app selections in system settings and the Android refresh-rate overlay are not saved in profiles.
+- **Diagnostics** shows the latest rate status and sanitized System server, SystemUI, and OPlus AOD reports. Tap populated card headings to expand or collapse them, or use **Refresh** to reload snapshots. Missing reports and read errors are shown in the cards.
+
 ## Display and refresh rate
 
 | Feature                   | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Profile                   | One-tap **Battery** (120 Hz max, active camera and notification shade capped at 90 Hz, supported animations capped at 90 Hz, 1 Hz idle, safe caps on) or **Performance** (165 Hz, animations at 165 Hz) preset. Manual edits switch to Custom; **Save Current** stores a restorable Custom profile, and selecting it restores the saved settings.                                                                                                                    |
+| Profile                   | One-tap **Battery** (120 Hz max, active camera and notification shade capped at 90 Hz, supported animations capped at 90 Hz, 1 Hz idle, safe caps on) or **Performance** (165 Hz, animations at 165 Hz) preset. Manual edits switch to Custom; **Save Current** stores a restorable Custom profile, and selecting it restores the saved settings. Unsaved profile changes are highlighted and confirmed before switching.                                            |
 | Default maximum           | Choose 60, 90, 120, 144, or 165 Hz; 185 Hz is offered when supported by the device. Applies to apps without a more specific rate; explicit per-app/surface/launcher/animation rates can exceed it. LTPO can still lower the rate while idle.                                                                                                                                                                                                                         |
 | System display setting    | Enabling Display adjustments selects High (165 Hz); disabling it restores the prior setting. This does not guarantee every app renders at 165 fps; firmware app limits and frame pacing may still lower it.                                                                                                                                                                                                                                                          |
 | Battery Saver cap         | Optional 60 Hz maximum while the device's own Battery Saver is active; adaptive LTPO idle remains available.                                                                                                                                                                                                                                                                                                                                                         |
 | Surface & animation rates | Independent rates for the lock screen, actively used camera, notification shade, and home launcher. Camera limiting follows Android's camera-active signal in the fullscreen foreground app, so camera settings pages are not capped when the sensor is idle; compatible in-app cameras are included. Explicit selections can exceed the default maximum; the lock-screen rate is held for wake and 900 ms after unlock. Always-On Display remains phone-controlled. |
 | Adaptive idle             | 60/90/120/144 Hz modes can reach 1 Hz when firmware permits. At 165 Hz, the idle floor varies by firmware (about 33–55 Hz). The 144-to-1 Hz path remains experimental.                                                                                                                                                                                                                                                                                               |
 | Animation rate            | Off or a 60/90/120/144/165 Hz ceiling for supported launcher/transition animations. Can exceed default max; active surface/app, Battery Saver, and thermal limits still constrain it.                                                                                                                                                                                                                                                                                |
-| Other controls            | Low-brightness idle, recognized idle tables, shorter idle timeout, passive-video ceiling, and fixed interaction rate. The keyboard's 60 Hz ceiling lifts during scrolling, returns after 500 ms idle, and releases 100 ms after the keyboard hides.                                                                                                                                                                                                                  |
+| Other controls            | Low-brightness idle, recognized idle tables, shorter idle timeout, passive-video ceiling, and fixed interaction rate. The keyboard's 60 Hz ceiling lifts for page scrolling outside the keyboard, returns after 500 ms idle, and releases 100 ms after the keyboard hides. If keyboard bounds are unavailable, it stays capped while the keyboard is detected.                                                                                                       |
 
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
 During sustained static content, the experimental 144 Hz idle path samples less often; touch still immediately releases its idle cap.
+Passive video needs a playing session and compatible visible video evidence (Google Photos also supports sessionless playback). After two seconds without input, a second sample can confirm playback after 500 ms. Missing evidence is retried at increasing intervals up to four seconds; touch, scene, or playback-state changes can prompt an earlier check. Some apps or video surfaces may not be recognized.
+Unchanged system refresh settings are not rewritten on configuration reload.
 
 ### Experimental OnePlus 15 transitions
 
@@ -64,6 +73,9 @@ The AOD section has an independent master switch.
 | Battery-only status         | Shows the battery percentage instead of the full AOD status bar.         |
 
 Availability depends on the device's native AOD implementation.
+Brightness sliders use 10-unit steps (including their exact endpoints); the multiplier defaults to
+100% and uses 10% steps plus its 25% minimum. Each slider shows its default; existing saved values
+are retained.
 
 ## Installation
 
@@ -74,7 +86,7 @@ Availability depends on the device's native AOD implementation.
 5. LTPO-X manages the selected maximum regardless of the system refresh mode.
 6. To apply a notification-shade rate, optionally enable **LTPO-X - Notification shade** in Android Accessibility settings. It checks system-window metadata only and does not read notifications.
 
-The in-app **Restart scopes** action requires root and does not reload `system_server`; it does not replace a full reboot after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
+The in-app **Restart scopes** action requires root and requests a restart of running Settings, SystemUI, and OPlus AOD processes. Launcher-related policies run in `system_server`, which the action does not restart; a full reboot is still required after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
 
 ## Test builds and releases
 
@@ -93,9 +105,13 @@ The in-app **Restart scopes** action requires root and does not reload `system_s
 
 ## Reporting issues
 
-Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. The app's **Diagnostics** view shows the latest sanitized hook-status snapshots without reading system logcat. Do not publish private device dumps, account data, or signing keys.
+Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. The **Diagnostics** dock tab shows the latest sanitized hook-status snapshots without reading system logcat; tap a card heading to expand it. Do not publish private device dumps, account data, or signing keys.
 
-Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening Diagnostics can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
+Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening LTPO-X can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
+
+The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
+
+Under **Profile → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
 
 Diagnostics reports the experimental dynamic-frame adapter as `disabled-safety`; the corresponding
 fingerprint handoff is inactive.

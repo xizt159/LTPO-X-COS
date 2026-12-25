@@ -12,6 +12,13 @@ public class FocusSceneTest {
   DisplayContent.Task.multi=true;XposedBridge.call(focus,display,0,true,0);settle();yes(!(Boolean)get("sceneFull"));yes(Config.effectiveRate()==165);DisplayContent.Task.multi=false;
   window.pkg="com.android.chrome";XposedBridge.call(focus,display,0,true,0);settle();yes(Config.effectiveRate()==120);window.mAttrs.type=2011;XposedBridge.call(focus,display,0,true,0);settle();yes(Config.effectiveRate()==120&&(Boolean)get("sceneFull"));window.mAttrs.type=0;
   window.pkg="com.test.unconfigured";XposedBridge.call(focus,display,0,true,0);settle();yes(Config.effectiveRate()==165&&(Integer)get("cap")==165);
+  Config.flags.put("ime",true);display.provider.shown=true;XposedBridge.call(focus,display,0,true,0);settle();
+  yes(get("imeBounds")!=null);yes(get("lastImeBoundsStatus").equals("available"));
+  display.provider.mSource.mFrame.top=500;
+  yes(((android.graphics.Rect)get("imeBounds")).top==200);
+  display.provider.mSource.mFrame=new android.graphics.Rect(0,0,0,0);
+  XposedBridge.call(focus,display,0,true,0);settle();yes(get("imeBounds")==null);yes(get("lastImeBoundsStatus").equals("unavailable"));
+  display.provider.shown=false;XposedBridge.call(focus,display,0,true,0);settle();yes(get("imeBounds")==null);
   PowerManager.interactive=false;XposedBridge.call(focus,display,0,true,0);settle();yes((Integer)get("cap")==0);
   System.out.println("PASS "+checks+" native focus-event / no-surface-traversal / coalescing / split-screen / keyboard owner / screen-off assertions");
  }
