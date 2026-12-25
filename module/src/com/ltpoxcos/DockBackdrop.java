@@ -15,7 +15,7 @@ final class DockBackdrop extends FrameLayout {
   DockBackdrop(Context context, int background) {
     super(context);
     int inset = ScreenLayout.horizontalInset(context);
-    int fadeHeight = Build.VERSION.SDK_INT >= 31 ? ScreenLayout.dp(context, 40) : 0;
+    int fadeHeight = Build.VERSION.SDK_INT >= 31 ? ScreenLayout.dp(context, 32) : 0;
     setPadding(inset, fadeHeight, inset, ScreenLayout.dp(context, 8));
     if (fadeHeight > 0) {
       int tint = UiColors.dockBackground(background);

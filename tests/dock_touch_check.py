@@ -88,9 +88,11 @@ files = {
                 Context context = new Context();
                 Build.VERSION.SDK_INT=31;
                 DockBackdrop dock = new DockBackdrop(context, 0xff101214);
-                check(!dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, 39)),
+                int dockTop = dock.getPaddingTop();
+                check(dockTop > 0, "the fade must leave space above the dock");
+                check(!dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, dockTop - 1)),
                         "fade above the dock must allow touches through");
-                check(dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, 40)),
+                check(dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, dockTop)),
                         "the dock's top edge must block touches");
                 check(dock.onTouchEvent(event(MotionEvent.ACTION_DOWN, 100)),
                         "the dock and its bottom padding must block touches");
