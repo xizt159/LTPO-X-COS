@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.os.Build;
 
 final class UiColors {
+  static final int DOCK_SHADE = 0x14000000;
   final int background, card, text, muted, divider, accent, onAccent;
   final int accentContainer, onAccentContainer;
 
@@ -72,5 +73,13 @@ final class UiColors {
 
   static int alpha(int color, int alpha) {
     return (color & 0x00ffffff) | (alpha << 24);
+  }
+
+  static int dockBackground(int background) {
+    int scale = 255 - Color.alpha(DOCK_SHADE);
+    return Color.rgb(
+        (Color.red(background) * scale + 127) / 255,
+        (Color.green(background) * scale + 127) / 255,
+        (Color.blue(background) * scale + 127) / 255);
   }
 }

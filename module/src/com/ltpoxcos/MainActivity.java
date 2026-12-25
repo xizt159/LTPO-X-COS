@@ -527,13 +527,7 @@ public final class MainActivity extends Activity {
             : new FrameLayout(this);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
-    GradientDrawable dock =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            Build.VERSION.SDK_INT >= 31
-                ? new int[] {UiColors.alpha(bg, 0x80), UiColors.alpha(bg, 0x99)}
-                : new int[] {bg, bg});
-    dock.setCornerRadius(dp(28));
+    GradientDrawable dock = shape(UiColors.dockBackground(bg), 28);
     dock.setStroke(
         dp(1),
         dark ? 0x55ffffff : 0x33000000);

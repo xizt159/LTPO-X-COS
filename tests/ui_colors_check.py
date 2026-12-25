@@ -18,7 +18,14 @@ constants = "".join(f"public static final int {name}={index + 1};" for index, na
 files = {
     "android/R.java": f"package android; public final class R {{ public static class color {{{constants}}} }}",
     "android/os/Build.java": "package android.os; public class Build { public static class VERSION { public static int SDK_INT; }}",
-    "android/graphics/Color.java": "package android.graphics; public class Color { public static final int WHITE=0xffffffff; }",
+    "android/graphics/Color.java": """package android.graphics; public class Color {
+        public static final int WHITE=0xffffffff;
+        public static int alpha(int c){return c>>>24;}
+        public static int red(int c){return (c>>>16)&255;}
+        public static int green(int c){return (c>>>8)&255;}
+        public static int blue(int c){return c&255;}
+        public static int rgb(int r,int g,int b){return 0xff000000|(r<<16)|(g<<8)|b;}
+    }""",
     "android/content/res/Configuration.java": (
         "package android.content.res; public class Configuration { "
         "public static final int UI_MODE_NIGHT_MASK=0x30, UI_MODE_NIGHT_YES=0x20; public int uiMode; }"
@@ -61,6 +68,9 @@ public class UiColorsTest {
     context.offset = 100;
     check(!light.samePalette(UiColors.from(context)));
     check(UiColors.alpha(0xff123456, 0x66) == 0x66123456);
+    check(UiColors.dockBackground(0xfff3f5f7) == 0xffe0e2e4);
+    check(UiColors.dockBackground(0xff101214) == 0xff0f1112);
+    check(UiColors.dockBackground(0x00000000) == 0xff000000);
     System.out.println("PASS dynamic palette, legacy fallback and palette changes");
   }
 }

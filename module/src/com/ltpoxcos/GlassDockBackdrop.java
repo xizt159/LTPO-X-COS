@@ -37,7 +37,7 @@ final class GlassDockBackdrop extends FrameLayout {
     this.background = background;
     setWillNotDraw(false);
     int inset = ScreenLayout.horizontalInset(context);
-    int fadeHeight = ScreenLayout.dp(context, 40);
+    int fadeHeight = ScreenLayout.dp(context, 56);
     setPadding(inset, fadeHeight, inset, ScreenLayout.dp(context, 8));
     basePaint.setColor(background);
     fadePaint.setShader(
@@ -49,9 +49,9 @@ final class GlassDockBackdrop extends FrameLayout {
           if (viewport.isDirty()) invalidate();
           return true;
         };
-    blurPadding = ScreenLayout.dp(context, 48);
+    blurPadding = ScreenLayout.dp(context, 56);
     cornerRadius = ScreenLayout.dp(context, 28);
-    float radius = ScreenLayout.dp(context, 28);
+    float radius = ScreenLayout.dp(context, 32);
     backdrop.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
   }
 
@@ -102,6 +102,7 @@ final class GlassDockBackdrop extends FrameLayout {
       canvas.drawRenderNode(backdrop);
       canvas.restoreToCount(save);
       canvas.drawColor(UiColors.alpha(background, 0x66));
+      canvas.drawColor(UiColors.DOCK_SHADE);
       canvas.drawRect(0, 0, getWidth(), getHeight(), fadePaint);
       canvas.restoreToCount(layer);
     }
