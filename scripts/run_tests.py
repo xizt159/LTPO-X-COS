@@ -42,6 +42,10 @@ def main():
         ["java", "-cp", str(output), "com.ltpoxcos.RefreshRateOverlayTest"],
         check=True,
     )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "ui_colors_check.py"), str(output / "ui-colors")],
+        check=True,
+    )
 
 
 if __name__ == "__main__":

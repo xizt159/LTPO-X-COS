@@ -2,6 +2,8 @@
 
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS.
 
+On Android 12 and newer, the interface uses the system's wallpaper-derived colors; older versions use the standard LTPO-X palette.
+
 **Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
 
 [Download APK](https://github.com/xizt159/LTPO-X-COS/releases/latest) · [Releases](https://github.com/xizt159/LTPO-X-COS/releases) · [Changelog](CHANGELOG.md)

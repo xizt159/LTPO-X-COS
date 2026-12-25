@@ -7,6 +7,7 @@
 - Shorten the restart action label and give bottom navigation a floating translucent dock.
 - Move Diagnostics into the dock and shorten the Always-on Display label to AOD.
 - Organize each tab's content in its own panel file.
+- Use Android's wallpaper-derived colors on Android 12 and newer, with a fallback on older versions.
 
 ### Changed
 

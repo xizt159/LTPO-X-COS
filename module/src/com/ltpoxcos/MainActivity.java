@@ -48,6 +48,10 @@ public final class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    if (colors != null && !colors.samePalette(UiColors.from(this))) {
+      recreate();
+      return;
+    }
     refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
     if (tab == 2 && diagnostics != null) diagnostics.refresh();
@@ -243,7 +247,8 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  private int tab = 0, bg, card, dividerColor, accent = 0xff56c8d7;
+  private int tab = 0, bg, card, dividerColor, accent;
+  private UiColors colors;
   int ink, muted;
   Bundle state;
   private LinearLayout root, body, lastSettingGroup, lastSettingCard, profileCard;
@@ -366,7 +371,8 @@ public final class MainActivity extends Activity {
 
   private RippleDrawable controlRipple(int color, int radius) {
     return new RippleDrawable(
-        ColorStateList.valueOf(0x6656c8d7), shape(color, radius), shape(Color.WHITE, radius));
+        ColorStateList.valueOf(UiColors.alpha(accent, 0x66)),
+        shape(color, radius), shape(Color.WHITE, radius));
   }
 
   private RippleDrawable outlinedRipple(int color, int radius, int strokeColor) {
@@ -386,12 +392,12 @@ public final class MainActivity extends Activity {
   }
 
   private TextView badge(String value) {
-    TextView badge = text(value, 8, 0xff20505a);
+    TextView badge = text(value, 8, colors.onAccentContainer);
     badge.setTypeface(null, Typeface.BOLD);
     badge.setGravity(Gravity.CENTER);
     badge.setIncludeFontPadding(false);
     badge.setPadding(dp(5), dp(2), dp(5), dp(2));
-    badge.setBackground(shape(0xffdcebed, 7));
+    badge.setBackground(shape(colors.accentContainer, 7));
     return badge;
   }
 
@@ -424,11 +430,13 @@ public final class MainActivity extends Activity {
     profileCard = null;
     load();
     boolean dark = (getResources().getConfiguration().uiMode & 0x30) == 0x20;
-    bg = dark ? 0xff101214 : 0xfff3f5f7;
-    card = dark ? 0xff1d2226 : Color.WHITE;
-    ink = dark ? 0xffedf3f5 : 0xff172327;
-    muted = dark ? 0xffa3b1b9 : 0xff62737b;
-    dividerColor = dark ? 0xff30363b : 0xffe3e8eb;
+    colors = UiColors.from(this);
+    bg = colors.background;
+    card = colors.card;
+    ink = colors.text;
+    muted = colors.muted;
+    dividerColor = colors.divider;
+    accent = colors.accent;
     ScreenLayout.styleSystemBars(this, bg, dark);
     root = ScreenLayout.root(this, bg, 3);
     root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -494,9 +502,17 @@ public final class MainActivity extends Activity {
     GradientDrawable dock =
         new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            dark ? new int[] {0xb85a6b75, 0xd6293239} : new int[] {0xeef9ffff, 0xd9d4e5e9});
+            Build.VERSION.SDK_INT >= 31
+                ? new int[] {UiColors.alpha(colors.accentContainer, 0xd9), UiColors.alpha(card, 0xe6)}
+                : dark
+                    ? new int[] {0xb85a6b75, 0xd6293239}
+                    : new int[] {0xeef9ffff, 0xd9d4e5e9});
     dock.setCornerRadius(dp(28));
-    dock.setStroke(dp(1), dark ? 0x887f9da8 : 0xb3ffffff);
+    dock.setStroke(
+        dp(1),
+        Build.VERSION.SDK_INT >= 31
+            ? UiColors.alpha(colors.onAccentContainer, dark ? 0x66 : 0x55)
+            : dark ? 0x887f9da8 : 0xb3ffffff);
     tabs.setBackground(dock);
     tabs.setElevation(dp(6));
     FrameLayout.LayoutParams dockParams =
@@ -521,7 +537,7 @@ public final class MainActivity extends Activity {
           (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display" : "Diagnostics")
               + (tab == i ? ", selected" : ""));
       ImageView icon = new ImageView(this);
-      icon.setImageDrawable(new NavigationIcon(i, tab == i ? 0xff102327 : muted));
+      icon.setImageDrawable(new NavigationIcon(i, tab == i ? colors.onAccent : muted));
       icon.setPadding(dp(16), dp(4), dp(16), dp(4));
       icon.setBackground(shape(tab == i ? accent : Color.TRANSPARENT, 16));
       item.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(32)));
@@ -875,11 +891,12 @@ public final class MainActivity extends Activity {
           "custom".equals(option[0]) && "custom".equals(active) && !customMatches;
       boolean selected =
           active.equals(option[0]) && (!"custom".equals(option[0]) || customMatches);
-      TextView button = text(option[1], 14, selected ? 0xff102327 : dirtyCustom ? accent : muted);
+      TextView button =
+          text(option[1], 14, selected ? colors.onAccent : dirtyCustom ? accent : muted);
       button.setGravity(Gravity.CENTER);
       button.setBackground(
           dirtyCustom
-              ? outlinedRipple(0x3356c8d7, 18, accent)
+              ? outlinedRipple(UiColors.alpha(accent, 0x33), 18, accent)
               : ripple(selected ? accent : card, 18));
       button.setContentDescription(
           option[1] + " profile" + (dirtyCustom ? ", unsaved changes" : ""));

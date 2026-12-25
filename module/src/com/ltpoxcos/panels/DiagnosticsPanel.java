@@ -2,7 +2,6 @@ package com.ltpoxcos;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -113,13 +112,11 @@ final class DiagnosticsPanel {
   }
 
   void buildView(LinearLayout content) {
-    boolean dark =
-        (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-            == Configuration.UI_MODE_NIGHT_YES;
-    card = dark ? 0xff1d2226 : Color.WHITE;
-    ink = dark ? 0xffedf3f5 : 0xff172327;
-    muted = dark ? 0xffa3b1b9 : 0xff62737b;
-    accent = 0xff56c8d7;
+    UiColors colors = UiColors.from(context);
+    card = colors.card;
+    ink = colors.text;
+    muted = colors.muted;
+    accent = colors.accent;
     LinearLayout header = new LinearLayout(context);
     header.setGravity(Gravity.CENTER_VERTICAL);
     TextView title = text("Diagnostics", 22, ink);
@@ -234,7 +231,8 @@ final class DiagnosticsPanel {
 
   private RippleDrawable buttonRipple(int color, int radius) {
     return new RippleDrawable(
-        ColorStateList.valueOf(0x6656c8d7), shape(color, radius), shape(Color.WHITE, radius));
+        ColorStateList.valueOf(UiColors.alpha(accent, 0x66)),
+        shape(color, radius), shape(Color.WHITE, radius));
   }
 
   private GradientDrawable shape(int color, int radius) {
