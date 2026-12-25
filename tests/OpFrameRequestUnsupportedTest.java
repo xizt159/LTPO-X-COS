@@ -6,7 +6,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 
-public class OpFrameRequestDisabledTest {
+public class OpFrameRequestUnsupportedTest {
   private static void check(boolean value) {
     if (!value) throw new AssertionError();
   }
@@ -15,10 +15,10 @@ public class OpFrameRequestDisabledTest {
     Build.MODEL = args[0];
     Build.DISPLAY = args[1];
     Build.VERSION.SDK_INT = Integer.parseInt(args[2]);
-    check(OpFrameRequest.supported(Build.MODEL, Build.DISPLAY, Build.VERSION.SDK_INT));
+    check(!OpFrameRequest.supported(Build.MODEL, Build.DISPLAY, Build.VERSION.SDK_INT));
     check(!OpFrameRequest.supported());
 
-    ClassLoader cl = OpFrameRequestDisabledTest.class.getClassLoader();
+    ClassLoader cl = OpFrameRequestUnsupportedTest.class.getClassLoader();
     Method request = com.oplus.dynamicframerate.DynamicFrameRateManagerImpl.class
         .getDeclaredMethod("setFrameRateNoContextInner", Object.class,
             android.view.SurfaceControl.Transaction.class, int.class, int.class,
@@ -29,7 +29,7 @@ public class OpFrameRequestDisabledTest {
     OpFrameRequest.install(cl, false);
     OpFrameRequest.install(cl, true);
     check(!hooks.containsKey(request));
-    check(OpFrameRequest.status().contains("binding:disabled-safety"));
+    check(OpFrameRequest.status().contains("binding:unsupported-build"));
 
     AnimationPolicy.install(cl);
     OpFrameRequestTest.FingerprintCore core = new OpFrameRequestTest.FingerprintCore();
@@ -40,6 +40,6 @@ public class OpFrameRequestDisabledTest {
     transitionField.setAccessible(true);
     OpTransition state = (OpTransition) transitionField.get(null);
     check(state.status(android.os.SystemClock.elapsedRealtime()).equals("unknown"));
-    System.out.println("PASS experimental hooks disabled for " + Build.MODEL);
+    System.out.println("PASS experimental hooks skipped for unsupported " + Build.DISPLAY);
   }
 }

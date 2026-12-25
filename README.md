@@ -40,10 +40,10 @@ Unchanged system refresh settings are not rewritten on configuration reload.
 
 ### Experimental OnePlus 15 transitions
 
-The test-APK-inspired dynamic animation and fingerprint handoff adapters are disabled on all
-builds after a reported bootloop. The cause has not been established, and disabling these adapters
-does not establish that the rest of the module is safe on the affected device. Do not re-enable the
-affected test build while the issue is investigated.
+Experimental dynamic animation and fingerprint handoff adapters are enabled only on
+CPH2745 firmware `17.0.2.301` (Android 17) and CPH2747 firmware `16.0.10.601` (Android 16),
+including their parenthesized build variants. Other builds are unaffected. These adapters require
+compatible OEM hooks and enabled animation controls; their behavior and stability need device testing.
 
 ## Per-app refresh policies
 
@@ -113,8 +113,8 @@ The last observed adaptive app picker value is an anonymized OEM candidate, not 
 
 Under **Profile → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
 
-Diagnostics reports the experimental dynamic-frame adapter as `disabled-safety`; the corresponding
-fingerprint handoff is inactive.
+Diagnostics reports the experimental dynamic-frame adapter's binding and last request result, as
+well as the fingerprint handoff state.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 

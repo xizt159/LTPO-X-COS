@@ -51,9 +51,9 @@ public class OpFrameRequestTest {
   }
 
   public static void main(String[] args) throws Exception {
-    Build.MODEL = "CPH2747";
-    Build.DISPLAY = "CPH2747_16.0.10.601(EX01)";
-    Build.VERSION.SDK_INT = 36;
+    Build.MODEL = args[0];
+    Build.DISPLAY = args[1];
+    Build.VERSION.SDK_INT = Integer.parseInt(args[2]);
     check(OpFrameRequest.supported());
     check(OpFrameRequest.supported("CPH2745", "CPH2745_17.0.2.301(EX01)", 37));
     check(!OpFrameRequest.supported("CPH2747", "CPH2747_16.0.10.602(EX01)", 36));
@@ -215,6 +215,6 @@ public class OpFrameRequestTest {
     recompute.invoke(null);
     for (java.util.List<Runnable> tasks : handler.tasks.values())
       check(!tasks.contains(probe));
-    System.out.println("PASS guarded dynamic-frame callback assertions");
+    System.out.println("PASS guarded dynamic-frame callback assertions for " + Build.DISPLAY);
   }
 }
