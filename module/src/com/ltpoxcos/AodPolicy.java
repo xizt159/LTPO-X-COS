@@ -122,7 +122,7 @@ final class AodPolicy {
               return;
             }
             if (!initial && Config.aod("running_brightness"))
-              p.args[0] = AodValues.scale(value, Config.number("multiplier", 160, 25, 300));
+              p.args[0] = AodValues.scale(value, Config.number("multiplier", 100, 25, 300));
           }
         });
     hook(

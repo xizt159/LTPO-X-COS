@@ -507,7 +507,7 @@ public final class MainActivity extends Activity {
         new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             Build.VERSION.SDK_INT >= 31
-                ? new int[] {UiColors.alpha(colors.accentContainer, 0xb8), UiColors.alpha(card, 0xc7)}
+                ? new int[] {UiColors.alpha(colors.accentContainer, 0x60), UiColors.alpha(card, 0x70)}
                 : dark
                     ? new int[] {0xff37464e, 0xff293239}
                     : new int[] {0xfff3fbfc, 0xffdcebed});

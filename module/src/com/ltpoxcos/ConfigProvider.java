@@ -159,7 +159,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
       b.putInt("bright", prefs.getInt("bright", 160));
-      b.putInt("multiplier", prefs.getInt("multiplier", 160));
+      b.putInt("multiplier", prefs.getInt("multiplier", 100));
       b.putInt("fixed", Math.max(2, Math.min(255, prefs.getInt("fixed", 80))));
       b.putInt(
           "battery_threshold", Math.max(5, Math.min(50, prefs.getInt("battery_threshold", 20))));

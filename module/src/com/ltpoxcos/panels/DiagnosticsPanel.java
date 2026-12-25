@@ -29,7 +29,7 @@ final class DiagnosticsPanel {
   private TextView rateSummary;
   private TextView rateHeading;
   private LinearLayout rateDetails;
-  private boolean rateExpanded;
+  private boolean rateExpanded = true;
   private boolean rateUnavailable;
   private final TextView[] reports = new TextView[REPORT_SOURCES.length];
   private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
@@ -38,7 +38,7 @@ final class DiagnosticsPanel {
   DiagnosticsPanel(Context context, Bundle state) {
     this.context = context;
     if (state != null) {
-      rateExpanded = state.getBoolean("rateExpanded", false);
+      rateExpanded = state.getBoolean("rateExpanded", true);
       boolean[] saved = state.getBooleanArray("reportsExpanded");
       if (saved != null && saved.length == reportsExpanded.length) reportsExpanded = saved;
     }

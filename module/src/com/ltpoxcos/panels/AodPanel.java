@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import java.util.Arrays;
 
 final class AodPanel {
   private final MainActivity ui;
@@ -88,36 +89,51 @@ final class AodPanel {
           "Adjust running brightness",
           "Scale normalized Android 17 values once, without multiplying forwarded calls twice",
           "aod");
-      slider(l, "multiplier", "Brightness multiplier", 160, 25, 300, "%");
+      slider(l, "multiplier", "Brightness multiplier", 100, 25, 300, "%");
     }
   }
 
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
     LinearLayout settingCard = ui.addSettingCard(group);
-    TextView value = ui.text(title + ": " + ui.state.getInt(key, def) + suffix, 14, ui.ink);
+    int saved = Math.max(min, Math.min(max, ui.state.getInt(key, def)));
+    int[] steps = SliderSteps.values(min, max, 10, saved);
+    TextView value = ui.text(title + ": " + saved + suffix, 14, ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
     SeekBar bar = new SeekBar(ui);
     bar.setPadding(ui.dp(12), bar.getPaddingTop(), ui.dp(12), bar.getPaddingBottom());
-    bar.setMax(max - min);
-    bar.setProgress(ui.state.getInt(key, def) - min);
+    bar.setMax(steps.length - 1);
+    bar.setProgress(Arrays.binarySearch(steps, saved));
     bar.setContentDescription(title);
     bar.setEnabled(ui.on("aod"));
     settingCard.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(45)));
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
-          public void onStartTrackingTouch(SeekBar b) {}
+          private boolean tracking;
+          private int savedValue = saved;
+
+          public void onStartTrackingTouch(SeekBar b) {
+            tracking = true;
+          }
 
           public void onProgressChanged(SeekBar b, int n, boolean user) {
-            value.setText(title + ": " + (n + min) + suffix);
+            value.setText(title + ": " + steps[n] + suffix);
+            if (user && !tracking) saveValue(steps[n]);
           }
 
           public void onStopTrackingTouch(SeekBar b) {
+            tracking = false;
+            saveValue(steps[b.getProgress()]);
+          }
+
+          private void saveValue(int selected) {
+            if (selected == savedValue) return;
             Bundle next = new Bundle();
-            next.putInt(key, b.getProgress() + min);
+            next.putInt(key, selected);
             next.putString("preset", "custom");
             ui.write(next);
+            savedValue = selected;
           }
         });
   }

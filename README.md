@@ -60,6 +60,8 @@ The AOD section has an independent master switch.
 | Battery-only status         | Shows the battery percentage instead of the full AOD status bar.         |
 
 Availability depends on the device's native AOD implementation.
+Brightness sliders use 10-unit steps (including their exact endpoints); the multiplier defaults to
+100% and uses 10% steps plus its 25% minimum. Existing saved values are retained.
 
 ## Installation
 

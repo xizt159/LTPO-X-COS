@@ -80,8 +80,8 @@ final class GlassDockBackdrop extends FrameLayout {
       source.getLocationInWindow(sourceLocation);
       getLocationInWindow(dockLocation);
       recording.translate(
-          blurPadding + sourceLocation[0] - dockLocation[0],
-          blurPadding + sourceLocation[1] - dockLocation[1]);
+          blurPadding + sourceLocation[0] - dockLocation[0] - source.getScrollX(),
+          blurPadding + sourceLocation[1] - dockLocation[1] - source.getScrollY());
       source.draw(recording);
       backdrop.endRecording();
       canvas.translate(-blurPadding, -blurPadding);
