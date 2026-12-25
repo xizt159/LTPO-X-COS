@@ -55,9 +55,16 @@ public final class MainActivity extends Activity {
     refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
     if (state != null) {
+      boolean refreshWasEnabled = on("refresh");
       load();
       updateProfileIndicator();
-      if (tab == 3) profiles.refresh();
+      if (tab == 3) {
+        if (refreshWasEnabled != on("refresh")) renderPreservingScroll();
+        else {
+          profiles.refresh();
+          updateReapplyButton();
+        }
+      }
     }
     if (tab == 2 && diagnostics != null) diagnostics.refresh();
   }
@@ -209,38 +216,51 @@ public final class MainActivity extends Activity {
   private void restartScopes() {
     if (restarting) return;
     new AlertDialog.Builder(this)
-        .setTitle("Restart SystemUI and AOD")
+        .setTitle("Restart scopes")
         .setMessage(
-            "Root is required to restart AOD and SystemUI. The interface may briefly disappear."
-                + " Without root, settings still work; restart the scopes manually. An APK update"
-                + " requires one full reboot to load system-server changes.")
+            "Root is required to restart running Settings, SystemUI and OPlus AOD processes."
+                + " Settings may close and unsaved changes there may be lost."
+                + " The interface may briefly disappear. Launcher is not restarted; its LTPO-X"
+                + " policies run in system_server. Android/system_server requires a full reboot."
+                + " Reboot after installing or updating the APK.")
         .setPositiveButton(
             "Restart",
             (dialog, w) -> {
               restarting = true;
               new Thread(
                       () -> {
-                        boolean granted = false, ok = false;
+                        boolean granted = false, ok = false, failed = false;
                         try {
                           granted = ScopeRestart.root();
                           if (granted) ok = ScopeRestart.restart();
-                        } catch (Exception ignored) {
+                        } catch (IOException error) {
+                          android.util.Log.e("LTPO-X-COS", "Unable to restart scopes", error);
+                          failed = true;
+                        } catch (InterruptedException error) {
+                          Thread.currentThread().interrupt();
+                          android.util.Log.e("LTPO-X-COS", "Scope restart interrupted", error);
+                          failed = true;
                         }
-                        final boolean root = granted, done = ok;
+                        final boolean root = granted, done = ok, error = failed;
                         runOnUiThread(
                             () -> {
                               restarting = false;
                               if (isFinishing()) return;
                               new AlertDialog.Builder(this)
-                                  .setTitle(done ? "Scopes restarted" : "Scope restart")
+                                  .setTitle(done ? "Restart requested" : "Scope restart")
                                   .setMessage(
                                       done
-                                          ? "Restart request sent to AOD and SystemUI."
-                                          : !root
-                                              ? "Root permission was not granted. Settings still"
-                                                  + " work; restart AOD and SystemUI manually or"
-                                                  + " reboot the phone."
-                                              : "Restart failed. Restart the scopes manually.")
+                                          ? "Restart requests sent to running Settings, SystemUI"
+                                              + " and OPlus AOD processes. A full reboot is still"
+                                              + " required for Android/system_server."
+                                          : error
+                                              ? "Could not complete the restart request. Check the"
+                                                  + " app log or reboot the phone."
+                                              : !root
+                                                  ? "Root was not granted or could not be verified."
+                                                      + " Restart the processes manually or reboot."
+                                                  : "Restart request failed or timed out. Restart"
+                                                      + " the processes manually or reboot.")
                                   .setPositiveButton("OK", null)
                                   .show();
                             });
@@ -490,12 +510,12 @@ public final class MainActivity extends Activity {
     subtitle.setSingleLine(true);
     subtitle.setEllipsize(TextUtils.TruncateAt.END);
     heading.addView(subtitle);
-    LinearLayout restart = headerAction("Restart");
+    LinearLayout restart = headerAction("Restart\nscopes");
     ImageView restartIcon = new ImageView(this);
     restartIcon.setImageDrawable(new ToolbarIcon(ink));
     restart.addView(restartIcon, 0, new LinearLayout.LayoutParams(dp(20), dp(20)));
-    restart.setContentDescription("Restart SystemUI and AOD, root required");
-    restart.setTooltipText("Restart SystemUI and AOD (root required)");
+    restart.setContentDescription("Restart Settings, SystemUI and OPlus AOD, root required");
+    restart.setTooltipText("Restart Settings, SystemUI and OPlus AOD (root required)");
     restart.setOnClickListener(v -> restartScopes());
     LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(dp(48), -2);
     restartParams.setMargins(dp(8), 0, 0, 0);

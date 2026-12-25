@@ -79,7 +79,7 @@ are retained.
 5. LTPO-X manages the selected maximum regardless of the system refresh mode.
 6. To apply a notification-shade rate, optionally enable **LTPO-X - Notification shade** in Android Accessibility settings. It checks system-window metadata only and does not read notifications.
 
-The in-app **Restart scopes** action requires root and does not reload `system_server`; it does not replace a full reboot after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
+The in-app **Restart scopes** action requires root and requests a restart of running Settings, SystemUI, and OPlus AOD processes. Launcher-related policies run in `system_server`, which the action does not restart; a full reboot is still required after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
 
 ## Test builds and releases
 
@@ -104,7 +104,7 @@ Rate status separates the LTPO-X cap and its active scene from the last resolved
 
 The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
 
-Under **Display & Brightness → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
+Under **Profile → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 

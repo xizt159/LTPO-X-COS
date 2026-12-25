@@ -3,6 +3,7 @@ package com.ltpoxcos;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -17,6 +18,23 @@ final class ProfilesPanel {
   void buildView() {
     profileCard = ui.addSettingCard(ui.group("Profile"));
     populate();
+    if (ui.on("refresh")) {
+      LinearLayout troubleshooting = ui.group("Troubleshooting");
+      ImageView icon = new ImageView(ui);
+      icon.setImageDrawable(new ToolbarIcon(ui.ink));
+      icon.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
+      LinearLayout row =
+          ui.actionWithMark(
+              troubleshooting,
+              "Reapply LTPO-X settings",
+              "Request a reload without changing Battery Saver",
+              null,
+              icon,
+              ui::requestReapply);
+      row.setContentDescription(
+          "Reapply LTPO-X settings. Request a reload without changing Battery Saver.");
+      ui.reapplyButton = row;
+    }
   }
 
   void clear() {

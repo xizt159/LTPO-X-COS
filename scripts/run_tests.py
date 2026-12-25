@@ -1,4 +1,5 @@
 """Host JVM regression tests: python scripts/run_tests.py [output-directory]."""
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,9 +20,11 @@ def main():
         root / "module/src/com/ltpoxcos/ReapplyCooldown.java",
         root / "module/src/com/ltpoxcos/RefreshRateOverlay.java",
         root / "module/src/com/ltpoxcos/SliderSteps.java",
+        root / "module/src/com/ltpoxcos/ScopeRestart.java",
         root / "tests/PolicyTest.java",
         root / "tests/RefreshRateOverlayTest.java",
         root / "tests/SliderStepsTest.java",
+        root / "tests/ScopeRestartTest.java",
     ]
     subprocess.run(
         [
@@ -48,6 +51,20 @@ def main():
         ["java", "-cp", str(output), "com.ltpoxcos.SliderStepsTest"],
         check=True,
     )
+    shell = shutil.which("sh")
+    if not shell and sys.platform == "win32" and shutil.which("git"):
+        git_exec_path = Path(subprocess.check_output(
+            ["git", "--exec-path"], text=True).strip())
+        git_bash = git_exec_path.parent.parent.parent / "bin" / "bash.exe"
+        if git_bash.is_file():
+            shell = str(git_bash)
+    if shell:
+        subprocess.run(
+            ["java", "-cp", str(output), "com.ltpoxcos.ScopeRestartTest", shell],
+            check=True,
+        )
+    else:
+        print("SKIP scope restart command test: POSIX shell unavailable", flush=True)
     subprocess.run(
         [sys.executable, str(root / "tests" / "ui_colors_check.py"), str(output / "ui-colors")],
         check=True,

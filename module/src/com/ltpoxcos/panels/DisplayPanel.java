@@ -2,7 +2,6 @@ package com.ltpoxcos;
 
 import android.app.AlertDialog;
 import android.os.Bundle;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import java.util.Arrays;
 
@@ -17,19 +16,6 @@ final class DisplayPanel {
     LinearLayout l = ui.group("Display & Brightness");
     ui.toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = ui.on("refresh");
-    if (enabled) {
-      l = ui.group("Troubleshooting");
-      ImageView icon = new ImageView(ui);
-      icon.setImageDrawable(new ToolbarIcon(ui.ink));
-      icon.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
-      LinearLayout row =
-          ui.actionWithMark(
-              l, "Reapply LTPO-X settings", "Request a reload without changing Battery Saver",
-              null, icon, ui::requestReapply);
-      row.setContentDescription(
-          "Reapply LTPO-X settings. Request a reload without changing Battery Saver.");
-      ui.reapplyButton = row;
-    }
     l = ui.group("Refresh rate");
     ui.action(
         l,
