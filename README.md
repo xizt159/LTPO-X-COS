@@ -92,7 +92,7 @@ Rate status separates the LTPO-X cap and its active scene from the last resolved
 
 The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
 
-**Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset.
+Under **Display & Brightness → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 

@@ -16,6 +16,7 @@ def main():
         root / "module/src/com/ltpoxcos/WakeGate.java",
         root / "module/src/com/ltpoxcos/AdaptiveState.java",
         root / "module/src/com/ltpoxcos/ImeLatch.java",
+        root / "module/src/com/ltpoxcos/ReapplyCooldown.java",
         root / "module/src/com/ltpoxcos/RefreshRateOverlay.java",
         root / "tests/PolicyTest.java",
         root / "tests/RefreshRateOverlayTest.java",

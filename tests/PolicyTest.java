@@ -78,6 +78,12 @@ public class PolicyTest {
   for(int key=0;key<20;key++){long at=2500+100*key;yes(ime.observe(true,at));yes(ime.observe(false,at+5));yes(ime.observe(true,at+20));}
   ime.clear();yes(!ime.value(10000));eq(-1,(int)ime.deadline());
   yes(!ime.observe(true,11000));ime.clear();yes(!ime.value(12000));
+  ReapplyCooldown cooldown=new ReapplyCooldown();
+  yes(cooldown.begin(100));yes(!cooldown.begin(100));yes(!cooldown.available(100));
+  cooldown.finish(150,true);yes(!cooldown.available(3149));eq(1,(int)cooldown.remaining(3149));
+  yes(cooldown.available(3150));yes(cooldown.begin(3150));cooldown.finish(3151,false);
+  yes(cooldown.available(3151));yes(cooldown.begin(3151));cooldown.finish(3152,true);
+  yes(!cooldown.begin(3152));yes(cooldown.begin(6152));
   System.out.println("PASS "+checks+" profile/IME assertions");
  }
 }

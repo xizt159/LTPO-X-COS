@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Move display and AOD navigation to the bottom, collapse profile controls by default, and move Reapply near the top with a short request cooldown.
+
 ## v1.0.6 — 2026-12-23
 
 ### Added
