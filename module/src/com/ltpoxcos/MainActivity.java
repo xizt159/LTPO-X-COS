@@ -573,7 +573,7 @@ public final class MainActivity extends Activity {
         profileDot.setBackground(shape(tab == i ? colors.onAccent : accent, 4));
         FrameLayout.LayoutParams dotParams =
             new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
-        dotParams.setMargins(0, dp(2), dp(2), 0);
+        dotParams.setMargins(0, dp(5), dp(8), 0);
         iconFrame.addView(profileDot, dotParams);
       }
       TextView label =
