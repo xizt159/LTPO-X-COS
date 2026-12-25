@@ -746,15 +746,6 @@ public final class MainActivity extends Activity {
       boolean selection,
       String requirement,
       Runnable click) {
-    LinearLayout row = new LinearLayout(this);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(12), dp(8), dp(12), dp(8));
-    row.setBackground(ripple(Color.TRANSPARENT, 12));
-    addSettingCard(group).addView(row);
-    LinearLayout labels = vertical();
-    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-    titleWithBadge(labels, title, requirement);
-    labels.addView(text(subtitle, 12, muted));
     View mark;
     if (selection) {
       ImageView icon = new ImageView(this);
@@ -769,8 +760,24 @@ public final class MainActivity extends Activity {
       icon.setContentDescription("Open");
       mark = icon;
     }
+    actionWithMark(group, title, subtitle, requirement, mark, click);
+  }
+
+  LinearLayout actionWithMark(
+      LinearLayout group, String title, String subtitle, String requirement, View mark,
+      Runnable click) {
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
+    row.setBackground(ripple(Color.TRANSPARENT, 12));
+    addSettingCard(group).addView(row);
+    LinearLayout labels = vertical();
+    row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+    titleWithBadge(labels, title, requirement);
+    labels.addView(text(subtitle, 12, muted));
     row.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
     row.setOnClickListener(v -> click.run());
+    return row;
   }
 
   void displayRate(LinearLayout group, String key, String title, String summary) {

@@ -1,11 +1,9 @@
 package com.ltpoxcos;
 
 import android.app.AlertDialog;
-import android.graphics.Color;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import java.util.Arrays;
 
 final class DisplayPanel {
@@ -22,22 +20,16 @@ final class DisplayPanel {
     if (enabled) ui.profileSegment(l);
     if (enabled) {
       l = ui.group("Troubleshooting");
-      LinearLayout row = new LinearLayout(ui);
-      row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
-      row.setBackground(ui.ripple(Color.TRANSPARENT, 12));
-      LinearLayout labels = ui.vertical();
-      labels.addView(ui.text("Reapply LTPO-X settings", 16, ui.ink));
-      labels.addView(ui.text("Request a reload without changing Battery Saver", 12, ui.muted));
-      row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-      TextView icon = ui.text("↻", 24, ui.ink);
-      icon.setGravity(Gravity.CENTER);
-      row.addView(icon, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
+      ImageView icon = new ImageView(ui);
+      icon.setImageDrawable(new ToolbarIcon(ui.ink));
+      icon.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
+      LinearLayout row =
+          ui.actionWithMark(
+              l, "Reapply LTPO-X settings", "Request a reload without changing Battery Saver",
+              null, icon, ui::requestReapply);
       row.setContentDescription(
           "Reapply LTPO-X settings. Request a reload without changing Battery Saver.");
-      row.setOnClickListener(v -> ui.requestReapply());
       ui.reapplyButton = row;
-      ui.addSettingCard(l).addView(row);
     }
     l = ui.group("Refresh rate");
     ui.action(

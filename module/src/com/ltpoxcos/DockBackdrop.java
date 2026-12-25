@@ -13,13 +13,16 @@ final class DockBackdrop extends FrameLayout {
   DockBackdrop(Context context, int background) {
     super(context);
     int inset = ScreenLayout.horizontalInset(context);
-    int fadeHeight = ScreenLayout.dp(context, 56);
+    int fadeHeight = ScreenLayout.dp(context, 40);
     int tint = UiColors.dockBackground(background);
     setPadding(inset, fadeHeight, inset, ScreenLayout.dp(context, 8));
     setWillNotDraw(false);
     fade.setShader(
         new LinearGradient(
-            0, 0, 0, fadeHeight, UiColors.alpha(tint, 0), UiColors.alpha(tint, 0xe6),
+            0, 0, 0, fadeHeight,
+            new int[] {UiColors.alpha(tint, 0), UiColors.alpha(tint, 0x99),
+                UiColors.alpha(tint, 0xf2)},
+            new float[] {0f, 0.5f, 1f},
             Shader.TileMode.CLAMP));
   }
 
