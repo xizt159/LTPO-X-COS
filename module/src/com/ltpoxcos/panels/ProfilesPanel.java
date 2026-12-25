@@ -34,6 +34,15 @@ final class ProfilesPanel {
     Bundle state = ui.state;
     final String active = state.getString("preset", "custom");
     final boolean unsaved = ui.hasUnsavedProfileChanges();
+    TextView explanation =
+        ScreenLayout.info(
+            ui,
+            "Battery and Performance preserve AOD and other independent settings."
+                + " Custom restores your saved settings.",
+            ui.muted,
+            ui.accent,
+            ui.ripple(Color.TRANSPARENT, 12));
+    profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout seg = new LinearLayout(ui);
     seg.setOrientation(LinearLayout.HORIZONTAL);
     seg.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8));
@@ -60,15 +69,6 @@ final class ProfilesPanel {
       seg.addView(button, lp);
     }
     profileCard.addView(seg);
-    TextView explanation =
-        ScreenLayout.info(
-            ui,
-            "Battery and Performance preserve AOD and other independent settings."
-                + " Custom restores your saved settings.",
-            ui.muted,
-            ui.accent,
-            ui.ripple(Color.TRANSPARENT, 12));
-    profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
     if (unsaved) {
       showChanges(state);
       LinearLayout saveRow = new LinearLayout(ui);
@@ -79,7 +79,6 @@ final class ProfilesPanel {
       save.setBackground(ui.ripple(ui.card, 14));
       save.setContentDescription("Save current settings as the Custom profile");
       save.setOnClickListener(v -> ui.saveCurrentProfile());
-      saveRow.addView(save, new LinearLayout.LayoutParams(ui.dp(112), ui.dp(38)));
       TextView saveHint =
           ui.text(
               state.getBoolean("custom_profile_saved", false)
@@ -90,8 +89,9 @@ final class ProfilesPanel {
       saveHint.setSingleLine(true);
       saveHint.setEllipsize(TextUtils.TruncateAt.END);
       LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
-      hintParams.setMargins(ui.dp(10), 0, 0, 0);
+      hintParams.setMargins(0, 0, ui.dp(10), 0);
       saveRow.addView(saveHint, hintParams);
+      saveRow.addView(save, new LinearLayout.LayoutParams(ui.dp(112), ui.dp(38)));
       profileCard.addView(saveRow);
     }
   }
