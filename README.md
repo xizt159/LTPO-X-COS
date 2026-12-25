@@ -3,6 +3,7 @@
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS.
 
 On Android 12 and newer, the interface uses the system's wallpaper-derived colors; older versions use the standard LTPO-X palette.
+The dock blurs content behind it on Android 12 and newer; when hardware blur is unavailable, its background is opaque.
 
 **Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
 
@@ -88,7 +89,7 @@ The in-app **Restart scopes** action requires root and does not reload `system_s
 
 ## Reporting issues
 
-Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. The **Diagnostics** dock tab shows the latest sanitized hook-status snapshots without reading system logcat. Do not publish private device dumps, account data, or signing keys.
+Include the device model, complete firmware version, module/runtime versions, enabled features, selected system and LTPO-X rates, brightness, overlapping modules, and steps to reproduce. Describe whether video was fullscreen or inline and whether input was active. The **Diagnostics** dock tab shows the latest sanitized hook-status snapshots without reading system logcat; tap a card heading to expand it. Do not publish private device dumps, account data, or signing keys.
 
 Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening LTPO-X can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
 

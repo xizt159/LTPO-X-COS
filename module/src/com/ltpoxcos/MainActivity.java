@@ -497,16 +497,20 @@ public final class MainActivity extends Activity {
     body.setPadding(inset, 0, inset, dp(96));
     scroll.addView(body);
     renderContent();
+    FrameLayout dockContainer =
+        Build.VERSION.SDK_INT >= 31
+            ? new GlassDockBackdrop(this, scroll, bg)
+            : new FrameLayout(this);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
     GradientDrawable dock =
         new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             Build.VERSION.SDK_INT >= 31
-                ? new int[] {UiColors.alpha(colors.accentContainer, 0xd9), UiColors.alpha(card, 0xe6)}
+                ? new int[] {UiColors.alpha(colors.accentContainer, 0xb8), UiColors.alpha(card, 0xc7)}
                 : dark
-                    ? new int[] {0xb85a6b75, 0xd6293239}
-                    : new int[] {0xeef9ffff, 0xd9d4e5e9});
+                    ? new int[] {0xff37464e, 0xff293239}
+                    : new int[] {0xfff3fbfc, 0xffdcebed});
     dock.setCornerRadius(dp(28));
     dock.setStroke(
         dp(1),
@@ -515,12 +519,13 @@ public final class MainActivity extends Activity {
             : dark ? 0x887f9da8 : 0xb3ffffff);
     tabs.setBackground(dock);
     tabs.setElevation(dp(6));
+    dockContainer.addView(tabs, new FrameLayout.LayoutParams(-1, -2));
     FrameLayout.LayoutParams dockParams =
         new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     dockParams.setMargins(inset, 0, inset, dp(8));
-    viewport.addView(tabs, dockParams);
+    viewport.addView(dockContainer, dockParams);
     LinearLayout scrollBody = body;
-    tabs.addOnLayoutChangeListener(
+    dockContainer.addOnLayoutChangeListener(
         (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
           int bottomPadding = bottom - top + dp(16);
           if (scrollBody.getPaddingBottom() != bottomPadding)

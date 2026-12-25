@@ -1,18 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- Shorten the restart action label and give bottom navigation a floating translucent dock.
-- Move Diagnostics into the dock and shorten the Always-on Display label to AOD.
-- Organize each tab's content in its own panel file.
-- Use Android's wallpaper-derived colors on Android 12 and newer, with a fallback on older versions.
-
-### Changed
-
-- Move display and AOD navigation to the bottom, collapse profile controls by default, and move Reapply near the top with a short request cooldown.
-
 ## v1.0.6 — 2026-12-23
 
 ### Added
@@ -21,6 +8,8 @@
 
 ### Changed
 
+- Refresh the interface with a floating navigation dock, collapsible profile and Diagnostics cards, and wallpaper-derived colors on Android 12 and newer.
+- Move Reapply to the Display tab and simplify the header actions.
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
 - Reduce idle sampling during sustained static content at 144 Hz.
 - Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.

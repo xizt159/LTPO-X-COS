@@ -27,20 +27,25 @@ final class DiagnosticsPanel {
   private final Context context;
   private int card, ink, muted, accent;
   private TextView rateSummary;
+  private TextView rateHeading;
+  private LinearLayout rateDetails;
+  private boolean rateExpanded;
+  private boolean rateUnavailable;
   private final TextView[] reports = new TextView[REPORT_SOURCES.length];
   private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
-  private final boolean[] reportsHaveStatus = new boolean[REPORT_SOURCES.length];
-  private boolean[] reportsExpanded = {true, true, true};
+  private boolean[] reportsExpanded = new boolean[REPORT_SOURCES.length];
 
   DiagnosticsPanel(Context context, Bundle state) {
     this.context = context;
     if (state != null) {
+      rateExpanded = state.getBoolean("rateExpanded", false);
       boolean[] saved = state.getBooleanArray("reportsExpanded");
       if (saved != null && saved.length == reportsExpanded.length) reportsExpanded = saved;
     }
   }
 
   void saveState(Bundle state) {
+    state.putBoolean("rateExpanded", rateExpanded);
     state.putBooleanArray("reportsExpanded", reportsExpanded.clone());
   }
 
@@ -152,7 +157,16 @@ final class DiagnosticsPanel {
     content.addView(header, headerParams);
 
     LinearLayout rateCard = ScreenLayout.card(context, card);
-    rateCard.addView(ScreenLayout.cardHeading(context, "Rate status", muted));
+    rateHeading = ScreenLayout.cardHeading(context, "", muted);
+    rateHeading.setBackground(buttonRipple(Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
+    rateHeading.setOnClickListener(
+        v -> {
+          rateExpanded = !rateExpanded;
+          updateRateCard();
+        });
+    rateCard.addView(rateHeading);
+    rateDetails = new LinearLayout(context);
+    rateDetails.setOrientation(LinearLayout.VERTICAL);
     TextView note =
         ScreenLayout.info(
             context,
@@ -162,10 +176,12 @@ final class DiagnosticsPanel {
             muted,
             accent,
             buttonRipple(Color.TRANSPARENT, 12));
-    rateCard.addView(note, new LinearLayout.LayoutParams(-1, -2));
+    rateDetails.addView(note, new LinearLayout.LayoutParams(-1, -2));
     rateSummary = text("", 13, muted);
     rateSummary.setPadding(dp(12), dp(8), dp(12), dp(8));
-    rateCard.addView(rateSummary);
+    rateDetails.addView(rateSummary);
+    rateCard.addView(rateDetails);
+    updateRateCard();
 
     content.addView(rateCard, ScreenLayout.cardParams(context, false));
     for (int i = 0; i < REPORT_SOURCES.length; i++) addReportCard(content, i);
@@ -185,7 +201,6 @@ final class DiagnosticsPanel {
     reportHeadings[index] = heading;
     heading.setOnClickListener(
         v -> {
-          if (!reportsHaveStatus[index]) return;
           reportsExpanded[index] = !reportsExpanded[index];
           updateReportCard(index);
         });
@@ -197,35 +212,33 @@ final class DiagnosticsPanel {
   }
 
   private void updateReportCard(int index) {
-    TextView heading = reportHeadings[index];
-    boolean hasStatus = reportsHaveStatus[index];
     boolean expanded = reportsExpanded[index];
-    if (hasStatus) {
-      SpannableString label =
-          new SpannableString(REPORT_TITLES[index] + " ");
-      int icon = label.length() - 1;
-      int iconColor =
-          Color.argb(
-              Math.round(Color.alpha(muted) * 0.7f),
-              Color.red(muted), Color.green(muted), Color.blue(muted));
-      label.setSpan(
-          new CenteredCollapseIconSpan(expanded, iconColor), icon, label.length(),
-          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      heading.setText(label);
-    } else {
-      heading.setText(REPORT_TITLES[index]);
-    }
-    heading.setContentDescription(
-        hasStatus ? (expanded ? "Collapse " : "Expand ") + REPORT_TITLES[index] : null);
-    heading.setClickable(hasStatus);
-    heading.setFocusable(hasStatus);
-    reports[index].setVisibility(!hasStatus || expanded ? View.VISIBLE : View.GONE);
+    updateHeading(reportHeadings[index], REPORT_TITLES[index], expanded);
+    reports[index].setVisibility(expanded ? View.VISIBLE : View.GONE);
   }
 
-  private void setReportContent(int index, String content, boolean hasStatus) {
+  private void updateRateCard() {
+    updateHeading(rateHeading, rateUnavailable ? "Rate status (unavailable)" : "Rate status",
+        rateExpanded);
+    rateDetails.setVisibility(rateExpanded ? View.VISIBLE : View.GONE);
+  }
+
+  private void updateHeading(TextView heading, String title, boolean expanded) {
+    SpannableString label = new SpannableString(title + " ");
+    int icon = label.length() - 1;
+    int iconColor =
+        Color.argb(
+            Math.round(Color.alpha(muted) * 0.7f),
+            Color.red(muted), Color.green(muted), Color.blue(muted));
+    label.setSpan(
+        new CenteredCollapseIconSpan(expanded, iconColor), icon, label.length(),
+        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    heading.setText(label);
+    heading.setContentDescription((expanded ? "Collapse " : "Expand ") + title);
+  }
+
+  private void setReportContent(int index, String content) {
     reports[index].setText(content);
-    reportsHaveStatus[index] = hasStatus;
-    if (!hasStatus) reportsExpanded[index] = true;
     updateReportCard(index);
   }
 
@@ -255,13 +268,17 @@ final class DiagnosticsPanel {
       for (int i = 0; i < REPORT_SOURCES.length; i++) {
         String source = REPORT_SOURCES[i];
         String status = snapshots.getString(source + "_status", "");
-        setReportContent(i, reportText(snapshots, source, status), !status.isEmpty());
+        setReportContent(i, reportText(snapshots, source, status));
       }
+      rateUnavailable = false;
+      updateRateCard();
       return true;
     } catch (RuntimeException error) {
+      rateUnavailable = true;
+      updateRateCard();
       rateSummary.setText("Rate status unavailable.");
       for (int i = 0; i < reports.length; i++)
-        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName(), false);
+        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName());
       return false;
     }
   }
