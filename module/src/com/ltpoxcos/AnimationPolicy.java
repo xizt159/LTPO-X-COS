@@ -1,6 +1,7 @@
 package com.ltpoxcos;
 
 import com.ltpoxcos.xp.*;
+import android.util.SparseArray;
 import java.lang.reflect.*;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -16,6 +17,8 @@ import java.util.Map;
 final class AnimationPolicy {
   private static final ThreadLocal<ArrayDeque<Integer>> SCOPE = new ThreadLocal<>();
   private static final ThreadLocal<Boolean> INTERNAL = new ThreadLocal<>();
+  private static final int[] OP_PROTECTED_PRIORITIES =
+      {50, 60, 67, 70, 80, 95, 100, 110, 120, 121, 140, 145, 150};
   private static volatile boolean requestHook, thermalHook, thermalKnown;
   private static volatile float thermalMax = Float.NaN;
   private static volatile long promoted40, promoted85, promoted90, guarded90, restored;
@@ -27,6 +30,7 @@ final class AnimationPolicy {
   private static volatile String boostBinding = "not-attempted";
   private static volatile String launcherRateIdBinding = "not-attempted";
   private static volatile String defaultMaxBinding = "not-attempted";
+  private static volatile String fingerprintBinding = "not-observed";
   private static final Map<Integer, OriginalVote> originals = new HashMap<>();
 
   private static final class OriginalVote {
@@ -281,6 +285,37 @@ final class AnimationPolicy {
                         }
                       }
                     }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam p) {
+                      if (Boolean.TRUE.equals(INTERNAL.get()) || !OpFrameRequest.supported()) return;
+                      int priority = (Integer) p.args[hookedPriorityIndex];
+                      if (priority < 50) return;
+                      if (p.getThrowable() != null) {
+                        fingerprintBinding("vote-update-failed");
+                        AdaptivePolicy.fingerprintVotes(false, false, true);
+                        return;
+                      }
+                      try {
+                        Object raw = field(p.thisObject, "mVotes");
+                        Object freezing = field(p.thisObject, "mFreezing");
+                        if (!(raw instanceof SparseArray) || !(freezing instanceof Boolean)) {
+                          fingerprintBinding("incompatible-vote-state");
+                          AdaptivePolicy.fingerprintVotes(false, false, true);
+                          return;
+                        }
+                        fingerprintBinding("bound:observed");
+                        SparseArray<?> votes = (SparseArray<?>) raw;
+                        boolean protectedVote = (Boolean) freezing;
+                        for (int id : OP_PROTECTED_PRIORITIES)
+                          protectedVote |= votes.get(id) != null;
+                        AdaptivePolicy.fingerprintVotes(
+                            true, votes.get(130) != null, protectedVote);
+                      } catch (RuntimeException | LinkageError error) {
+                        fingerprintBinding("adapter-error:" + error.getClass().getSimpleName());
+                        AdaptivePolicy.fingerprintVotes(false, false, true);
+                      }
+                    }
                 })
             != null) installed.add(voteSignature(updateVote));
       }
@@ -441,6 +476,12 @@ final class AnimationPolicy {
     if (matches == 0) return "not-found";
     if (installed == matches) return "bound:" + installed;
     return "partial:" + installed + "/" + matches;
+  }
+
+  private static void fingerprintBinding(String status) {
+    if (fingerprintBinding.equals(status)) return;
+    fingerprintBinding = status;
+    Hook.recordBinding("animation.fingerprint-votes", status);
   }
 
   // Restore inside the next native vote callback, under its owning WM lock.

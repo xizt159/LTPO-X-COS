@@ -51,6 +51,10 @@ final class Config {
     return context;
   }
 
+  static boolean snapshotReady() {
+    return successfulLoads > 0;
+  }
+
   private static Handler handler;
   private static boolean observerRegistered;
   private static volatile long successfulLoads, failedLoads;

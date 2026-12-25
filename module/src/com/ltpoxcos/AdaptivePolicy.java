@@ -30,6 +30,14 @@ final class AdaptivePolicy {
   private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
+  private static final OpTransition OP_TRANSITION = new OpTransition();
+  private static volatile int handoffRate;
+  private static final Runnable handoffDeadline = AdaptivePolicy::recompute;
+  private static final Runnable handoffProbe = AdaptivePolicy::recompute;
+  private static long handoffDeadlineAt;
+  private static boolean handoffProbesPending;
+  private static final java.util.concurrent.atomic.AtomicBoolean FINGERPRINT_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
@@ -249,7 +257,21 @@ final class AdaptivePolicy {
                     }
                     int baselineRate = Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
-                    if (Config.fixed()
+                    int handoff = handoffRate;
+                    boolean handoffPin = handoff > 0 && handoff <= limit && interactive
+                        && panelState == WakeGate.PanelState.ON && "unlocked".equals(keyguardStatus)
+                        && Config.animationEnabled() && !activeRequest()
+                        && OP_TRANSITION.isActive(SystemClock.elapsedRealtime())
+                        && coldAndUnrestricted();
+                    if (handoffPin) {
+                      List<Object> range = new ArrayList<>();
+                      Object old = copy.get(baselinePriority);
+                      if (old != null) range.add(old);
+                      range.add(physicalVote.invoke(null, handoff - 0.01f, handoff + 0.01f));
+                      range.add(renderVote.invoke(null, handoff - 0.01f, handoff + 0.01f));
+                      copy.put(baselinePriority, combined.newInstance(range));
+                    }
+                    if (!handoffPin && Config.fixed()
                         && interactive
                         && !activeRequest()
                         && !specialRateActive
@@ -675,6 +697,36 @@ final class AdaptivePolicy {
       }
     }
     next = BatteryDisplayPolicy.limit(next);
+    long elapsed = SystemClock.elapsedRealtime();
+    boolean handoff = false;
+    if (OpFrameRequest.supported() && OP_TRANSITION.remaining(elapsed) > 0) {
+      boolean allowed =
+          ready
+              && Config.animationEnabled()
+              && interactive
+              && panelState == WakeGate.PanelState.ON
+              && !keyguardLocked
+              && "unlocked".equals(keyguardStatus)
+              && !activeRequest()
+              && coldAndUnrestricted();
+      handoff = OP_TRANSITION.active(allowed, elapsed);
+    }
+    handoffRate = handoff && next > 0 ? Math.min(next, AnimationPolicy.targetRate()) : 0;
+    if (handoffProbesPending && !OP_TRANSITION.pending(elapsed)) {
+      worker.removeCallbacks(handoffProbe);
+      handoffProbesPending = false;
+    }
+    long handoffRemaining = OP_TRANSITION.remaining(elapsed);
+    long nextHandoffDeadline = handoffRemaining > 0 ? now + handoffRemaining + 1 : 0;
+    if (nextHandoffDeadline != handoffDeadlineAt) {
+      if (handoffDeadlineAt != 0) worker.removeCallbacks(handoffDeadline);
+      handoffDeadlineAt = nextHandoffDeadline;
+      if (handoffRemaining > 0 && !worker.postDelayed(handoffDeadline, handoffRemaining + 1)) {
+        handoffDeadlineAt = 0;
+        fault = "fingerprint-deadline-post-failed";
+        XposedBridge.log(fault);
+      }
+    }
     if (!Config.on("refresh")) reason = "display adjustments disabled";
     else if (!ready) reason = "display policy unavailable";
     else if (!interactive && next == 0) reason = "screen off";
@@ -719,6 +771,8 @@ final class AdaptivePolicy {
             + launcherActive
             + ":"
             + animationOverrideActive
+            + ":"
+            + handoffRate
             + ":"
             + panelState;
     boolean held = holdFixedRate();
@@ -791,6 +845,46 @@ final class AdaptivePolicy {
     scheduleRateReport();
   }
 
+  static void fingerprintVotes(boolean known, boolean fod, boolean protectedVotes) {
+    long now = SystemClock.elapsedRealtime();
+    boolean asleep = !interactive || panelState == WakeGate.PanelState.OFF
+        || panelState == WakeGate.PanelState.DOZE;
+    if (!OP_TRANSITION.observe(known, fod, protectedVotes, asleep, now)) return;
+    Handler h = worker;
+    if (h == null || !FINGERPRINT_POSTED.compareAndSet(false, true)) return;
+    if (!h.post(
+        () -> {
+          FINGERPRINT_POSTED.set(false);
+          if (handoffProbesPending) {
+            h.removeCallbacks(handoffProbe);
+            handoffProbesPending = false;
+          }
+          recompute();
+          long remaining = OP_TRANSITION.remaining(SystemClock.elapsedRealtime());
+          if (!OP_TRANSITION.pending(SystemClock.elapsedRealtime())) return;
+          for (int delay : new int[] {40, 120, 220}) {
+            if (delay >= remaining) break;
+            if (!h.postDelayed(handoffProbe, delay)) {
+              fault = "fingerprint-retry-post-failed";
+              XposedBridge.log(fault);
+              break;
+            }
+            handoffProbesPending = true;
+          }
+        })) {
+      FINGERPRINT_POSTED.set(false);
+      fault = "fingerprint-update-post-failed";
+      XposedBridge.log(fault);
+    }
+  }
+
+  static int dynamicAnimationTarget() {
+    if (!ready || !interactive || panelState != WakeGate.PanelState.ON
+        || !"unlocked".equals(keyguardStatus) || !OP_TRANSITION.unrestricted()
+        || activeRequest() || !coldAndUnrestricted()) return 0;
+    return AnimationPolicy.targetRate();
+  }
+
   static void pickerCandidateChanged() {
     scheduleRateReport();
   }
@@ -813,6 +907,10 @@ final class AdaptivePolicy {
             + Config.animationRate()
             + ":"
             + AnimationPolicy.trackedVoteStatus()
+            + ":"
+            + OpFrameRequest.status()
+            + ":"
+            + OP_TRANSITION.status(SystemClock.elapsedRealtime())
             + ":"
             + Hook.adaptivePickerStatus()
             + ":"
@@ -1134,7 +1232,14 @@ final class AdaptivePolicy {
         + Hook.bindingStatus()
         + ",animation={"
         + AnimationPolicy.status()
-        + "},rateStatus{requestedDefaultMax="
+        + "},dynamicFrame={"
+        + OpFrameRequest.status()
+        + "},fingerprintHandoff={state:"
+        + OP_TRANSITION.status(SystemClock.elapsedRealtime())
+        + ",rate:"
+        + (handoffRate > 0 ? handoffRate : "none")
+        + "}"
+        + ",rateStatus{requestedDefaultMax="
         + Config.rate()
         + ";effectiveAppRate="
         + Config.effectiveRate()

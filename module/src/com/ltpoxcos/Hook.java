@@ -198,6 +198,7 @@ public final class Hook implements IXposedHookLoadPackage {
       removeDcRateCap(lp.classLoader);
       AdaptivePolicy.install(lp.classLoader);
       AnimationPolicy.install(lp.classLoader);
+      OpFrameRequest.install(lp.classLoader, false);
       preserveFullBrightnessDc(lp.classLoader);
       NativeIdlePolicy.install(lp.classLoader);
       NativeReservePolicy.install(lp.classLoader);

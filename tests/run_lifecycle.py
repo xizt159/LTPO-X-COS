@@ -103,6 +103,18 @@ files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/and
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
     'com.android.server.wm.OplusRefreshRateCore.Vote launcher=new',
     'set("pkg","com.android.launcher10303");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
+files['android/os/Build.java']='package android.os;public class Build {public static String MODEL="",DISPLAY="";public static class VERSION {public static int SDK_INT;}}'
+files['android/os/SystemClock.java']=files['android/os/SystemClock.java'].replace('public static long now;', 'public static long now,elapsedOffset;').replace('elapsedRealtime(){return now;}', 'elapsedRealtime(){return now+elapsedOffset;}')
+files['android/os/Bundle.java']='package android.os;import java.util.*;public class Bundle {public static final Bundle EMPTY=new Bundle();private final Map<String,Object> values=new HashMap<>();public Bundle(){}public Bundle(Bundle b){values.putAll(b.values);}public void putString(String k,String v){values.put(k,v);}public String getString(String k,String d){Object v=values.get(k);return v instanceof String?(String)v:d;}public void putInt(String k,int v){values.put(k,v);}public int getInt(String k,int d){Object v=values.get(k);return v instanceof Integer?(Integer)v:d;}}'
+files['android/os/PowerManager.java']=files['android/os/PowerManager.java'].replace('public static boolean interactive=true;', 'public static boolean interactive=true,saver;public static int thermal,thermalReads;').replace('isPowerSaveMode(){return false;}', 'isPowerSaveMode(){return saver;}').replace('getCurrentThermalStatus(){return 0;}', 'getCurrentThermalStatus(){thermalReads++;return thermal;}')
+files['android/app/KeyguardManager.java']='package android.app;public class KeyguardManager {public static boolean locked;public boolean isKeyguardLocked(){return locked;}}'
+files['android/view/SurfaceControl.java']='package android.view;public class SurfaceControl {public static class Transaction {}}'
+files['com/oplus/dynamicframerate/DynamicFrameRateManagerImpl.java']='package com.oplus.dynamicframerate;public class DynamicFrameRateManagerImpl {public android.os.Bundle bundle;public boolean accept=true;public boolean setFrameRateNoContextInner(Object source,android.view.SurfaceControl.Transaction transaction,int event,int flags,android.os.Bundle data){bundle=data;return accept;}}'
+files['lf.java']='public class lf {}'
+files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace('public Object[] args;public Object thisObject;', 'private Object extra;public Object getExtra(){return extra;}public void setExtra(Object value){extra=value;}public Object[] args;public Object thisObject;')
+files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace('public Throwable getThrowable(){return null;}', 'public Throwable throwable;public Throwable getThrowable(){return throwable;}')
+files['com/ltpoxcos/xp/XposedBridge.java']=files['com/ltpoxcos/xp/XposedBridge.java'].replace('try{if(!p.skip)p.result=m.invoke(target,p.args);}finally', 'try{if(!p.skip)p.result=m.invoke(target,p.args);}catch(InvocationTargetException e){p.throwable=e.getCause();throw e;}finally')
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('public final class Config {', 'public final class Config {static boolean snapshot=true;static boolean snapshotReady(){return snapshot;}')
 files['android/view/MotionEvent.java']='package android.view;public class MotionEvent extends InputEvent {public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6,ACTION_SCROLL=8;public int action;private float x,y;public MotionEvent(int a){this(a,0,0);}public MotionEvent(int a,float x,float y){action=a;this.x=x;this.y=y;}public long getEventTime(){return android.os.SystemClock.now;}public int getActionMasked(){return action;}public int getPointerId(int index){return 0;}public int findPointerIndex(int id){return id==0?0:-1;}public int getActionIndex(){return 0;}public float getX(int index){return x;}public float getY(int index){return y;}}'
 files['android/view/ViewConfiguration.java']='package android.view;public class ViewConfiguration {public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();}public int getScaledTouchSlop(){return 10;}}'
 files['android/graphics/Rect.java']='package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public boolean isEmpty(){return left>=right||top>=bottom;}}'
@@ -116,6 +128,11 @@ actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
 actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/OpTransition.java")
+actual.append(repo/"module/src/com/ltpoxcos/OpFrameRequest.java")
+actual.append(repo/"tests/OpTransitionTest.java")
+actual.append(repo/"tests/OpFrameRequestTest.java")
+actual.append(repo/"tests/OpFrameRequestUnsupportedTest.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")
 actual.append(repo/"tests/Exp2Test.java")
@@ -128,6 +145,17 @@ actual.append(repo/"tests/BatteryDisplayPolicyTest.java")
 out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.LifecycleTest'],check=True)
+subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpTransitionTest'],check=True)
+for model,display,sdk in [
+    ('CPH2745','CPH2745_17.0.2.301(EX01)','37'),
+    ('CPH2747','CPH2747_16.0.10.601(EX01)','36'),
+]:
+ subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpFrameRequestTest',model,display,sdk],check=True)
+for model,display,sdk in [
+    ('CPH2745','CPH2745_17.0.2.302(EX01)','37'),
+    ('CPH2747','CPH2747_16.0.10.602(EX01)','36'),
+]:
+ subprocess.run(['java','-cp',str(out),'com.ltpoxcos.OpFrameRequestUnsupportedTest',model,display,sdk],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.VideoPolicyTest",str(repo/"tests/fixtures/youtube-surface.txt")],check=True)
 

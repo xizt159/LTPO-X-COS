@@ -38,6 +38,13 @@ During sustained static content, the experimental 144 Hz idle path samples less 
 Passive video needs a playing session and compatible visible video evidence (Google Photos also supports sessionless playback). After two seconds without input, a second sample can confirm playback after 500 ms. Missing evidence is retried at increasing intervals up to four seconds; touch, scene, or playback-state changes can prompt an earlier check. Some apps or video surfaces may not be recognized.
 Unchanged system refresh settings are not rewritten on configuration reload.
 
+### Experimental OnePlus 15 transitions
+
+Experimental dynamic animation and fingerprint handoff adapters are enabled only on
+CPH2745 firmware `17.0.2.301` (Android 17) and CPH2747 firmware `16.0.10.601` (Android 16),
+including their parenthesized build variants. Other builds are unaffected. These adapters require
+compatible OEM hooks and enabled animation controls; their behavior and stability need device testing.
+
 ## Per-app refresh policies
 
 Open **Settings → Display & brightness → Screen refresh rate → Supported apps**.
@@ -105,6 +112,9 @@ Rate status separates the LTPO-X cap and its active scene from the last resolved
 The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
 
 Under **Profile → Troubleshooting**, **Reapply LTPO-X settings** requests a reload of the saved settings and policy; it does not toggle Battery Saver or guarantee that an OEM-side limit is reset. It is briefly disabled after a request to prevent repeated requests; this cooldown does not indicate that all scopes have finished applying settings.
+
+Diagnostics reports the experimental dynamic-frame adapter's binding and last request result, as
+well as the fingerprint handoff state.
 
 For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines and the `LTPO-X (COS):` line from `adb shell dumpsys display`. Redact any foreground package names before sharing.
 
