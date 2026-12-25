@@ -521,10 +521,7 @@ public final class MainActivity extends Activity {
     body.setPadding(inset, 0, inset, dp(96));
     scroll.addView(body);
     renderContent();
-    FrameLayout dockContainer =
-        Build.VERSION.SDK_INT >= 31
-            ? new DockBackdrop(this, bg)
-            : new FrameLayout(this);
+    FrameLayout dockContainer = new DockBackdrop(this, bg);
     LinearLayout tabs = new LinearLayout(this);
     tabs.setPadding(dp(8), dp(4), dp(8), dp(4));
     GradientDrawable dock = shape(UiColors.dockBackground(bg), 28);
@@ -536,8 +533,6 @@ public final class MainActivity extends Activity {
     dockContainer.addView(tabs, new FrameLayout.LayoutParams(-1, -2));
     FrameLayout.LayoutParams dockParams =
         new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    if (Build.VERSION.SDK_INT >= 31) dockParams.setMargins(0, 0, 0, 0);
-    else dockParams.setMargins(inset, 0, inset, dp(8));
     viewport.addView(dockContainer, dockParams);
     LinearLayout scrollBody = body;
     tabs.addOnLayoutChangeListener(

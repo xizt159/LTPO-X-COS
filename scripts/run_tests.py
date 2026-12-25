@@ -52,6 +52,10 @@ def main():
         [sys.executable, str(root / "tests" / "ui_colors_check.py"), str(output / "ui-colors")],
         check=True,
     )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "dock_touch_check.py"), str(output / "dock-touch")],
+        check=True,
+    )
 
 
 if __name__ == "__main__":
