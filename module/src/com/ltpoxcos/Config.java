@@ -86,6 +86,10 @@ final class Config {
     return loadFault;
   }
 
+  static boolean snapshotReady() {
+    return successfulLoads > 0 && "none".equals(loadFault);
+  }
+
   private static final List<Runnable> listeners = new ArrayList<>();
   private static final List<Runnable> shadeListeners = new ArrayList<>();
   private static final List<Runnable> loadStatusListeners = new ArrayList<>();

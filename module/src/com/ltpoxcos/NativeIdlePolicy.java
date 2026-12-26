@@ -195,7 +195,7 @@ final class NativeIdlePolicy {
         || !Integer.valueOf(800).equals(field(b, "mContentGapMs"))
         || !Integer.valueOf(60).equals(field(b, "mLowestRate"))
         || !Integer.valueOf(-1).equals(field(b, "mSpecialFps"))) return false;
-    write(b, "mTimeOut", 600L);
+    write(b, "mTimeOut", 400L);
     write(b, "mContentGapMs", 200);
     // Keep the native software fallback. On this AD296 firmware the144Hz
     // timing lacks all ADFR command families; an HW-enable flag does not

@@ -20,12 +20,20 @@
 
 ### Fixed
 
+- Add a 1750 ms unlock boost/watchdog window and vendor hint duration to reduce unlocking animation lag.
+- Reapply the native idle configuration after OTI mode releases and shorten the known low-light default idle timeout from 2500 ms to 400 ms.
+- Reapply the 200 ms native idle content gap while preserving the exact default-profile guards.
+- Add the second LibXposed system-server entry point for native idle reapplication.
 - Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
 - Serialize configuration loads to prevent an older snapshot from replacing newer settings.
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
 - Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
 - Allow recognized animation requests to reach the thermal-vote check when the current thermal vote predates hook installation; unknown or restrictive thermal state still prevents rewriting.
 - Recognize both registered launcher package names and older numeric-suffix launcher request sources for animation votes, while retaining foreground and thermal safeguards.
+
+### Special Thanks
+
+- MamadSmi on XDA for extensive testing and the fixes that informed this update.
 
 ### Release
 
