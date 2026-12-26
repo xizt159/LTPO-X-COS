@@ -96,18 +96,24 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
     'static void listen(Runnable r)',
-    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static int loadCount;static String fault="none";static String loadStatus(){return "loads:"+loadCount+",fault:"+fault;}static String loadFault(){return fault;}static void listen(Runnable r)')
+    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static int loadCount;static String fault="none";static String loadStatus(){return "loads:"+loadCount+",fault:"+fault;}static String loadFault(){return fault;}static boolean snapshotReady(){return true;}static void listen(Runnable r)')
 files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/android/server/display/mode/DisplayModeDirector.java'].replace(
     'public Object getDesiredDisplayModeSpecs(int id){return null;}',
     'public Object desiredSpecs;public Object getDesiredDisplayModeSpecs(int id){return desiredSpecs;}')
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
     'com.android.server.wm.OplusRefreshRateCore.Vote launcher=new',
     'set("pkg","com.android.launcher");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
+files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
+    'mTimeOut==600L',
+    'mTimeOut==400L')
 files['android/view/MotionEvent.java']='package android.view;public class MotionEvent extends InputEvent {public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6,ACTION_SCROLL=8;public int action;private float x,y;public MotionEvent(int a){this(a,0,0);}public MotionEvent(int a,float x,float y){action=a;this.x=x;this.y=y;}public long getEventTime(){return android.os.SystemClock.now;}public int getActionMasked(){return action;}public int getPointerId(int index){return 0;}public int findPointerIndex(int id){return id==0?0:-1;}public int getActionIndex(){return 0;}public float getX(int index){return x;}public float getY(int index){return y;}}'
 files['android/view/ViewConfiguration.java']='package android.view;public class ViewConfiguration {public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();}public int getScaledTouchSlop(){return 10;}}'
 files['android/graphics/Rect.java']='package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public boolean isEmpty(){return left>=right||top>=bottom;}}'
 files['android/util/Log.java']=files['android/util/Log.java'].replace('public static int i(', 'public static int w(String a,String b,Throwable t){return 0;}public static int i(')
 files['com/android/server/wm/DisplayContent.java']=files['com/android/server/wm/DisplayContent.java'].replace('public Object mCurrentFocus,mInputMethodWindow;', 'public Object mCurrentFocus,mInputMethodWindow;public final ImeProvider provider=new ImeProvider();public Controller getInsetsStateController(){return new Controller();}public class Controller {public ImeProvider getImeSourceProvider(){return provider;}}public static class ImeProvider {public boolean shown;public final ImeSource mSource=new ImeSource();public boolean isImeShowing(){return shown;}}public static class ImeSource {public android.graphics.Rect mFrame=new android.graphics.Rect(0,200,1000,1000);}')
+files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace(
+    'public Object result;',
+    'public Object result;public Object extra;public void setExtra(Object value){extra=value;}public Object getExtra(){return extra;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
@@ -116,6 +122,8 @@ actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
 actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/UnlockBoost.java")
+actual.append(repo/"module/src/com/ltpoxcos/UnlockPower.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")
 actual.append(repo/"tests/Exp2Test.java")

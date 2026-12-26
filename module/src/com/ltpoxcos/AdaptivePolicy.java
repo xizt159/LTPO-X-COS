@@ -30,6 +30,8 @@ final class AdaptivePolicy {
   private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
+  private static final UnlockBoost UNLOCK = new UnlockBoost();
+  private static volatile int unlockRate;
   private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
@@ -143,6 +145,7 @@ final class AdaptivePolicy {
             }
           }
         };
+    UNLOCK.install(cl, worker, AdaptivePolicy::recompute);
     try {
       Class<?> d = Class.forName("com.android.server.display.mode.DisplayModeDirector", false, cl);
       Class<?> v = Class.forName("com.android.server.display.mode.Vote", false, cl);
@@ -621,6 +624,19 @@ final class AdaptivePolicy {
     int shadeRate = Config.shadeRate();
     boolean keyguardLocked = interactive && isKeyguardLocked();
     long now = SystemClock.uptimeMillis();
+    UNLOCK.update(
+        !keyguardLocked,
+        userPresentPending,
+        interactive && panelState == WakeGate.PanelState.ON,
+        ready && Config.on("refresh"));
+    unlockRate =
+        UNLOCK.active()
+                && ready
+                && Config.on("refresh")
+                && !BatteryDisplayPolicy.capEnabled()
+                && coldAndUnrestricted()
+            ? Math.min(Config.rate(), 165)
+            : 0;
     boolean wakeLock =
         WAKE_GATE.wantsLock(panelState, interactive, keyguardLocked, now, userPresentPending);
     userPresentPending = false;
@@ -657,6 +673,7 @@ final class AdaptivePolicy {
         animationOverrideActive = true;
       }
     }
+    if (unlockRate > 0) requestedRate = unlockRate;
     int next = 0;
     boolean imeScrollOverride = ime && IME.scrolling(SystemClock.elapsedRealtime());
     if (ready && Config.on("refresh")) {
