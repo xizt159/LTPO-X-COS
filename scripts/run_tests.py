@@ -79,6 +79,10 @@ def main():
         [sys.executable, str(root / "tests" / "dock_touch_check.py"), str(output / "dock-touch")],
         check=True,
     )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "fix_version_check.py")],
+        check=True,
+    )
 
 
 if __name__ == "__main__":
