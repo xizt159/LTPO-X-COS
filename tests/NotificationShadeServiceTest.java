@@ -16,21 +16,26 @@ public final class NotificationShadeServiceTest {
     service.windows.add(new AccessibilityWindowInfo());
     service.onAccessibilityEvent(new AccessibilityEvent());
     service.onAccessibilityEvent(new AccessibilityEvent());
-    if (resolver.reads != 1 || resolver.reports != 2 || !resolver.open)
-      throw new AssertionError("shade events should use cached configuration");
+    if (resolver.reads != 3 || resolver.reports != 2 || !resolver.open)
+      throw new AssertionError("shade events should refresh configuration without duplicate reports");
 
     resolver.rate = 0;
+    service.onAccessibilityEvent(new AccessibilityEvent());
+    if (resolver.reads != 4 || resolver.reports != 3 || resolver.open)
+      throw new AssertionError("shade event should recover a missed configuration update");
+
+    resolver.rate = 90;
     resolver.observer.onChange(false);
-    if (resolver.reads != 2 || resolver.reports != 3 || resolver.open)
-      throw new AssertionError("disabling the shade rate should release its state");
+    if (resolver.reads != 5 || resolver.reports != 4 || !resolver.open)
+      throw new AssertionError("configuration observer should update shade state immediately");
 
     resolver.failRead = true;
     resolver.observer.onChange(false);
-    if (resolver.reports != 3) throw new AssertionError("failed read changed shade state");
+    if (resolver.reports != 4) throw new AssertionError("failed read changed shade state");
     resolver.failRead = false;
-    resolver.rate = 90;
+    resolver.rate = 0;
     service.onAccessibilityEvent(new AccessibilityEvent());
-    if (resolver.reads != 4 || resolver.reports != 4 || !resolver.open)
+    if (resolver.reads != 7 || resolver.reports != 5 || resolver.open)
       throw new AssertionError("shade configuration did not recover");
 
     service.onUnbind(new Intent());
@@ -48,6 +53,6 @@ public final class NotificationShadeServiceTest {
     retry.onAccessibilityEvent(new AccessibilityEvent());
     if (!retryResolver.open || retryResolver.reports != 2)
       throw new AssertionError("failed shade state write was not retried");
-    System.out.println("PASS shade configuration caching, recovery and lifecycle");
+    System.out.println("PASS shade event and observer configuration recovery and lifecycle");
   }
 }

@@ -81,6 +81,8 @@ are retained.
 
 The in-app **Restart scopes** action requires root and requests a restart of running Settings, SystemUI, and OPlus AOD processes. Launcher-related policies run in `system_server`, which the action does not restart; a full reboot is still required after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
 
+The optional shade service refreshes its configuration on window events as well as configuration changes. This adds a configuration read per event and helps recover from missed configuration notifications; it does not guarantee that every firmware exposes a recognizable shade window.
+
 ## Test builds and releases
 
 - **Signed test APK:** In GitHub Actions, run **Verify and build test APK** and select any branch in this repository. It builds that branch and uploads a signed test APK as an Actions artifact, without creating a tag or GitHub Release. Manual test builds use the release signing key, so the branch's `versionCode` must be at least the installed app's. Only run this for trusted branches because branch build code runs in a job with signing secrets. The workflow must exist on the default branch for manual dispatch; artifacts are retained for 14 days and follow repository access permissions.

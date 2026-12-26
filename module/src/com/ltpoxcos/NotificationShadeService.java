@@ -15,14 +15,13 @@ import android.view.accessibility.AccessibilityWindowInfo;
 public final class NotificationShadeService extends AccessibilityService {
   private boolean lastOpen;
   private boolean hasReported;
-  private boolean shadeRateLoaded;
   private boolean shadeEnabled;
   private boolean observerRegistered;
   private final ContentObserver configObserver =
       new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override
         public void onChange(boolean self) {
-          if (loadShadeRate()) update();
+          update();
         }
       };
 
@@ -33,7 +32,7 @@ public final class NotificationShadeService extends AccessibilityService {
       getContentResolver().registerContentObserver(Config.URI, false, configObserver);
       observerRegistered = true;
     }
-    if (loadShadeRate()) update();
+    update();
   }
 
   @Override
@@ -46,17 +45,15 @@ public final class NotificationShadeService extends AccessibilityService {
       Bundle config = getContentResolver().call(Config.URI, "read", null, null);
       if (config == null) throw new IllegalStateException("Configuration unavailable");
       shadeEnabled = config.getInt("shade_rate", 0) != 0;
-      shadeRateLoaded = true;
       return true;
     } catch (RuntimeException error) {
-      shadeRateLoaded = false;
       Log.w("LTPO-X-COS", "Cannot read notification-shade configuration", error);
       return false;
     }
   }
 
   private void update() {
-    if (!shadeRateLoaded && !loadShadeRate()) return;
+    if (!loadShadeRate()) return;
     if (!shadeEnabled) {
       report(false);
       return;
