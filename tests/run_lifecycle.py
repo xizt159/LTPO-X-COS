@@ -50,7 +50,7 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
  '  AdaptivePolicy.install(LifecycleTest.class.getClassLoader());try{Method watch=AdaptivePolicy.class.getDeclaredMethod("watchCameraActivity",android.content.Context.class);watch.setAccessible(true);watch.invoke(null,new android.content.Context());android.app.AppOpsManager.listener.onOpActiveChanged("android:camera",42,"com.example.camera",true);Method inUse=AdaptivePolicy.class.getDeclaredMethod("cameraInUse",String.class);inUse.setAccessible(true);yes((Boolean)inUse.invoke(null,"com.example.camera"));yes(!(Boolean)inUse.invoke(null,"com.example.other"));android.app.AppOpsManager.listener.onOpActiveChanged("android:camera",42,"com.example.camera",false);yes(!(Boolean)inUse.invoke(null,"com.example.camera"));}catch(Exception e){throw new AssertionError(e);}')
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  '  AnimationPolicy.install(LifecycleTest.class.getClassLoader());',
- '  set("launcherPackages",new HashSet<>(Arrays.asList("com.android.launcher123","com.android.launcher10303")));\n  AnimationPolicy.install(LifecycleTest.class.getClassLoader());')
+ '  set("launcherPackages",new HashSet<>(Arrays.asList("com.android.launcher")));\n  AnimationPolicy.install(LifecycleTest.class.getClassLoader());')
 
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
  'h.until(SystemClock.now+349);cap(60);h.until(SystemClock.now+2);cap(165);',
@@ -102,7 +102,7 @@ files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/and
     'public Object desiredSpecs;public Object getDesiredDisplayModeSpecs(int id){return desiredSpecs;}')
 files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'].replace(
     'com.android.server.wm.OplusRefreshRateCore.Vote launcher=new',
-    'set("pkg","com.android.launcher10303");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
+    'set("pkg","com.android.launcher");com.android.server.wm.OplusRefreshRateCore.Vote launcher=new')
 files['android/view/MotionEvent.java']='package android.view;public class MotionEvent extends InputEvent {public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6,ACTION_SCROLL=8;public int action;private float x,y;public MotionEvent(int a){this(a,0,0);}public MotionEvent(int a,float x,float y){action=a;this.x=x;this.y=y;}public long getEventTime(){return android.os.SystemClock.now;}public int getActionMasked(){return action;}public int getPointerId(int index){return 0;}public int findPointerIndex(int id){return id==0?0:-1;}public int getActionIndex(){return 0;}public float getX(int index){return x;}public float getY(int index){return y;}}'
 files['android/view/ViewConfiguration.java']='package android.view;public class ViewConfiguration {public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();}public int getScaledTouchSlop(){return 10;}}'
 files['android/graphics/Rect.java']='package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public boolean isEmpty(){return left>=right||top>=bottom;}}'

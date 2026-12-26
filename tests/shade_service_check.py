@@ -1,4 +1,4 @@
-"""Exercise notification-shade event caching and service lifecycle with Android stand-ins."""
+"""Exercise notification-shade configuration and service lifecycle with Android stand-ins."""
 import ast
 from pathlib import Path
 import subprocess

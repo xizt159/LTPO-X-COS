@@ -14,7 +14,7 @@
 - Reduce idle sampling during sustained static content at 144 Hz.
 - Confirm compatible passive video with a shorter initial sampling interval, and back off repeated missing evidence up to four seconds. Interaction, scene, and playback changes can prompt earlier checks.
 - Avoid video-specific scheduling when ineligible and skip unchanged system refresh-setting writes on configuration reload.
-- Cache notification-shade configuration and avoid full policy refreshes for shade-state changes.
+- Refresh notification-shade configuration on window and configuration events, while avoiding full policy refreshes for shade-state changes.
 - Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
 - Include in-app display, AOD, and master-switch settings in Custom profiles and unsaved-change tracking, while keeping per-app system selections and the Android refresh-rate overlay separate.
 
@@ -25,6 +25,7 @@
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
 - Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
 - Allow recognized animation requests to reach the thermal-vote check when the current thermal vote predates hook installation; unknown or restrictive thermal state still prevents rewriting.
+- Recognize both registered launcher package names and older numeric-suffix launcher request sources for animation votes, while retaining foreground and thermal safeguards.
 
 ### Release
 

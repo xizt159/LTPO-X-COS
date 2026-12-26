@@ -991,8 +991,27 @@ final class AdaptivePolicy {
     return packageName != null && launcherPackages.contains(packageName);
   }
 
-  static boolean isForegroundLauncher(String packageName) {
-    return interactive && isLauncherPackage(packageName) && packageName.equals(pkg);
+  private static String launcherPackageForSource(String source) {
+    if (isLauncherPackage(source)) return source;
+    String launcher = "com.android.launcher";
+    if (source == null
+        || !isLauncherPackage(launcher)
+        || !source.startsWith(launcher)
+        || source.length() == launcher.length()) return null;
+    for (int i = launcher.length(); i < source.length(); i++) {
+      char digit = source.charAt(i);
+      if (digit < '0' || digit > '9') return null;
+    }
+    return launcher;
+  }
+
+  static boolean isLauncherSource(String source) {
+    return launcherPackageForSource(source) != null;
+  }
+
+  static boolean isForegroundLauncherSource(String source) {
+    String launcher = launcherPackageForSource(source);
+    return interactive && launcher != null && launcher.equals(pkg);
   }
 
   static int animationSurfaceRate() {
