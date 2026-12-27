@@ -37,6 +37,15 @@ public final class ProfileSettingsTest {
   public static void main(String[] args) {
     ConfigProvider provider = new ConfigProvider();
     check(provider.onCreate(), "provider initialization");
+    provider.call("write", null, Config.preset("balanced"));
+    check(read(provider).getInt("rate") == 120, "Balanced maximum");
+    check(read(provider).getInt("animation_rate") == 165, "Balanced animation");
+    check("balanced".equals(read(provider).getString("profile_baseline", "")), "Balanced baseline");
+    check(!unsaved(read(provider)), "Balanced initially clean");
+    writeInt(provider, "rate", 90);
+    check(unsaved(read(provider)), "Balanced edits tracked");
+    provider.call("write", null, Config.preset("balanced"));
+    check(!unsaved(read(provider)), "Balanced reselect restores baseline");
     provider.call("write", null, Config.preset("battery"));
     provider.call("save_custom_profile", null, null);
     check("custom".equals(read(provider).getString("profile_baseline", "")),

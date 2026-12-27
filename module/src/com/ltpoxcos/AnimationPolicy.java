@@ -66,7 +66,7 @@ final class AnimationPolicy {
 
   private static boolean scopeAllowed(int priority) {
     if (priority == 40 || priority == 85 || priority == 90) Idle144Policy.interaction();
-    return Config.animationEnabled() && !AdaptivePolicy.activeRequest();
+    return Config.snapshotReady() && Config.animationEnabled() && !AdaptivePolicy.activeRequest();
   }
 
   private static boolean allowed(int priority) {
@@ -232,7 +232,10 @@ final class AnimationPolicy {
                         boolean launcher =
                             priority == 85
                                 && source instanceof String
-                                && AdaptivePolicy.isForegroundLauncherSource((String) source);
+                                && (AdaptivePolicy.isForegroundLauncherSource((String) source)
+                                    || (AdaptivePolicy.isLauncherSource((String) source)
+                                        && targetRate() < ((rate instanceof Number)
+                                            ? ((Number) rate).floatValue() : 0f)));
                         if (rate instanceof Number
                             && Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
                             && (launcher || priority == 90 && inside())) {

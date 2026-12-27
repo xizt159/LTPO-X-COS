@@ -1,0 +1,240 @@
+package com.ltpoxcos;
+
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import com.ltpoxcos.xp.XC_MethodHook;
+import com.ltpoxcos.xp.XposedBridge;
+import java.lang.reflect.Method;
+
+/* JADX INFO: loaded from: classes.dex */
+final class OpFrameRequest {
+    static final boolean C86;
+    private static final String FRAME_KEY = "frtc_specific_framerate";
+    private static final boolean SUPPORTED;
+    private static final int SWITCH = 20201;
+    private static final int UNLOCK = 20202;
+    private static volatile String binding;
+    private static volatile String lastResult;
+    private static volatile int lastTarget;
+    private static volatile long retryAfter;
+
+    static boolean supportedRate(int i) {
+        return i == 60 || i == 90 || i == 120 || i == 165;
+    }
+
+    OpFrameRequest() {
+    }
+
+    static {
+        boolean z = true;
+        boolean z2 = "CPH2745".equals(Build.MODEL) && Build.VERSION.SDK_INT == 37 && (supported(Build.MODEL, Build.DISPLAY, 37) || "B.R4T3.9e0c88_1d54cf4_1d4dd3d".equals(Build.VERSION.INCREMENTAL));
+        C86 = z2;
+        if (!z2 && !supported(Build.MODEL, Build.DISPLAY, Build.VERSION.SDK_INT)) {
+            z = false;
+        }
+        SUPPORTED = z;
+        binding = "not-attempted";
+        lastResult = "none";
+    }
+
+    static boolean supported(String str, String str2, int i) {
+        if (str2 == null) {
+            return false;
+        }
+        if ("CPH2745".equals(str) && i == 37) {
+            return buildMatches(str2, "CPH2745_17.0.2.301");
+        }
+        if ("CPH2747".equals(str) && i == 36) {
+            return buildMatches(str2, "CPH2747_16.0.10.601");
+        }
+        return false;
+    }
+
+    private static boolean buildMatches(String str, String str2) {
+        if (!str.equals(str2)) {
+            if (!str.startsWith(str2 + "(")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean supported() {
+        return SUPPORTED;
+    }
+
+    static void install(ClassLoader classLoader, final boolean z) {
+        if (!supported()) {
+            reportBinding(z, "unsupported-build");
+            return;
+        }
+        try {
+            Class<?> cls = Class.forName("com.oplus.dynamicframerate.DynamicFrameRateManagerImpl", false, classLoader);
+            Class<?> cls2 = Class.forName("android.view.SurfaceControl$Transaction", false, classLoader);
+            Method declaredMethod = cls.getDeclaredMethod("setFrameRateNoContextInner", Object.class, cls2, Integer.TYPE, Integer.TYPE, Bundle.class);
+            if (declaredMethod.getReturnType() != Boolean.TYPE) {
+                reportBinding(z, "signature-mismatch");
+                return;
+            }
+            if (XposedBridge.hookMethod(declaredMethod, new XC_MethodHook() { // from class: com.ltpoxcos.OpFrameRequest.1
+                @Override // com.ltpoxcos.xp.XC_MethodHook
+                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) {
+                    if (SystemClock.elapsedRealtime() < OpFrameRequest.retryAfter) {
+                        return;
+                    }
+                    try {
+                        if (Config.snapshotReady() && Config.on("refresh") && (z || AdaptivePolicy.coldAndUnrestricted()) && methodHookParam.args.length == 5) {
+                            boolean z2 = true;
+                            if (methodHookParam.args[1] == null) {
+                                Integer num = -1;
+                                if (num.equals(methodHookParam.args[3]) && (methodHookParam.args[2] instanceof Integer)) {
+                                    if (methodHookParam.args[4] == null || (methodHookParam.args[4] instanceof Bundle)) {
+                                        int iIntValue = ((Integer) methodHookParam.args[2]).intValue();
+                                        int iUnlockTarget = !z && OpFrameRequest.C86 ? AdaptivePolicy.unlockTarget() : 0;
+                                        if (iUnlockTarget <= 0 || (iIntValue != OpFrameRequest.SWITCH && iIntValue != OpFrameRequest.UNLOCK)) {
+                                            z2 = false;
+                                        }
+                                        if (Config.animationEnabled() || z2) {
+                                            Bundle bundle = (Bundle) methodHookParam.args[4];
+                                            Object obj = methodHookParam.args[0];
+                                            if (z) {
+                                                if (!(obj instanceof Class) || !"lf".equals(((Class) obj).getName()) || bundle != null) {
+                                                    return;
+                                                }
+                                                if (iIntValue != OpFrameRequest.SWITCH && iIntValue != OpFrameRequest.UNLOCK) {
+                                                    return;
+                                                }
+                                                if (!z2) {
+                                                    iUnlockTarget = OpFrameRequest.launcherTarget(iIntValue);
+                                                }
+                                            } else {
+                                                if (obj != null && "com.android.server.wm.OplusRefreshRatePolicyImpl".equals(obj.getClass().getName())) {
+                                                    iUnlockTarget = OpFrameRequest.systemTarget(iIntValue, bundle == null ? 0 : bundle.getInt(OpFrameRequest.FRAME_KEY, 0));
+                                                    if (iUnlockTarget <= 0) {
+                                                        return;
+                                                    }
+                                                } else { return; }
+                                            }
+                                            if (OpFrameRequest.supportedRate(iUnlockTarget)) {
+                                                if (bundle == null || bundle.getInt(OpFrameRequest.FRAME_KEY, 0) != iUnlockTarget) {
+                                                    Bundle bundle2 = bundle == null ? new Bundle() : new Bundle(bundle);
+                                                    bundle2.putInt(OpFrameRequest.FRAME_KEY, iUnlockTarget);
+                                                    methodHookParam.setExtra(Integer.valueOf(iUnlockTarget));
+                                                    methodHookParam.args[4] = bundle2;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (LinkageError | RuntimeException e) {
+                        OpFrameRequest.retryAfter = SystemClock.elapsedRealtime() + 5000;
+                        OpFrameRequest.reportBinding(z, "callback-error:" + e.getClass().getSimpleName());
+                    }
+                }
+
+                @Override // com.ltpoxcos.xp.XC_MethodHook
+                protected void afterHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) {
+                    String str;
+                    try {
+                        if (methodHookParam.getExtra() instanceof Integer) {
+                            int iIntValue = ((Integer) methodHookParam.getExtra()).intValue();
+                            if (methodHookParam.getThrowable() != null) {
+                                str = "error";
+                            } else {
+                                str = Boolean.TRUE.equals(methodHookParam.getResult()) ? "accepted" : "rejected";
+                            }
+                            if (OpFrameRequest.lastTarget == iIntValue && OpFrameRequest.lastResult.equals(str)) {
+                                return;
+                            }
+                            OpFrameRequest.lastTarget = iIntValue;
+                            OpFrameRequest.lastResult = str;
+                            if (!z) {
+                                AdaptivePolicy.animationVoteChanged();
+                                return;
+                            }
+                            XposedBridge.log("launcher dynamic frame " + iIntValue + "Hz: " + str);
+                        }
+                    } catch (LinkageError | RuntimeException e) {
+                        OpFrameRequest.retryAfter = SystemClock.elapsedRealtime() + 5000;
+                        OpFrameRequest.reportBinding(z, "callback-error:" + e.getClass().getSimpleName());
+                    }
+                }
+            }) == null) {
+                reportBinding(z, "hook-failed");
+                return;
+            }
+            reportBinding(z, XposedBridge.deoptimize(declaredMethod) ? "bound:deoptimized" : "bound:deopt-failed");
+            if (z && C86) {
+                HomeReturn.install(classLoader, cls2);
+            }
+        } catch (LinkageError | ReflectiveOperationException | RuntimeException e) {
+            reportBinding(z, "adapter-error:" + e.getClass().getSimpleName());
+        }
+    }
+
+    static int systemTarget(int i, int i2) {
+        int iUnlockTarget = C86 ? AdaptivePolicy.unlockTarget() : 0;
+        if (iUnlockTarget > 0 && i == UNLOCK && i2 != iUnlockTarget) {
+            return iUnlockTarget;
+        }
+        if (iUnlockTarget > 0 && i == SWITCH && i2 > 0 && i2 != iUnlockTarget) {
+            return iUnlockTarget;
+        }
+        if (i == SWITCH && i2 == 120 && Config.animationEnabled()) {
+            return 0; // Dynamic animation integration is disabled in this stability revision.
+        }
+        return 0;
+    }
+
+    static int launcherTarget(int i) {
+        Context context = Config.context();
+        if (context == null) {
+            return 0;
+        }
+        try {
+            PowerManager powerManager = (PowerManager) context.getSystemService("power");
+            KeyguardManager keyguardManager = (KeyguardManager) context.getSystemService("keyguard");
+            if (powerManager == null || keyguardManager == null || !powerManager.isInteractive() || ((keyguardManager.isKeyguardLocked() && !(C86 && i == UNLOCK)) || powerManager.isPowerSaveMode() || powerManager.getCurrentThermalStatus() != 0)) {
+                return 0;
+            }
+            if (C86 && i == UNLOCK) {
+                return Math.min(165, Config.rate());
+            }
+            int iAnimationRate = Config.animationRate();
+            int iLauncherRate = Config.launcherRate();
+            if (iLauncherRate > 0) {
+                iAnimationRate = Math.min(iAnimationRate, iLauncherRate);
+            } else {
+                AppProfiles.Rule ruleProfile = Config.profile("com.android.launcher");
+                if (ruleProfile != null && ruleProfile.explicit()) {
+                    iAnimationRate = Math.min(iAnimationRate, ruleProfile.rate > 0 ? ruleProfile.rate : Config.rate());
+                }
+            }
+            return (i != UNLOCK || Config.lockRate() <= 0) ? iAnimationRate : Math.min(iAnimationRate, Config.lockRate());
+        } catch (LinkageError | RuntimeException e) {
+            retryAfter = SystemClock.elapsedRealtime() + 5000;
+            reportBinding(true, "guard-error:" + e.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public static void reportBinding(boolean z, String str) {
+        if (z) {
+            XposedBridge.log("launcher dynamic frame hook: " + str);
+        } else {
+            binding = str;
+            Hook.recordBinding("animation.dynamic-frame", str);
+        }
+    }
+
+    static String status() {
+        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult;
+    }
+}

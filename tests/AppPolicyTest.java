@@ -116,7 +116,9 @@ public class AppPolicyTest {
   yes(animCore.votes.get(85)==nativeLauncher);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
   XposedBridge.call(animUpdate,animCore,85,nativeLauncher);
-  yes(animCore.votes.get(85)==nativeLauncher);
+  yes(animCore.votes.get(85).mRefreshRate==90f);
+  yes(AnimationPolicy.trackedVoteStatus().contains("launcher:90Hz"));
+  XposedBridge.call(animUpdate,animCore,85,null);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
   set("launcherPackages",java.util.Collections.singleton("com.android.launcher"));
   yes(AdaptivePolicy.isLauncherSource("com.android.launcher123"));
@@ -131,7 +133,8 @@ public class AppPolicyTest {
   scene("com.test.other",true);
   XposedBridge.call(animUpdate,animCore,80,null);
   XposedBridge.call(animUpdate,animCore,85,legacyLauncher);
-  yes(animCore.votes.get(85)==legacyLauncher);
+  yes(animCore.votes.get(85).mRefreshRate==90f);
+  XposedBridge.call(animUpdate,animCore,85,null);
   Field thermalKnown=AnimationPolicy.class.getDeclaredField("thermalKnown");thermalKnown.setAccessible(true);
   Method request=pickerPolicy.getClass().getDeclaredMethod("requestRefreshRate",int.class,int.class,float.class,boolean.class);
   animCore.votes.remove(80);thermalKnown.setBoolean(null,false);

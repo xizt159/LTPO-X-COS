@@ -2,9 +2,22 @@
 
 ## v1.0.6 — 2026-12-23
 
+### Stability & policy test revision
+
+- Use Unlock Port as baseline; retain four presets and native idle/unlock improvements.
+- Move observer registration and initial configuration reads onto the configuration worker; keep provider IPC outside the configuration monitor.
+- Preserve native global refresh-mode mapping and avoid rewriting an already-active system refresh-mode override on reload.
+- Gate window picker and adaptive vote changes on a loaded configuration snapshot.
+- Allow a recognized launcher-source priority-85 vote to lower the animation target while an app is foreground, subject to existing guards.
+- Keep experimental dynamic-frame, home-return, IME-touch and fingerprint adapter sources dormant; omit their runtime integration and timed startup reconciliation. Device validation pending.
+- Fix overlay-build compatibility by supplying all four adapter sources and removing the obsolete dynamicAnimationTarget call from the dormant adapter.
+
 ### Added
 
+- Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
+- Add a dedicated unlock refresh-rate and performance boost with a 1750 ms watchdog, keyguard exit detection, configuration retries and UAH/OSense or Android interaction hints.
+- Report unlock hints and native idle reapplication in diagnostics.
 
 ### Changed
 
@@ -17,6 +30,8 @@
 - Refresh notification-shade configuration on window and configuration events, while avoiding full policy refreshes for shade-state changes.
 - Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
 - Include in-app display, AOD, and master-switch settings in Custom profiles and unsaved-change tracking, while keeping per-app system selections and the Android refresh-rate overlay separate.
+- Use a guarded 400 ms native idle timeout with a 200 ms content gap when fast idle is enabled.
+- Prioritize the configured maximum refresh rate during eligible unlock transitions, including OEM picker and animation requests, while retaining thermal and Battery Saver restrictions.
 
 ### Fixed
 
@@ -26,6 +41,8 @@
 - Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
 - Allow recognized animation requests to reach the thermal-vote check when the current thermal vote predates hook installation; unknown or restrictive thermal state still prevents rewriting.
 - Recognize both registered launcher package names and older numeric-suffix launcher request sources for animation votes, while retaining foreground and thermal safeguards.
+- Reapply the guarded native idle configuration after OEM OTI mode is disabled to help restore adaptive idle following transitions.
+- Release unlock performance hints and temporary refresh-rate overrides when the watchdog expires or safety conditions no longer permit them.
 
 ### Release
 

@@ -227,7 +227,7 @@ final class AdaptivePolicy {
                       && VideoIdlePolicy.recentInteraction())
                     limit = Config.effectiveRate();
                   if (limit > 0) limit = BatteryDisplayPolicy.limit(limit);
-                  if (!Config.on("refresh")
+                  if (!Config.snapshotReady() || !Config.on("refresh")
                       || !ready
                       || limit == 0
                       || !Integer.valueOf(0).equals(p.args[0])
@@ -666,7 +666,7 @@ final class AdaptivePolicy {
     }
     int next = 0;
     boolean imeScrollOverride = ime && IME.scrolling(SystemClock.elapsedRealtime());
-    if (ready && Config.on("refresh")) {
+    if (ready && Config.snapshotReady() && Config.on("refresh")) {
       if (interactive) {
         next =
             Math.min(

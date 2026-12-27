@@ -54,7 +54,7 @@ final class ProfilesPanel {
     TextView explanation =
         ScreenLayout.info(
             ui,
-            "Battery and Performance preserve AOD and other independent settings."
+            "Battery, Balanced and Performance preserve AOD and other independent settings."
                 + " Custom restores your saved settings.",
             ui.muted,
             ui.accent);
@@ -63,13 +63,14 @@ final class ProfilesPanel {
     seg.setOrientation(LinearLayout.HORIZONTAL);
     seg.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8));
     String[][] options = {
-      {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
+      {"battery", "Battery"}, {"balanced", "Balanced"},
+      {"performance", "Performance"}, {"custom", "Custom"}
     };
     for (String[] option : options) {
       boolean selected = active.equals(option[0]);
       boolean dirtyCustom = "custom".equals(option[0]) && selected && unsaved;
       TextView button =
-          ui.text(option[1], 14, dirtyCustom ? ui.accent : selected ? ui.colors.onAccent : ui.muted);
+          ui.text(option[1], 12, dirtyCustom ? ui.accent : selected ? ui.colors.onAccent : ui.muted);
       button.setGravity(Gravity.CENTER);
       button.setSelected(selected);
       button.setBackground(

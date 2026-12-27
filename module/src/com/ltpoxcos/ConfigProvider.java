@@ -185,14 +185,14 @@ public final class ConfigProvider extends ContentProvider {
   }
 
   private boolean matchesPreset(Bundle current) {
-    return matchesPreset(current, "battery") || matchesPreset(current, "performance");
+    return matchesPreset(current, "battery") || matchesPreset(current, "balanced") || matchesPreset(current, "performance");
   }
 
   private Bundle profileChanges() {
     Bundle result = new Bundle();
     Bundle current = call("read", null, null);
     String baseline = prefs.getString("profile_baseline", prefs.getString("preset", "custom"));
-    boolean preset = "battery".equals(baseline) || "performance".equals(baseline);
+    boolean preset = Config.isPreset(baseline);
     if (!preset && !prefs.getBoolean("custom_profile_saved", false)) {
       result.putBoolean("baseline_missing", true);
       return result;
@@ -290,7 +290,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putString("profile_baseline", baseline);
       b.putBoolean(
           "profile_unsaved",
-          "battery".equals(baseline) || "performance".equals(baseline)
+          Config.isPreset(baseline)
               ? !matchesPreset(b, baseline)
               : !customProfileMatches(b));
       b.putString("app_profiles", prefs.getString("app_profiles", ""));
@@ -451,8 +451,7 @@ public final class ConfigProvider extends ContentProvider {
     if (extras.containsKey("rate")) e.putInt("rate", Config.validRate(extras.getInt("rate")));
     if (extras.containsKey("preset"))
       e.putString("preset", extras.getString("preset", "custom"));
-    if (owner && ("battery".equals(extras.getString("preset", ""))
-        || "performance".equals(extras.getString("preset", "")))) {
+    if (owner && Config.isPreset(extras.getString("preset", ""))) {
       savePreservedProfileSettings(e, "preset_baseline_", call("read", null, null));
       e.putString("profile_baseline", extras.getString("preset", ""));
     }
