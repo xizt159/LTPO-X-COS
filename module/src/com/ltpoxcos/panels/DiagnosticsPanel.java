@@ -193,6 +193,11 @@ final class DiagnosticsPanel {
             muted,
             accent);
     rateDetails.addView(note, new LinearLayout.LayoutParams(-1, -2));
+    View divider = new View(context);
+    divider.setBackgroundColor(colors.divider);
+    LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+    dividerParams.setMargins(dp(8), dp(4), dp(8), dp(4));
+    rateDetails.addView(divider, dividerParams);
     rateSummary = text("", 13, muted);
     rateSummary.setPadding(dp(12), dp(8), dp(12), dp(8));
     rateDetails.addView(rateSummary);

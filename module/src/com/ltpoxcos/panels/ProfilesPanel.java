@@ -3,6 +3,7 @@ package com.ltpoxcos;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -59,6 +60,11 @@ final class ProfilesPanel {
             ui.muted,
             ui.accent);
     profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
+    View divider = new View(ui);
+    divider.setBackgroundColor(ui.colors.divider);
+    LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, ui.dp(1));
+    dividerParams.setMargins(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+    profileCard.addView(divider, dividerParams);
     LinearLayout seg = new LinearLayout(ui);
     seg.setOrientation(LinearLayout.HORIZONTAL);
     seg.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8));
