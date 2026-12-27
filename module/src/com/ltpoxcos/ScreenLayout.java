@@ -108,36 +108,41 @@ final class ScreenLayout {
   }
 
   static TextView info(Context context, String message, int color, int accent) {
-    TextView disclosure = new TextView(context);
+    final CharSequence full = infoText(message, accent);
+    final CharSequence collapsed = infoText("Tap to show info", accent);
+    TextView disclosure = new TextView(context) {
+      private Boolean shortHint;
+
+      @Override
+      protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        // Choose the visible text before TextView measures its height.
+        int width = View.MeasureSpec.getSize(widthMeasureSpec)
+            - getCompoundPaddingLeft() - getCompoundPaddingRight();
+        boolean fits = message.indexOf('\n') < 0
+            && (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED
+                || (width > 0 && android.text.Layout.getDesiredWidth(full, getPaint()) <= width));
+        if (!Boolean.valueOf(fits).equals(shortHint)) {
+          shortHint = fits;
+          setBackground(fits ? null : ripple(context, Color.TRANSPARENT, 12));
+          setOnClickListener(fits ? null : clicked -> {
+            boolean expanded = getText().equals(full);
+            setText(expanded ? collapsed : full);
+            setContentDescription(expanded ? "Show information" : "Hide information. " + message);
+          });
+          setClickable(!fits);
+          setFocusable(!fits);
+          setText(fits ? full : collapsed);
+          setContentDescription(fits ? null : "Show information");
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+      }
+    };
     disclosure.setTextSize(12);
     disclosure.setTextColor(color);
     disclosure.setIncludeFontPadding(false);
     disclosure.setGravity(Gravity.START);
     disclosure.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6));
-    // Measure the actual available width, including the info icon and scaled font.
-    final CharSequence full = infoText(message, accent);
-    disclosure.setText(full);
-    disclosure.addOnLayoutChangeListener(
-        (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-          int width = right - left - disclosure.getCompoundPaddingLeft()
-              - disclosure.getCompoundPaddingRight();
-          if (width <= 0) return;
-          boolean shortHint = message.indexOf('\n') < 0
-              && android.text.Layout.getDesiredWidth(full, disclosure.getPaint()) <= width;
-          if (Boolean.valueOf(shortHint).equals(disclosure.getTag())) return;
-          disclosure.setTag(shortHint);
-          disclosure.setBackground(shortHint ? null : ripple(context, Color.TRANSPARENT, 12));
-          disclosure.setOnClickListener(shortHint ? null : clicked -> {
-            boolean expanded = disclosure.getText().equals(full);
-            disclosure.setText(expanded ? infoText("Tap to show info", accent) : full);
-            disclosure.setContentDescription(
-                expanded ? "Show information" : "Hide information. " + message);
-          });
-          disclosure.setClickable(!shortHint);
-          disclosure.setFocusable(!shortHint);
-          disclosure.setText(shortHint ? full : infoText("Tap to show info", accent));
-          disclosure.setContentDescription(shortHint ? null : "Show information");
-        });
+    disclosure.setText(collapsed);
     return disclosure;
   }
 

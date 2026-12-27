@@ -34,6 +34,7 @@
 
 ### Fixed
 
+- Measure information hints in their visible state so collapsed explanations do not reserve expanded height on first layout.
 - Apply guarded ordinary app render and matching base-mode corrections to explicit adaptive 90/120 Hz policies as well as higher rates, preserving System and native safety votes.
 - Detect focused native SystemUI notification-shade windows (type 2040) through the existing display focus/traversal hooks, retain accessibility fallback when native metadata is unavailable, and report shade lifecycle counters.
 - Prevent launcher animation targets from raising an active notification-shade ceiling; include the active shade ceiling in copied display votes and report shade detection in diagnostics. Recognize additional German shade titles.
