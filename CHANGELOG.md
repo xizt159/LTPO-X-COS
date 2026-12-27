@@ -4,10 +4,20 @@
 
 ### Added
 
+- Export stored diagnostics from the header to a timestamped text file with separate closing braces, blank lines between groups and no entry separators through the Android file picker.
+- Report automatically generated build version, commit, UTC build time and source hash in the loaded system-server diagnostics.
+- Report the loaded runtime implementation, process ID and observed native switch requests.
+- Add independent Unlock boost selection with Off and 60–165 Hz, including preset and Custom tracking.
+- Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
+- Add a dedicated unlock refresh-rate and performance boost with a 1750 ms watchdog, keyguard exit detection, configuration retries and UAH/OSense or Android interaction hints.
+- Report unlock hints and native idle reapplication in diagnostics.
 
 ### Changed
 
+- Simplify per-app policies to Follow default (x Hz), System and ascending adaptive ceilings; migrate legacy fixed selections.
+- Rename LTPO & Interactions; set Battery animation to 90 Hz and Balanced animation to 120 Hz.
+- Preserve native global refresh-mode mapping and defer configuration provider access to a worker.
 - Refresh the interface with Material You colors on Android 12 and newer, collapsible Diagnostics cards, and Display, AOD, Diagnostics, and Profile dock tabs. Profile shows unsaved changes and their current values, with a dock indicator. The opaque tinted dock uses a static fade rather than live blur and blocks touches to controls underneath.
 - Move Reapply to the Profile tab and simplify the header actions.
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
@@ -17,15 +27,29 @@
 - Refresh notification-shade configuration on window and configuration events, while avoiding full policy refreshes for shade-state changes.
 - Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
 - Include in-app display, AOD, and master-switch settings in Custom profiles and unsaved-change tracking, while keeping per-app system selections and the Android refresh-rate overlay separate.
+- Use a guarded 400 ms native idle timeout with a 200 ms content gap when fast idle is enabled.
+- Prioritize the independently selected unlock refresh rate during eligible unlock transitions, including OEM picker and animation requests, while retaining thermal and Battery Saver restrictions.
 
 ### Fixed
 
+- Exclude Android Settings and fallback home activities from launcher classification so ordinary app policies remain applicable.
+- Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; allow the temporary ceiling over the launcher surface while preserving protected states; report binding, lifecycle counters, ceiling and suppression reason. Device validation required.
+- Accept compatible search row holders, bridge callbacks and preference accessors for the shared app policy selector.
+- Adapt recognized native 120 Hz switch requests on supported firmware when safe; Recents coverage requires device validation.
+- Refresh individual app policy labels without stale recycled preference rows overwriting the current selection.
+- Request a matching base refresh rate for eligible explicit high-rate app policies while retaining native mode selection and safety votes.
+- Start bounded animation ceilings earlier for recognized native launcher requests.
+- Gate display hooks on a loaded configuration snapshot and avoid rewriting active system refresh-mode overrides.
+- Apply scoped high-rate overrides to copied display votes, including matching ordinary app base-mode and rendering restrictions for explicit high-rate policies.
+- Apply a bounded animation ceiling for recognized launcher-source requests; app-to-Recents coverage remains limited.
 - Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
 - Serialize configuration loads to prevent an older snapshot from replacing newer settings.
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
 - Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
 - Allow recognized animation requests to reach the thermal-vote check when the current thermal vote predates hook installation; unknown or restrictive thermal state still prevents rewriting.
 - Recognize both registered launcher package names and older numeric-suffix launcher request sources for animation votes, while retaining foreground and thermal safeguards.
+- Reapply the guarded native idle configuration after OEM OTI mode is disabled to help restore adaptive idle following transitions.
+- Release unlock performance hints and temporary refresh-rate overrides when the watchdog expires or safety conditions no longer permit them.
 
 ### Release
 

@@ -71,6 +71,15 @@ final class AppProfiles {
     return out.toString();
   }
 
+  static String adaptiveOnly(String text) {
+    Map<String, Rule> all = parse(text);
+    for (Map.Entry<String, Rule> entry : all.entrySet()) {
+      Rule r = entry.getValue();
+      if (r.fixed()) entry.setValue(new Rule("v", r.rate));
+    }
+    return encode(all);
+  }
+
   static String update(String old, String packages, String value) {
     Rule r = rule(value);
     if (r == null) throw new IllegalArgumentException("Invalid refresh policy");

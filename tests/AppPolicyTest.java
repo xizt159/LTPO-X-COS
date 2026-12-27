@@ -2,6 +2,8 @@ package com.ltpoxcos;
 import android.os.*;import android.util.SparseArray;import com.ltpoxcos.xp.*;import java.lang.reflect.*;import com.android.server.display.mode.*;
 public class AppPolicyTest {
  static int checks;static void yes(boolean b){checks++;if(!b)throw new AssertionError("app policy "+checks);}static void set(String n,Object v)throws Exception{Field f=AdaptivePolicy.class.getDeclaredField(n);f.setAccessible(true);f.set(null,v);}static Object get(String n)throws Exception{Field f=AdaptivePolicy.class.getDeclaredField(n);f.setAccessible(true);return f.get(null);}
+ static final class RenderVote {final StockRange mRefreshRateVote=new StockRange();}
+ static final class StockRange {final float mMinRefreshRate=0f,mMaxRefreshRate=120.00001f;}
  static final class TestRange {final float min,max;TestRange(float lo,float hi){min=lo;max=hi;}}
  static final class TestRanges {final TestRange physical,render;TestRanges(float physicalMax,float renderMax){physical=new TestRange(0,physicalMax);render=new TestRange(0,renderMax);}}
  static final class TestSpecs {final TestRanges primary,appRequest;TestSpecs(){this(165,165);}TestSpecs(float physical,float render){primary=new TestRanges(physical,render);appRequest=new TestRanges(144,165);}}
@@ -31,7 +33,14 @@ public class AppPolicyTest {
   Method defaultRateHook=Hook.class.getDeclaredMethod("hookDefaultWindowRate",ClassLoader.class);defaultRateHook.setAccessible(true);defaultRateHook.invoke(null,AppPolicyTest.class.getClassLoader());com.android.server.wm.OplusRefreshRatePolicyImpl pickerPolicy=new com.android.server.wm.OplusRefreshRatePolicyImpl();pickerPolicy.mPickRefreshRateData.name="com.test.launcher";yes((Integer)XposedBridge.call(pickerPolicy.getClass().getDeclaredMethod("getWindowPreferredModeId",int.class),pickerPolicy,3)==7);
   Config.launcherHz=0;Config.profiles=AppProfiles.parse("com.test.launcher=v90");scene("com.test.launcher",true);yes((Integer)get("cap")==90&&!((Boolean)get("animationOverrideActive")));yes((Integer)animationTarget.invoke(null)==90);
   Config.profiles=AppProfiles.parse("com.test.fixed=f165;com.test.variable=v90;com.test.follow=follow;com.test.system=system");Config.launcherHz=0;set("launcherPackages",java.util.Collections.emptySet());scene("com.test.other",true);
-  scene("com.test.follow",true);yes(Config.effectiveRate()==120&&!Config.fixed());Config.hz=144;scene("com.test.follow",true);yes(Config.effectiveRate()==144&&!Config.fixed());scene("com.test.fixed",false);yes(Config.effectiveRate()==144);scene("com.test.system",true);yes(!Config.explicitProfile()&&!Config.fixed());copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(9)==nativePeak);scene("com.test.other",true);yes(Config.effectiveRate()==144&&Config.fixed());
+  scene("com.test.follow",true);yes(Config.effectiveRate()==120&&!Config.fixed());Config.hz=144;scene("com.test.follow",true);yes(Config.effectiveRate()==144&&!Config.fixed());scene("com.test.fixed",false);yes(Config.effectiveRate()==144);scene("com.test.follow",true);yes(AdaptivePolicy.highAppRateAllowed("com.test.follow"));
+  AdaptivePolicy.highPickerObserved("com.test.follow",true);
+  set("appRenderPriority",7);RenderVote stockRender=new RenderVote();director.mVotesStorage.votes.put(7,stockRender);
+  copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);
+  yes(copy.get(9)==null&&copy.get(21)==thermal&&copy.get(24)==fod);
+  yes(director.mVotesStorage.votes.get(9)==nativePeak);
+  yes(hasRate(copy.get(7),0,144f));yes(director.mVotesStorage.votes.get(7)==stockRender);
+  scene("com.test.system",true);yes(!AdaptivePolicy.highAppRateAllowed("com.test.system"));yes(!Config.explicitProfile()&&!Config.fixed());copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(9)==nativePeak);scene("com.test.other",true);yes(Config.effectiveRate()==144&&Config.fixed());
   Config.flags.put("app_policies",false);scene("com.test.fixed",true);yes(Config.effectiveRate()==144);Config.flags.put("refresh",false);copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(10)==nativePeak);yes(copy.get(21)==thermal);
   yes(Hook.adaptivePickerStatus().equals("not observed"));
   Config.flags.put("refresh",true);Config.flags.put("app_policies",true);Config.profiles=AppProfiles.parse("com.test.variable=v90;com.test.fixed=f90");Method preferredRate=pickerPolicy.getClass().getDeclaredMethod("getWindowPreferredModeId",int.class);scene("com.test.variable",true);pickerPolicy.mPickRefreshRateData.name="com.test.variable";yes((Integer)XposedBridge.call(preferredRate,pickerPolicy,4)==4);scene("com.test.fixed",true);pickerPolicy.mPickRefreshRateData.name="com.test.fixed";yes((Integer)XposedBridge.call(preferredRate,pickerPolicy,4)==1);
@@ -117,6 +126,14 @@ public class AppPolicyTest {
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
   XposedBridge.call(animUpdate,animCore,85,nativeLauncher);
   yes(animCore.votes.get(85)==nativeLauncher);
+  yes(AnimationPolicy.appTransitionCap()==90);
+  long savedClock=SystemClock.now;SystemClock.now+=851;
+  yes(AnimationPolicy.appTransitionCap()==0);SystemClock.now=savedClock;
+  director.desiredSpecs=new TestSpecs(165,165);
+  XposedBridge.call(director.getClass().getDeclaredMethod("getDesiredDisplayModeSpecs",int.class),director,0);
+  yes(((TestSpecs)director.desiredSpecs).primary.render.max==90f);
+  XposedBridge.call(animUpdate,animCore,85,null);
+  yes(AnimationPolicy.appTransitionCap()==0);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
   set("launcherPackages",java.util.Collections.singleton("com.android.launcher"));
   yes(AdaptivePolicy.isLauncherSource("com.android.launcher123"));
@@ -132,6 +149,9 @@ public class AppPolicyTest {
   XposedBridge.call(animUpdate,animCore,80,null);
   XposedBridge.call(animUpdate,animCore,85,legacyLauncher);
   yes(animCore.votes.get(85)==legacyLauncher);
+  yes(AnimationPolicy.appTransitionCap()==90);
+  XposedBridge.call(animUpdate,animCore,85,null);
+  yes(AnimationPolicy.appTransitionCap()==0);
   Field thermalKnown=AnimationPolicy.class.getDeclaredField("thermalKnown");thermalKnown.setAccessible(true);
   Method request=pickerPolicy.getClass().getDeclaredMethod("requestRefreshRate",int.class,int.class,float.class,boolean.class);
   animCore.votes.remove(80);thermalKnown.setBoolean(null,false);

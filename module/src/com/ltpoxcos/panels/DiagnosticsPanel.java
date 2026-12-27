@@ -149,6 +149,24 @@ final class DiagnosticsPanel {
         });
     LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-2, dp(42));
     refreshParams.setMargins(dp(8), 0, 0, 0);
+    TextView export = text("Export", 14, accent);
+    export.setIncludeFontPadding(false);
+    export.setPadding(dp(12), 0, dp(12), 0);
+    export.setContentDescription("Export diagnostic snapshots");
+    export.setGravity(Gravity.CENTER);
+    export.setBackground(ScreenLayout.ripple(context, card, 14));
+    export.setOnClickListener(v -> {
+      if (context instanceof MainActivity) {
+        StringBuilder snapshot = new StringBuilder();
+        for (int i = 0; i < REPORT_SOURCES.length; i++)
+          snapshot.append("\n[").append(REPORT_SOURCES[i]).append("]\n")
+              .append(i == 0 ? DiagnosticExportFormat.format(reports[i].getText().toString()) : reports[i].getText().toString()).append('\n');
+        ((MainActivity) context).exportDiagnostics(snapshot.toString());
+      }
+    });
+    LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(-2, dp(42));
+    exportParams.setMargins(dp(8), 0, 0, 0);
+    header.addView(export, exportParams);
     header.addView(refresh, refreshParams);
     LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
     headerParams.bottomMargin = dp(16);

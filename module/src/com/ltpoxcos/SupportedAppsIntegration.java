@@ -70,7 +70,7 @@ final class SupportedAppsIntegration {
       for (Method m : adapter.getDeclaredMethods())
         if (m.getName().equals("onBindViewHolder")
             && (m.getParameterCount() == 2 || m.getParameterCount() == 3)
-            && m.getParameterTypes()[0].getName().endsWith("$ScreenRefreshRateSearchViewHolder")) {
+            && m.getParameterTypes()[1] == int.class) {
           searchMatches++;
           if (XposedBridge.hookMethod(
                   m,
@@ -81,12 +81,31 @@ final class SupportedAppsIntegration {
                       try {
                         ADAPTERS.put(p.thisObject, true);
                         Object holder = p.args[0];
-                        Object pref = XposedHelpers.callMethod(p.thisObject, "getItem", p.args[1]);
+                        Object pref = optionalCall(p.thisObject, "getItem", p.args[1]);
+                        if (!AppProfiles.packageName(packageName(pref)))
+                          pref = optionalCall(holder, "getPreference");
+                        if (!AppProfiles.packageName(packageName(pref))) {
+                          Object items = optionalCall(p.thisObject, "getCurrentList");
+                          if (items instanceof List && (Integer) p.args[1] >= 0
+                              && (Integer) p.args[1] < ((List<?>) items).size())
+                            pref = ((List<?>) items).get((Integer) p.args[1]);
+                        }
+                        if (!AppProfiles.packageName(packageName(pref))) return;
+                        Object row = optionalCall(holder, "getMItem");
+                        if (!(row instanceof View)) row = field(holder, "itemView");
+                        Object toggle = optionalCall(holder, "getMSwitch");
+                        if (toggle == null) toggle = field(holder, "mSwitch");
+                        Object assignment = optionalCall(holder, "getMAssignment");
+                        if (assignment == null) assignment = field(holder, "mAssignment");
+                        if (!(row instanceof View)) return;
+                        if (!(assignment instanceof TextView)) {
+                          View v = (View) row;
+                          int id = v.getContext().getResources().getIdentifier("assignment", "id", "com.android.settings");
+                          if (id != 0) assignment = optionalCall(v, "findViewById", id);
+                        }
                         bind(
                             pref,
-                            (View) XposedHelpers.callMethod(holder, "getMItem"),
-                            XposedHelpers.callMethod(holder, "getMSwitch"),
-                            XposedHelpers.callMethod(holder, "getMAssignment"));
+                            (View) row, toggle, assignment);
                       } catch (Throwable ignored) {
                       }
                     }
@@ -275,7 +294,12 @@ final class SupportedAppsIntegration {
     if (sw == null) SKIPPED_SWITCH.incrementAndGet();
     TextView label = value instanceof TextView ? (TextView) value : null;
     if (label == null) SKIPPED_ASSIGNMENT.incrementAndGet();
-    PREFS.put(pref, label);
+    synchronized (PREFS) {
+      // Recycler rows can be reused for a different preference. Never let a stale
+      // preference overwrite the current row during refresh().
+      if (label != null) PREFS.entrySet().removeIf(e -> e.getValue() == label && e.getKey() != pref);
+      PREFS.put(pref, label);
+    }
     if (sw != null) {
       if (toggle instanceof CompoundButton)
         ((CompoundButton) toggle).setOnCheckedChangeListener(null);
@@ -295,7 +319,7 @@ final class SupportedAppsIntegration {
             choose(
                 c,
                 pkg,
-                String.valueOf(XposedHelpers.callMethod(pref, "getTitle")),
+                String.valueOf(optionalCall(pref, "getTitle") == null ? pkg : optionalCall(pref, "getTitle")),
                 Config.profile(pkg));
     row.setOnClickListener(click);
     if (label != null) {
@@ -306,14 +330,14 @@ final class SupportedAppsIntegration {
   }
 
   static String label(AppProfiles.Rule rule) {
-    if (rule == null || rule.mode.equals("system")) return "System default ↕";
-    if (rule.mode.equals("follow")) return "Follow current (" + Config.rate() + " Hz) ↕";
-    return (rule.fixed() ? "Fixed" : "Variable") + " " + rule.rate + " Hz ↕";
+    if (rule == null || rule.mode.equals("system")) return "System ↕";
+    if (rule.mode.equals("follow")) return followLabel() + " ↕";
+    return rule.rate + " Hz ↕";
   }
 
   private static void choose(Context c, String packages, String title, AppProfiles.Rule current) {
     String[] ids = {
-      "f165", "f144", "f120", "f90", "f60", "v165", "v144", "v120", "v90", "v60", "follow", "system"
+      "follow", "system", "v60", "v90", "v120", "v144", "v165"
     };
     String[] choices = new String[ids.length];
     int checked = -1;
@@ -365,7 +389,7 @@ final class SupportedAppsIntegration {
               handleMenu(fragment, action);
               return true;
             });
-      }
+      } else menu.findItem(id).setTitle(title(id));
     }
   }
 
@@ -414,8 +438,17 @@ final class SupportedAppsIntegration {
       }
   }
 
+  private static String followLabel() {
+    return "Follow default (" + Config.rate() + " Hz)";
+  }
+
   private static String title(int id) {
-    return id == SELECT ? "Select all…" : id == CLEAR ? "Clear all" : "Follow current refresh rate";
+    return id == SELECT ? "Select all…" : id == CLEAR ? "Clear all" : followLabel();
+  }
+
+  private static Object optionalCall(Object target, String name, Object... args) {
+    try { return XposedHelpers.callMethod(target, name, args); }
+    catch (Throwable ignored) { return null; }
   }
 
   private static Method findMethod(Class<?> type, String name, Class<?>... params) {

@@ -45,15 +45,15 @@ public class RefreshModePolicyTest {
         resolver.values.put("peak_refresh_rate", "90.0");
         RefreshModePolicy.sync(context, true);
         yes(resolver.modeState.getString("peak", "").equals("120.0"));
-        yes(resolver.values.get("peak_refresh_rate").equals("165.0"));
-        yes(android.provider.Settings.System.writes == 3);
+        yes(resolver.values.get("peak_refresh_rate").equals("90.0"));
+        yes(android.provider.Settings.System.writes == 2);
         RefreshModePolicy.sync(context, false);
         yes(resolver.values.get("peak_refresh_rate").equals("120.0"));
         yes(resolver.values.get("user_refresh_rate").equals("120"));
         yes(!resolver.modeState.getBoolean("active"));
-        yes(android.provider.Settings.System.writes == 5);
+        yes(android.provider.Settings.System.writes == 4);
         RefreshModePolicy.sync(context, false);
-        yes(android.provider.Settings.System.writes == 5);
+        yes(android.provider.Settings.System.writes == 4);
 
         resolver.values.clear();
         RefreshModePolicy.sync(context, true);
@@ -64,7 +64,7 @@ public class RefreshModePolicyTest {
     }
 }'''
 files['com/ltpoxcos/MenuIndicator.java']='package com.ltpoxcos;final class MenuIndicator {static void apply(Object p,android.content.Context c){}static void restore(Object p){}}'
-files['android/os/Handler.java']=files['android/os/Handler.java'].replace('public class Handler {','public class Handler {public boolean postDelayed(Runnable r,long delay){return true;}')
+files['android/os/Handler.java']=files['android/os/Handler.java'].replace('public boolean post(Runnable r){return true;}', 'public boolean post(Runnable r){r.run();return true;}').replace('public class Handler {','public class Handler {public boolean postDelayed(Runnable r,long delay){return true;}')
 for name,body in files.items():f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body,encoding='utf-8')
 classes.mkdir(parents=True,exist_ok=True)
 actual=[r/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Config.java','ConfigProvider.java','SettingsIntegration.java','BatteryDisplayPolicy.java','RefreshModePolicy.java','xp/XposedHelpers.java']]

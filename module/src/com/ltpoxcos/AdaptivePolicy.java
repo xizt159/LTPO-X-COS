@@ -28,8 +28,10 @@ final class AdaptivePolicy {
   private static volatile boolean voteHook, sceneHook, focusHook, dumpHook, ready, ime, interactive;
   private static volatile boolean specialRateActive, animationOverrideActive;
   private static volatile int activeSpecialRate;
+  private static volatile boolean recentsProtectedSurface = true;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
+  private static final UnlockBoost UNLOCK = new UnlockBoost();
   private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
@@ -39,6 +41,39 @@ final class AdaptivePolicy {
   private static String appliedAppPolicy = "";
   private static boolean nativeFixedHeld;
   private static int physicalUserPriority = -1;
+  private static volatile boolean highAppEligible;
+  private static volatile String highAppOwner = "";
+  private static volatile long highPeakOverrides;
+  private static volatile String highPickerOwner = "";
+  private static int appRenderPriority = -1, appBasePriority = -1;
+  private static volatile long highRenderOverrides, highBaseOverrides;
+  private static volatile String baseModeStatus = "not-observed";
+  static void highPickerObserved(String owner, boolean eligible) {
+    String next = eligible ? owner : "";
+    if (!next.equals(highPickerOwner)) {
+      highPickerOwner = next;
+      Handler h = worker;
+      if (h != null) h.post(transitionNotify);
+    }
+  }
+  static boolean transitionCapAllowed() {
+    return ready && interactive && panelState == WakeGate.PanelState.ON
+        && Config.on("refresh") && !activeRequest() && !specialRateActive;
+  }
+  static String recentsBlockReason() {
+    if (!ready) return "not-ready";
+    if (!interactive || panelState != WakeGate.PanelState.ON) return "panel";
+    if (!Config.on("refresh")) return "disabled";
+    if (activeRequest()) return "active-request";
+    if (recentsProtectedSurface) return "protected-surface";
+    return "none";
+  }
+  static boolean highAppRateAllowed(String owner) {
+    return Config.snapshotReady() && highAppEligible && owner != null && owner.equals(highAppOwner)
+        && Config.foregroundOwner(owner) && Config.effectiveRate() > 120
+        && transitionCapAllowed() && !BatteryDisplayPolicy.capEnabled()
+        && AnimationPolicy.appTransitionCap() == 0;
+  }
   // Scene identity is retained only to keep the proven WM snapshot path unchanged.
   private static volatile String pkg = "", reason = "initializing", fault = "none";
   private static volatile int pid;
@@ -143,6 +178,7 @@ final class AdaptivePolicy {
             }
           }
         };
+    UNLOCK.install(cl, worker, AdaptivePolicy::recompute);
     try {
       Class<?> d = Class.forName("com.android.server.display.mode.DisplayModeDirector", false, cl);
       Class<?> v = Class.forName("com.android.server.display.mode.Vote", false, cl);
@@ -156,6 +192,10 @@ final class AdaptivePolicy {
       }
       int thermal = integer(v, "PRIORITY_SKIN_TEMPERATURE");
       int app = integer(v, "PRIORITY_APP_REQUEST_BASE_MODE_REFRESH_RATE");
+      appBasePriority = app;
+      try {
+        appRenderPriority = integer(v, "PRIORITY_APP_REQUEST_RENDER_FRAME_RATE_RANGE");
+      } catch (Throwable ignored) {}
       if (!(app < baselinePriority && baselinePriority < priority && priority < thermal))
         throw new IllegalStateException("priority-order");
       physicalVote = v.getDeclaredMethod("forPhysicalRefreshRates", float.class, float.class);
@@ -189,9 +229,12 @@ final class AdaptivePolicy {
                 protected void afterHookedMethod(MethodHookParam p) {
                   if (!Integer.valueOf(0).equals(p.args[0]) || p.getThrowable() != null) return;
                   Object ranges = field(p.getResult(), "primary");
+                  String previousBaseMode = baseModeStatus;
+                  baseModeStatus = String.valueOf(field(p.getResult(), "baseModeId"));
                   if (cap > 0 && Config.on("refresh")) {
                     try {
-                      clampResolvedRanges(p.getResult(), cap);
+                      int transition = AnimationPolicy.appTransitionCap();
+                      clampResolvedRanges(p.getResult(), transition > 0 ? Math.min(cap, transition) : cap);
                     } catch (Throwable t) {
                       fault = "resolved-cap-" + t.getClass().getSimpleName();
                     }
@@ -203,7 +246,8 @@ final class AdaptivePolicy {
                   float nextRenderMax =
                       render instanceof Number ? ((Number) render).floatValue() : -1f;
                   if (Float.compare(resolvedPhysicalMax, nextPhysicalMax) != 0
-                      || Float.compare(resolvedRenderMax, nextRenderMax) != 0) {
+                      || Float.compare(resolvedRenderMax, nextRenderMax) != 0
+                      || !previousBaseMode.equals(baseModeStatus)) {
                     resolvedPhysicalMax = nextPhysicalMax;
                     resolvedRenderMax = nextRenderMax;
                     scheduleRateReport();
@@ -216,15 +260,19 @@ final class AdaptivePolicy {
               new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam p) {
-                  int limit = cap;
-                  if (limit > 0
+                  int unlock = unlockTarget();
+                  int limit = unlock > 0 ? unlock : cap;
+                  if (unlock == 0 && limit > 0
                       && (!ime || IME.scrolling(SystemClock.elapsedRealtime()))
                       && !specialRateActive
                       && !animationOverrideActive
                       && VideoIdlePolicy.recentInteraction())
                     limit = Config.effectiveRate();
                   if (limit > 0) limit = BatteryDisplayPolicy.limit(limit);
-                  if (!Config.on("refresh")
+                  int transition = AnimationPolicy.appTransitionCap();
+                  if (unlock == 0 && transition > 0 && limit > 0)
+                    limit = Math.min(limit, transition);
+                  if (!Config.snapshotReady() || !Config.on("refresh")
                       || !ready
                       || limit == 0
                       || !Integer.valueOf(0).equals(p.args[0])
@@ -240,20 +288,64 @@ final class AdaptivePolicy {
                     boolean raisedDefault =
                         (specialRateActive || animationOverrideActive)
                             && limit > Config.effectiveRate();
-                    if (Config.explicitProfile() || raisedDefault) {
+                    boolean highApp = unlock == 0 && limit > 120 && highAppRateAllowed(pkg)
+                        && pkg.equals(highPickerOwner);
+                    if (unlock > 0 || Config.explicitProfile() || raisedDefault || highApp) {
+                      if (highApp) {
+                        highPeakOverrides++;
+                        // Only the observed stock 0..120 render range, never a custom range.
+                        if (pkg.equals(highPickerOwner) && appRenderPriority >= 0
+                            && appRenderPriority < baselinePriority) {
+                          Object appVote = copy.get(appRenderPriority);
+                          Object range = field(appVote, "mRefreshRateVote");
+                          if (range == null) range = appVote;
+                          Object min = field(range, "mMinRefreshRate");
+                          Object max = field(range, "mMaxRefreshRate");
+                          if (appVote != null && appVote.getClass().getSimpleName().equals("RenderVote")
+                              && min instanceof Number && max instanceof Number
+                              && ((Number) min).floatValue() == 0f
+                              && (Math.abs(((Number) max).floatValue() - 120f) < 0.1f
+                                  || (Config.explicitProfile() && !VideoIdlePolicy.playingVideo()
+                                      && (Math.abs(((Number) max).floatValue() - 60f) < 0.1f
+                                          || Math.abs(((Number) max).floatValue() - 90f) < 0.1f)))) {
+                            copy.put(appRenderPriority, renderVote.invoke(null, 0f, (float) limit));
+                            highRenderOverrides++;
+                            // Remove only a matching ordinary base-mode preference, not safety votes.
+                            if (Config.explicitProfile() && !VideoIdlePolicy.playingVideo()
+                                && appBasePriority >= 0 && appBasePriority < baselinePriority) {
+                              Object base = copy.get(appBasePriority);
+                              Object rate = field(base, "mAppRequestBaseModeRefreshRate");
+                              if (base != null && base.getClass().getSimpleName().equals("BaseModeRefreshRateVote")
+                                  && rate instanceof Number && Math.abs(((Number) rate).floatValue()
+                                      - ((Number) max).floatValue()) < 0.1f) {
+                                // Let the director select a supported mode at the requested rate;
+                                // size, thermal, biometric and other native votes remain intact.
+                                try {
+                                  Constructor<?> ctor = base.getClass().getDeclaredConstructor(float.class);
+                                  ctor.setAccessible(true);
+                                  copy.put(appBasePriority, ctor.newInstance((float) limit));
+                                  highBaseOverrides++;
+                                } catch (ReflectiveOperationException unsupported) {
+                                  copy.remove(appBasePriority);
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
                       // Replace only user peak votes in our returned copy, never thermal/FOD or
                       // native storage.
                       copy.remove(baselinePriority);
                       if (physicalUserPriority >= 0 && physicalUserPriority < baselinePriority)
                         copy.remove(physicalUserPriority);
                     }
-                    int baselineRate = Math.max(Config.effectiveRate(), limit);
+                    int baselineRate = unlock > 0 ? unlock : Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
-                    if (Config.fixed()
+                    if ((unlock > 0 || Config.fixed() && transition == 0)
                         && interactive
-                        && !activeRequest()
+                        && (unlock > 0 || (!activeRequest()
                         && !specialRateActive
-                        && !animationOverrideActive) {
+                        && !animationOverrideActive))) {
                       List<Object> fixed = new ArrayList<>();
                       Object old = copy.get(baselinePriority);
                       if (old != null) fixed.add(old);
@@ -269,11 +361,11 @@ final class AdaptivePolicy {
                               (float) baselineRate + 0.01f));
                       copy.put(baselinePriority, combined.newInstance(fixed));
                     }
-                    if (limit < Config.effectiveRate()
+                    if (unlock == 0 && (transition > 0 || limit < Config.effectiveRate()
                         || activeRequest()
                         || BatteryDisplayPolicy.capEnabled()
                         || (!Config.explicitProfile()
-                            && Config.effectiveRate() < RateProfile.HIGH)) {
+                            && Config.effectiveRate() < RateProfile.HIGH))) {
                       addCeiling(copy, priority, limit, limit);
                     }
                     p.setResult(copy);
@@ -438,6 +530,7 @@ final class AdaptivePolicy {
     Config.listenShade(() -> worker.post(AdaptivePolicy::recompute));
     Config.listenLoadStatus(() -> worker.post(AdaptivePolicy::publishRateStatusIfChanged));
     Config.initForSystemServer(context);
+    AnimationPolicy.registerShellRecents(context, worker);
     watchCameraActivity(context);
     loadLauncherPackages(context);
     registerDisplayListener(context);
@@ -459,6 +552,8 @@ final class AdaptivePolicy {
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
                   if (!interactive) {
+                    AnimationPolicy.clearShellRecents();
+                    UNLOCK.reset();
                     IME.clear();
                     ime = false;
                     rawIme = false;
@@ -620,6 +715,9 @@ final class AdaptivePolicy {
     int cameraRate = Config.cameraRate();
     int shadeRate = Config.shadeRate();
     boolean keyguardLocked = interactive && isKeyguardLocked();
+    UNLOCK.update(keyguardLocked, userPresentPending, interactive && panelState == WakeGate.PanelState.ON,
+        ready && Config.on("refresh") && Config.unlockRate() > 0, !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted());
+    int unlock = unlockTarget();
     long now = SystemClock.uptimeMillis();
     boolean wakeLock =
         WAKE_GATE.wantsLock(panelState, interactive, keyguardLocked, now, userPresentPending);
@@ -636,6 +734,7 @@ final class AdaptivePolicy {
     int launcherRate = Config.launcherRate();
     boolean launcherScene = interactive && !keyguardLocked && launcherPackages.contains(pkg);
     boolean launcherActive = launcherRate > 0 && launcherScene;
+    recentsProtectedSurface = keyguardLocked || wakeLock || lockActive || cameraActive || shadeActive;
     specialRateActive = lockActive || cameraActive || shadeActive || launcherActive;
     int requestedRate =
         DisplayRatePolicy.apply(
@@ -659,7 +758,7 @@ final class AdaptivePolicy {
     }
     int next = 0;
     boolean imeScrollOverride = ime && IME.scrolling(SystemClock.elapsedRealtime());
-    if (ready && Config.on("refresh")) {
+    if (ready && Config.snapshotReady() && Config.on("refresh")) {
       if (interactive) {
         next =
             Math.min(
@@ -674,11 +773,13 @@ final class AdaptivePolicy {
         next = requestedRate;
       }
     }
+    if (unlock > 0 && interactive && panelState == WakeGate.PanelState.ON) next = unlock;
     next = BatteryDisplayPolicy.limit(next);
     if (!Config.on("refresh")) reason = "display adjustments disabled";
     else if (!ready) reason = "display policy unavailable";
     else if (!interactive && next == 0) reason = "screen off";
     else if (BatteryDisplayPolicy.capEnabled() && next == 60) reason = "Battery Saver";
+    else if (unlock > 0) reason = "unlock animation";
     else if (ime && !imeScrollOverride) reason = "keyboard";
     else if (VideoIdlePolicy.watching()) reason = "video idle";
     else if (Idle144Policy.active()) reason = "144 Hz idle";
@@ -720,7 +821,7 @@ final class AdaptivePolicy {
             + ":"
             + animationOverrideActive
             + ":"
-            + panelState;
+            + panelState + ":unlock=" + unlock;
     boolean held = holdFixedRate();
     if (held != nativeFixedHeld) {
       nativeFixedHeld = held;
@@ -728,8 +829,19 @@ final class AdaptivePolicy {
       NativeReservePolicy.refresh();
     }
     AppProfiles.Rule appProfile = Config.profile(pkg);
+    boolean highEligible = ready && Config.snapshotReady() && Config.on("refresh")
+        && interactive && panelState == WakeGate.PanelState.ON && !keyguardLocked
+        && sceneFull && Config.foregroundOwner(pkg) && !launcherScene
+        && Hook.ordinaryHighRatePackage(pkg)
+        && (appProfile == null || appProfile.explicit())
+        && !specialRateActive && !activeRequest() && !animationOverrideActive
+        && unlock == 0 && next > 120 && coldAndUnrestricted();
+    if (!highEligible || !pkg.equals(highAppOwner)) highPickerOwner = "";
+    highAppOwner = highEligible ? pkg : "";
+    highAppEligible = highEligible;
+    policy += ":highApp=" + highEligible;
     boolean vendorRateActive =
-        appProfile != null
+        unlock == 0 && appProfile != null
             && appProfile.fixed()
             && Config.foregroundOwner(pkg)
             && interactive
@@ -787,6 +899,21 @@ final class AdaptivePolicy {
     }
   }
 
+  private static final Runnable transitionNotify = () -> {
+    Object d = director, lock = field(d, "mLock");
+    if (lock != null) try {
+      synchronized (lock) { notifySpecs.invoke(d); }
+    } catch (Throwable t) { fault = "transition-notify-" + t.getClass().getSimpleName(); }
+    scheduleRateReport();
+  };
+  static void transitionCapChanged() {
+    Handler h = worker;
+    if (h == null) return;
+    h.removeCallbacks(transitionNotify);
+    h.post(transitionNotify);
+    h.postDelayed(transitionNotify, 850L);
+  }
+
   static void animationVoteChanged() {
     scheduleRateReport();
   }
@@ -796,7 +923,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return Config.rate()
+    return AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -813,12 +940,13 @@ final class AdaptivePolicy {
             + Config.animationRate()
             + ":"
             + AnimationPolicy.trackedVoteStatus()
+            + ":" + AnimationPolicy.appTransitionCap()
             + ":"
             + Hook.adaptivePickerStatus()
             + ":"
             + lastImeBoundsStatus
             + ":"
-            + Config.loadFault();
+            + Config.loadFault() + ":" + baseModeStatus;
   }
 
   private static void publishRateStatusIfChanged() {
@@ -978,13 +1106,20 @@ final class AdaptivePolicy {
         for (ResolveInfo info : handlers)
           if (info.activityInfo != null
               && info.activityInfo.packageName != null
-              && !info.activityInfo.packageName.isEmpty())
+              && !info.activityInfo.packageName.isEmpty()
+              && !"com.android.settings".equals(info.activityInfo.packageName)
+              && !isFallbackHomeActivity(info.activityInfo.name))
             found.add(info.activityInfo.packageName);
       launcherLookupStatus = "packages:" + found;
     } catch (Throwable error) {
       launcherLookupStatus = "error:" + error.getClass().getSimpleName();
     }
     launcherPackages = Collections.unmodifiableSet(found);
+  }
+
+  private static boolean isFallbackHomeActivity(String name) {
+    return name != null && (name.equals("FallbackHome")
+        || name.endsWith(".FallbackHome") || name.endsWith("$FallbackHome"));
   }
 
   static boolean isLauncherPackage(String packageName) {
@@ -1014,12 +1149,18 @@ final class AdaptivePolicy {
     return interactive && launcher != null && launcher.equals(pkg);
   }
 
+  static int unlockTarget() {
+    return ready && interactive && panelState == WakeGate.PanelState.ON && UNLOCK.active()
+        && Config.on("refresh") && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted()
+        ? Math.min(Config.unlockRate(), RateProfile.HIGH) : 0;
+  }
+
   static int animationSurfaceRate() {
     return specialRateActive ? activeSpecialRate : 0;
   }
 
   static boolean holdFixedRate() {
-    return ready
+    return unlockTarget() == 0 && ready
         && interactive
         && Config.on("refresh")
         && Config.fixed()
@@ -1051,7 +1192,7 @@ final class AdaptivePolicy {
   }
 
   static String status() {
-    return "LTPO-X (COS): voteHook="
+    return "LTPO-X (COS): unlockHint=" + UNLOCK.status() + " voteHook="
         + voteHook
         + " sceneHook="
         + sceneHook
@@ -1082,6 +1223,9 @@ final class AdaptivePolicy {
         + voteReads
         + " profile="
         + Config.effectiveRate()
+        + " highAppEligible=" + highAppEligible + " highPeakOverrides=" + highPeakOverrides
+        + " highRenderOverrides=" + highRenderOverrides
+        + " highBaseOverrides=" + highBaseOverrides + " baseModeId=" + baseModeStatus
         + " baselinePriority="
         + baselinePriority
         + " specsDeoptimized="
@@ -1138,8 +1282,17 @@ final class AdaptivePolicy {
         + fault;
   }
 
+  private static String loadedBuildInfo() {
+    try {
+      return (String) Class.forName("com.ltpoxcos.GeneratedBuildInfo", false, AdaptivePolicy.class.getClassLoader()).getField("VALUE").get(null);
+    } catch (ReflectiveOperationException e) {
+      return "buildMetadata=unavailable";
+    }
+  }
+
   private static String diagnosticSnapshot() {
-    return "ready="
+    return loadedBuildInfo() + ",processId=" + android.os.Process.myPid()
+        + ",dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="
         + voteHook
@@ -1169,8 +1322,16 @@ final class AdaptivePolicy {
         + rateDiagnosticValue(resolvedRenderMax)
         + ";animationRate="
         + Config.animationRate()
+        + ";unlockRate=" + Config.unlockRate()
+        + ";unlockTarget=" + unlockTarget()
         + ";animationVotes="
         + AnimationPolicy.trackedVoteStatus()
+        + ";appTransitionCap=" + AnimationPolicy.appTransitionCap()
+        + ";highAppEligible=" + highAppEligible
+        + ";highPeakOverrides=" + highPeakOverrides
+        + ";highRenderOverrides=" + highRenderOverrides
+        + ";highBaseOverrides=" + highBaseOverrides
+        + ";baseModeId=" + baseModeStatus
         + ";adaptivePicker="
         + Hook.adaptivePickerStatus()
         + ";imeBounds="

@@ -38,6 +38,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/apk"
 
 echo "[2/6] Compiling Java"
 find "$MOD/src" -name '*.java' > "$OUT/sources.txt"
+python3 "$ROOT/scripts/generate_build_info.py" "$OUT/generated" >> "$OUT/sources.txt"
 "$JAVAC" --release 11 -encoding UTF-8 \
   -cp "$PLATFORM:$LIBXPOSED" \
   -d "$OUT/classes" @"$OUT/sources.txt"

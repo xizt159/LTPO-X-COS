@@ -23,6 +23,8 @@ final class RefreshModePolicy {
         throw new IllegalStateException("Refresh-mode state is unavailable");
       }
       if (enabled) {
+        // Do not repeatedly overwrite OEM policy on boot or configuration reload.
+        if (saved.getBoolean("active")) return;
         if (!saved.getBoolean("active")) {
           Bundle previous = new Bundle();
           String peak = Settings.System.getString(resolver, PEAK_REFRESH_RATE);

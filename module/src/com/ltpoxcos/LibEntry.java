@@ -37,6 +37,7 @@ public final class LibEntry extends XposedModule {
       if ("com.android.systemui".equals(param.getPackageName())
           || "com.oplus.aod".equals(param.getPackageName()))
         AodPolicy.install(cl, param.getPackageName());
+      if ("com.android.systemui".equals(param.getPackageName())) ShellRecents.install(cl);
       new Hook().handleLoadPackage(lp);
     } catch (Throwable t) {
       log(6, "LTPO-X-COS", "onPackageLoaded failed: " + t);

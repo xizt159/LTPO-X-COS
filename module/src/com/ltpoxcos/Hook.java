@@ -193,11 +193,12 @@ public final class Hook implements IXposedHookLoadPackage {
             + ")");
     if (rateMapCompatible) {
       hookVendorRateClamp(lp.classLoader);
-      hookDefaultRateMapping(lp.classLoader);
+      recordBinding("default-rate-mapping", "native-preserved");
       hookDefaultWindowRate(lp.classLoader);
       removeDcRateCap(lp.classLoader);
       AdaptivePolicy.install(lp.classLoader);
       AnimationPolicy.install(lp.classLoader);
+      OpFrameRequest.install(lp.classLoader, false);
       preserveFullBrightnessDc(lp.classLoader);
       NativeIdlePolicy.install(lp.classLoader);
       NativeReservePolicy.install(lp.classLoader);
@@ -378,7 +379,7 @@ public final class Hook implements IXposedHookLoadPackage {
               if (p.args == null || p.args.length < 1 || !(p.args[0] instanceof Number)) {
                 return;
               }
-              if (!Config.on("refresh")) return;
+              if (!Config.snapshotReady() || !Config.on("refresh")) return;
               Object observer = field(p.thisObject, "mSettingsObserver");
               Object modeValue = field(observer, "mCurrentPickMode");
               int mode =
@@ -386,6 +387,8 @@ public final class Hook implements IXposedHookLoadPackage {
                       ? ((Number) modeValue).intValue()
                       : selectedSettingMode;
               int picked = ((Number) p.args[0]).intValue();
+              int unlock = AdaptivePolicy.unlockTarget();
+              if (unlock > 0 && picked >= 0) { p.args[0] = rateId(unlock); return; }
               if (Idle144Policy.owner(candidatePackage(field(p.thisObject, "mPickRefreshRateData")))
                   && (picked == 4 || picked == 3 || picked == 7)) {
                 p.args[0] = 3;
@@ -407,6 +410,19 @@ public final class Hook implements IXposedHookLoadPackage {
               Object selectedPicker = field(p.thisObject, "mPickRefreshRateData");
               String selectedPkg = candidatePackage(selectedPicker);
               AppProfiles.Rule appRule = Config.profile(selectedPkg);
+              // Only ordinary foreground windows with no explicit window rate request.
+              // Keep OEM low-rate exceptions and never change global boot mappings.
+              if (Config.foregroundOwner(selectedPkg))
+                AdaptivePolicy.highPickerObserved(selectedPkg,
+                    AdaptivePolicy.highAppRateAllowed(selectedPkg)
+                        && candidateWindowRequestRate(selectedPicker) == 0);
+              if (picked == 3 && AdaptivePolicy.highAppRateAllowed(selectedPkg)
+                  && !STOCK_LOW_RATE_PACKAGES.contains(selectedPkg)
+                  && candidateWindowRequestRate(selectedPicker) == 0
+                  && rateIds.containsKey(Config.effectiveRate())) {
+                p.args[0] = rateId(Config.effectiveRate());
+                return;
+              }
               if (appRule != null) {
                 if (!Config.foregroundOwner(selectedPkg)) return;
                 if (appRule.explicit()
@@ -452,6 +468,10 @@ public final class Hook implements IXposedHookLoadPackage {
       recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
       // Preserve system behavior if a vendor hook cannot be installed.
     }
+  }
+
+  static boolean ordinaryHighRatePackage(String owner) {
+    return owner != null && !owner.isEmpty() && !STOCK_LOW_RATE_PACKAGES.contains(owner);
   }
 
   private static String candidatePackage(Object picker) {
@@ -525,10 +545,7 @@ public final class Hook implements IXposedHookLoadPackage {
               boolean changed = selectedSettingMode != requested;
               selectedSettingMode = requested;
               if (changed) AdaptivePolicy.systemModeChanged();
-              if (!Config.on("refresh")) {
-                return;
-              }
-              p.setResult(Integer.valueOf(configuredRateId()));
+              // Observe mode changes, but never replace the global OEM mode mapping.
             }
           });
     } catch (Throwable error) {

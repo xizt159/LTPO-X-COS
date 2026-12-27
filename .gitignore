@@ -33,3 +33,4 @@ classes/
 test-out
 lifecycle-out
 provider-out
+/__*/

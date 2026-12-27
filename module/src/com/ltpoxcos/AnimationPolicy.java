@@ -22,6 +22,84 @@ final class AnimationPolicy {
   private static volatile Object promotedCore, thermalCore;
   private static volatile boolean restoreRequested;
   private static volatile int trackedLauncherVote, trackedTransitionVote;
+  private static volatile long appTransitionUntil, appTransitionStarts;
+  private static volatile int lastAppTransitionTarget;
+  private static volatile int appTransitionRate, appTransitionPriority;
+  private static volatile long recentsOwner, recentsUntil, recentsStarts, recentsEnds, recentsAccepted;
+  private static volatile String recentsBinding = "not-attempted";
+  static String recentsStatus() {
+    return "binding:" + recentsBinding + ",starts:" + recentsStarts + ",ends:" + recentsEnds
+        + ",accepted:" + recentsAccepted
+        + ",active:" + (android.os.SystemClock.uptimeMillis() < recentsUntil)
+        + ",ceiling:" + recentsCap() + ",blockedBy:" + recentsBlockReason();
+  }
+  private static String recentsBlockReason() {
+    if (!Config.snapshotReady() || !Config.animationEnabled()) return "configuration";
+    if (AdaptivePolicy.unlockTarget() != 0) return "unlock";
+    if (!thermalHook || !thermalKnown || thermalMax < Config.effectiveRate()) return "thermal";
+    if (BatteryDisplayPolicy.capEnabled()) return "battery-saver";
+    return AdaptivePolicy.recentsBlockReason();
+  }
+  private static boolean recentsAllowed() {
+    return "none".equals(recentsBlockReason());
+  }
+  private static int recentsCap() {
+    return android.os.SystemClock.uptimeMillis() < recentsUntil && recentsAllowed()
+        ? Math.min(Config.effectiveRate(), targetRate()) : 0;
+  }
+  static void registerShellRecents(android.content.Context context, android.os.Handler worker) {
+    recentsBinding = ShellRecents.register(context, worker);
+    Hook.recordBinding("animation.recents-lifecycle", recentsBinding);
+  }
+  // Called only on the adaptive worker, never under a Shell or WM callback lock.
+  static void shellRecentsEvent(boolean start, long token, long when) {
+    long now = android.os.SystemClock.uptimeMillis();
+    if (token <= 0 || when > now || now - when >= ShellRecents.TIMEOUT_MS) return;
+    if (start) {
+      recentsStarts++;
+      recentsOwner = 0;
+      recentsUntil = 0;
+      if (recentsAllowed() && AdaptivePolicy.coldAndUnrestricted()
+          && targetRate() < Config.effectiveRate()) {
+        recentsAccepted++;
+        recentsOwner = token;
+        recentsUntil = when + ShellRecents.TIMEOUT_MS;
+      }
+    } else {
+      recentsEnds++;
+      if (recentsOwner == token) {
+        recentsOwner = 0;
+        recentsUntil = 0;
+      }
+    }
+    AdaptivePolicy.transitionCapChanged();
+  }
+  static void clearShellRecents() {
+    recentsOwner = 0;
+    recentsUntil = 0;
+    AdaptivePolicy.transitionCapChanged();
+  }
+  static int appTransitionCap() {
+    int recents = recentsCap();
+    if (recents > 0) return recents;
+    return android.os.SystemClock.uptimeMillis() < appTransitionUntil
+        && Config.snapshotReady() && Config.animationEnabled()
+        && AdaptivePolicy.transitionCapAllowed() && AdaptivePolicy.unlockTarget() == 0
+        ? BatteryDisplayPolicy.limit(appTransitionRate) : 0;
+  }
+  static int nativeSwitchTarget() {
+    if (!Config.snapshotReady() || !Config.animationEnabled()
+        || !AdaptivePolicy.transitionCapAllowed() || AdaptivePolicy.unlockTarget() != 0
+        || !thermalHook || !thermalKnown || !AdaptivePolicy.coldAndUnrestricted()) return 0;
+    int target = targetRate();
+    return target < 120 && thermalMax >= Math.max(Config.effectiveRate(), target) ? target : 0;
+  }
+  private static void clearAppTransition(int priority) {
+    if (appTransitionUntil != 0 && appTransitionPriority == priority) {
+      appTransitionUntil = 0;
+      AdaptivePolicy.transitionCapChanged();
+    }
+  }
   private static volatile String voteHookStatus = "not-installed";
   private static volatile String requestBinding = "not-attempted";
   private static volatile String boostBinding = "not-attempted";
@@ -66,7 +144,7 @@ final class AnimationPolicy {
 
   private static boolean scopeAllowed(int priority) {
     if (priority == 40 || priority == 85 || priority == 90) Idle144Policy.interaction();
-    return Config.animationEnabled() && !AdaptivePolicy.activeRequest();
+    return Config.snapshotReady() && Config.animationEnabled() && !AdaptivePolicy.activeRequest();
   }
 
   private static boolean allowed(int priority) {
@@ -85,6 +163,8 @@ final class AnimationPolicy {
    * Animation cap may exceed the default, but active surfaces and app profiles still constrain it.
    */
   static int targetRate() {
+    int unlock = AdaptivePolicy.unlockTarget();
+    if (unlock > 0) return unlock;
     int target = Config.animationRate();
     int surfaceRate = AdaptivePolicy.animationSurfaceRate();
     if (surfaceRate > 0) target = Math.min(target, surfaceRate);
@@ -223,6 +303,7 @@ final class AnimationPolicy {
                       if (priority == 85 || priority == 90) {
                         if (promotedCore != null && promotedCore != p.thisObject) return;
                         originals.remove(priority);
+                        clearAppTransition(priority);
                         trackVote(priority, 0);
                         Object nativeVote = p.args[hookedVoteIndex],
                             rate = field(nativeVote, "mRefreshRate"),
@@ -230,10 +311,18 @@ final class AnimationPolicy {
                         boolean launcher =
                             priority == 85
                                 && source instanceof String
-                                && AdaptivePolicy.isForegroundLauncherSource((String) source);
+                                && (AdaptivePolicy.isForegroundLauncherSource((String) source)
+                                    || (AdaptivePolicy.isLauncherSource((String) source)
+                                        && targetRate() < ((rate instanceof Number)
+                                            ? ((Number) rate).floatValue() : 0f)));
                         if (rate instanceof Number
-                            && Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
-                            && (launcher || priority == 90 && inside())) {
+                            && (Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
+                                || (source instanceof String
+                                    && AdaptivePolicy.isLauncherSource((String) source)
+                                    && ((Number) rate).floatValue() > targetRate()))
+                            && (launcher || priority == 90 && (inside()
+                                || (source instanceof String
+                                    && AdaptivePolicy.isLauncherSource((String) source))))) {
                           // Read the actual current vote map, including a clear80 vote,
                           // rather than waiting for a future thermal callback.
                           thermalKnown = false;
@@ -257,6 +346,18 @@ final class AnimationPolicy {
                           if (thermalCore == p.thisObject && allowed(priority))
                             try {
                               int target = targetRate();
+                              if (source instanceof String
+                                  && AdaptivePolicy.isLauncherSource((String) source)
+                                  && !AdaptivePolicy.isForegroundLauncherSource((String) source)
+                                  && target < ((Number) rate).floatValue()) {
+                                appTransitionStarts++;
+                                lastAppTransitionTarget = target;
+                                appTransitionRate = target;
+                                appTransitionPriority = priority;
+                                appTransitionUntil = android.os.SystemClock.uptimeMillis() + 850L;
+                                AdaptivePolicy.transitionCapChanged();
+                                return;
+                              }
                               Object replacement =
                                   factory.invoke(
                                       null,
@@ -320,7 +421,7 @@ final class AnimationPolicy {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam p) {
                           int priority = (Integer) p.args[0];
-                          boolean eligible = false;
+                          boolean eligible = false, foregroundLauncher = false;
                           if ((priority == 40 || priority == 90)
                               && p.args[2] instanceof Float
                               && Math.abs((Float) p.args[2] - 120f) < 0.1f
@@ -332,10 +433,26 @@ final class AnimationPolicy {
                               eligible =
                                   source instanceof String
                                       && AdaptivePolicy.isLauncherSource((String) source);
+                              foregroundLauncher = eligible && AdaptivePolicy.isForegroundLauncherSource((String) source);
                             } catch (Throwable ignored) {
                             }
                           }
                           push(eligible ? priority : 0);
+                          // Start the bounded ceiling at the recognized request, before the
+                          // core vote callback, rather than waiting for its later promotion.
+                          if (eligible && !foregroundLauncher && thermalHook && thermalKnown
+                              && thermalMax >= Math.max(Config.effectiveRate(), targetRate())
+                              && AdaptivePolicy.coldAndUnrestricted()
+                              && AdaptivePolicy.transitionCapAllowed()
+                              && AdaptivePolicy.unlockTarget() == 0
+                              && targetRate() < Config.effectiveRate()) {
+                            appTransitionStarts++;
+                            lastAppTransitionTarget = targetRate();
+                            appTransitionRate = lastAppTransitionTarget;
+                            appTransitionPriority = priority;
+                            appTransitionUntil = android.os.SystemClock.uptimeMillis() + 850L;
+                            AdaptivePolicy.transitionCapChanged();
+                          }
                           // The low-priority request can be promoted directly. Priority90
                           // is promoted at core update so its original can be restored on heat.
                           if (eligible && priority == 40) {
@@ -445,6 +562,10 @@ final class AnimationPolicy {
 
   // Restore inside the next native vote callback, under its owning WM lock.
   static void refresh() {
+    if (appTransitionUntil != 0) {
+      appTransitionUntil = 0;
+      AdaptivePolicy.transitionCapChanged();
+    }
     if (promotedCore != null) restoreRequested = true;
   }
 
@@ -461,6 +582,8 @@ final class AnimationPolicy {
   }
 
   private static void clearTrackedVotes(boolean restoredVotes) {
+    appTransitionUntil = 0;
+    AdaptivePolicy.transitionCapChanged();
     int value = restoredVotes ? 0 : -1;
     trackVote(85, value);
     trackVote(90, value);
@@ -504,8 +627,10 @@ final class AnimationPolicy {
         + guarded90
         + ",restored:"
         + restored
+        + ",appTransitionStarts:" + appTransitionStarts
+        + ",lastAppTransitionTarget:" + lastAppTransitionTarget
         + ",trackedVotes:"
-        + trackedVoteStatus();
+        + trackedVoteStatus() + ",recents={" + recentsStatus() + "},dynamicFrame=" + OpFrameRequest.status();
   }
 
   private static Object field(Object o, String name) {

@@ -69,6 +69,45 @@ public final class MainActivity extends Activity {
     if (tab == 2 && diagnostics != null) diagnostics.refresh();
   }
 
+  private static final int EXPORT_DIAGNOSTICS = 7041;
+
+  private String pendingDiagnosticsExport;
+
+  void exportDiagnostics(String snapshot) {
+    pendingDiagnosticsExport = snapshot;
+    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+    intent.addCategory(Intent.CATEGORY_OPENABLE);
+    intent.setType("text/plain");
+    intent.putExtra(Intent.EXTRA_TITLE, "LTPO-X-diagnostics-" +
+        new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date()) + ".txt");
+    try { startActivityForResult(intent, EXPORT_DIAGNOSTICS); }
+    catch (RuntimeException e) { Toast.makeText(this, "File picker unavailable", Toast.LENGTH_SHORT).show(); }
+  }
+
+  @Override protected void onActivityResult(int request, int result, Intent data) {
+    super.onActivityResult(request, result, data);
+    if (request != EXPORT_DIAGNOSTICS) return;
+    if (result != RESULT_OK || data == null || data.getData() == null) { pendingDiagnosticsExport = null; return; }
+    android.net.Uri uri = data.getData();
+    final String snapshot = pendingDiagnosticsExport;
+    pendingDiagnosticsExport = null;
+    new Thread(() -> {
+      boolean success = false;
+      try {
+        if (snapshot == null) throw new IOException("No diagnostic snapshot");
+        String report = "LTPO-X " + version() + "\n" + Build.MODEL + "\n" + Build.DISPLAY
+            + "\n" + systemVersion() + "\n" + new Date() + "\n" + snapshot;
+        try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+          if (out == null) throw new IOException("Cannot open destination");
+          out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        success = true;
+      } catch (Exception ignored) {}
+      final boolean saved = success;
+      runOnUiThread(() -> Toast.makeText(this, saved ? "Diagnostics exported" : "Could not export diagnostics", Toast.LENGTH_SHORT).show());
+    }, "LTPO-DiagnosticsExport").start();
+  }
+
   private String version() {
     try {
       return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
@@ -286,6 +325,7 @@ public final class MainActivity extends Activity {
   @Override
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    if (b != null) pendingDiagnosticsExport = b.getString("pendingDiagnosticsExport");
     diagnostics = new DiagnosticsPanel(this, b);
     profiles = new ProfilesPanel(this);
     if (b != null) {
@@ -298,6 +338,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onSaveInstanceState(Bundle b) {
     super.onSaveInstanceState(b);
+    b.putString("pendingDiagnosticsExport", pendingDiagnosticsExport);
     b.putInt("tab", tab);
     diagnostics.saveState(b);
   }
@@ -847,6 +888,43 @@ public final class MainActivity extends Activity {
                   (dialog, index) -> {
                     Bundle update = new Bundle();
                     update.putInt("animation_rate", index == 0 ? 0 : rates[index - 1]);
+                    update.putString("preset", "custom");
+                    write(update);
+                    dialog.dismiss();
+                    renderPreservingScroll();
+                  })
+              .setNegativeButton("Cancel", null)
+              .show();
+        });
+  }
+
+  void unlockRate(LinearLayout group) {
+    int current = state.getInt("unlock_rate", 165);
+    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    action(
+        group,
+        "Unlock boost: " + currentLabel,
+        "Temporary refresh-rate and performance boost after unlock. Off disables both;"
+            + " Battery Saver and thermal limits still apply.",
+        true,
+        () -> {
+          int[] rates = {60, 90, 120, 144, 165};
+          String[] choices = {"Off", "60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
+          int selected = 0;
+          if (current != 0) {
+            selected = 1;
+            for (int i = 0; i < rates.length; i++) {
+              if (rates[i] == current) selected = i + 1;
+            }
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("Unlock boost")
+              .setSingleChoiceItems(
+                  choices,
+                  selected,
+                  (dialog, index) -> {
+                    Bundle update = new Bundle();
+                    update.putInt("unlock_rate", index == 0 ? 0 : rates[index - 1]);
                     update.putString("preset", "custom");
                     write(update);
                     dialog.dismiss();

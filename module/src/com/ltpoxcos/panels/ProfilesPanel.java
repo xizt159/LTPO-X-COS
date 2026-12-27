@@ -54,7 +54,7 @@ final class ProfilesPanel {
     TextView explanation =
         ScreenLayout.info(
             ui,
-            "Battery and Performance preserve AOD and other independent settings."
+            "Battery, Balanced and Performance preserve AOD and other independent settings."
                 + " Custom restores your saved settings.",
             ui.muted,
             ui.accent);
@@ -63,13 +63,14 @@ final class ProfilesPanel {
     seg.setOrientation(LinearLayout.HORIZONTAL);
     seg.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8));
     String[][] options = {
-      {"battery", "Battery"}, {"performance", "Performance"}, {"custom", "Custom"}
+      {"battery", "Battery"}, {"balanced", "Balanced"},
+      {"performance", "Performance"}, {"custom", "Custom"}
     };
     for (String[] option : options) {
       boolean selected = active.equals(option[0]);
       boolean dirtyCustom = "custom".equals(option[0]) && selected && unsaved;
       TextView button =
-          ui.text(option[1], 14, dirtyCustom ? ui.accent : selected ? ui.colors.onAccent : ui.muted);
+          ui.text(option[1], 12, dirtyCustom ? ui.accent : selected ? ui.colors.onAccent : ui.muted);
       button.setGravity(Gravity.CENTER);
       button.setSelected(selected);
       button.setBackground(
@@ -146,6 +147,7 @@ final class ProfilesPanel {
       case "gate144": return "144 to 120 Hz while idle";
       case "rate": return "Default maximum";
       case "animation_rate": return "Animation rate";
+      case "unlock_rate": return "Unlock boost";
       case "lock_rate": return "Lock screen rate";
       case "camera_rate": return "Camera rate";
       case "shade_rate": return "Notification shade rate";
@@ -174,6 +176,7 @@ final class ProfilesPanel {
     switch (key) {
       case "rate": return state.getInt(key) + " Hz";
       case "animation_rate":
+      case "unlock_rate":
         return state.getInt(key) == 0 ? "Off" : state.getInt(key) + " Hz";
       case "lock_rate":
       case "camera_rate":
