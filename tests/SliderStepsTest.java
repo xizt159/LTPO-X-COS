@@ -8,6 +8,9 @@ public class SliderStepsTest {
   }
 
   public static void main(String[] args) {
+    check(SliderSteps.brightnessLabel(255).equals("100.0% (255/255)"));
+    check(SliderSteps.brightnessLabel(1).equals("0.4% (1/255)"));
+    check(SliderSteps.brightnessLabel(80).equals("31.4% (80/255)"));
     int[] brightness = SliderSteps.values(2, 255, 10, 80);
     check(brightness[0] == 2 && brightness[1] == 10);
     check(brightness[brightness.length - 2] == 250 && brightness[brightness.length - 1] == 255);

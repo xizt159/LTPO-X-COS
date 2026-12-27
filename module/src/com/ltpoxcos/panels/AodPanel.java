@@ -68,21 +68,22 @@ final class AodPanel {
           "Overrides initial brightness and multiplier; switch off to restore your previous"
               + " settings",
           "aod");
+      ui.info(l, "Brightness percentages represent the native 0–255 level, not measured screen luminance.");
       slider(l, "fixed", "Fixed brightness level", 80, 2, 255, "");
       ui.toggle(
           l,
           "initial_dark",
-          "Customize initial brightness in darkness",
-          "Independent of initial brightness in light",
+          "Initial brightness (dark)",
+          "Override the native starting level in darkness",
           "aod");
-      slider(l, "dark", "Initial brightness in darkness", 80, 1, 255, "");
+      slider(l, "dark", "Dark brightness level", 80, 1, 255, "");
       ui.toggle(
           l,
           "initial_bright",
-          "Customize initial brightness in light",
-          "Use the native value when this switch is off",
+          "Initial brightness (light)",
+          "Override the native starting level in light",
           "aod");
-      slider(l, "bright", "Initial brightness in light", 160, 1, 255, "");
+      slider(l, "bright", "Light brightness level", 160, 1, 255, "");
       ui.toggle(
           l,
           "running_brightness",
@@ -93,15 +94,19 @@ final class AodPanel {
     }
   }
 
+  private static String formatValue(int raw, String suffix) {
+    return suffix.isEmpty() ? SliderSteps.brightnessLabel(raw) : raw + suffix;
+  }
+
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
     LinearLayout settingCard = ui.addSettingCard(group);
     int saved = Math.max(min, Math.min(max, ui.state.getInt(key, def)));
     int[] steps = SliderSteps.values(min, max, 10, saved);
-    TextView value = ui.text(title + ": " + saved + suffix, 14, ui.ink);
+    TextView value = ui.text(title + ": " + formatValue(saved, suffix), 14, ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
-    TextView defaultValue = ui.text("Default: " + def + suffix, 12, ui.muted);
+    TextView defaultValue = ui.text("Default: " + formatValue(def, suffix), 12, ui.muted);
     defaultValue.setPadding(ui.dp(12), 0, ui.dp(12), 0);
     settingCard.addView(defaultValue);
     SeekBar bar = new SeekBar(ui);
@@ -121,7 +126,7 @@ final class AodPanel {
           }
 
           public void onProgressChanged(SeekBar b, int n, boolean user) {
-            value.setText(title + ": " + steps[n] + suffix);
+            value.setText(title + ": " + formatValue(steps[n], suffix));
             if (user && !tracking) saveValue(steps[n]);
           }
 

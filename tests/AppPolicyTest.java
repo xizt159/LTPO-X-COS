@@ -187,6 +187,9 @@ public class AppPolicyTest {
   Config.shadeHz=90;Config.flags.put("shade_open",true);recompute.invoke(null);
   yes((Integer)get("cap")==90);
   yes(((String)diagnosticSnapshot.invoke(null)).contains("capReason=surface: shade=90"));
+  Config.animationHz=165;Config.launcherHz=165;scene("com.test.launcher",true);
+  yes((Integer)get("cap")==90 && !((Boolean)get("animationOverrideActive")));
+  Config.animationHz=90;Config.launcherHz=0;scene("com.test.other",true);
   Config.flags.put("shade_open",false);recompute.invoke(null);
   yes((Integer)get("cap")==120);
   yes(((String)diagnosticSnapshot.invoke(null)).contains("capReason=app/default"));

@@ -10,6 +10,11 @@ final class DisplayRatePolicy {
       new HashSet<>(
           Arrays.asList(
               "notificationshade",
+              "benachrichtigungsleiste",
+              "benachrichtigungsfeld",
+              "benachrichtigungszentrale",
+              "schnelleinstellungen",
+              "kontrollzentrum",
               "notificationpanel",
               "notificationcenter",
               "notificationcentre",

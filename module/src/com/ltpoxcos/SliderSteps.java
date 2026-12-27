@@ -5,6 +5,11 @@ import java.util.TreeSet;
 final class SliderSteps {
   private SliderSteps() {}
 
+  // Native brightness is an 8-bit level, not a measured luminance percentage.
+  static String brightnessLabel(int raw) {
+    return String.format(java.util.Locale.ROOT, "%.1f%% (%d/255)", raw * 100.0 / 255.0, raw);
+  }
+
   static int[] values(int min, int max, int step, int saved) {
     TreeSet<Integer> values = new TreeSet<>();
     values.add(min);

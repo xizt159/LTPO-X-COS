@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Display fixed and initial AOD brightness as percentages of the native 0–255 scale, retaining raw values and existing slider steps; shorten initial brightness labels.
 - Simplify per-app policies to Follow default (x Hz), System and ascending adaptive ceilings; migrate legacy fixed selections.
 - Rename LTPO & Interactions; set Battery animation to 90 Hz and Balanced animation to 120 Hz.
 - Preserve native global refresh-mode mapping and defer configuration provider access to a worker.
@@ -32,6 +33,7 @@
 
 ### Fixed
 
+- Prevent launcher animation targets from raising an active notification-shade ceiling; include the active shade ceiling in copied display votes and report shade detection in diagnostics. Recognize additional German shade titles.
 - Exclude Android Settings and fallback home activities from launcher classification so ordinary app policies remain applicable.
 - Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; allow the temporary ceiling over the launcher surface while preserving protected states; report binding, lifecycle counters, ceiling and suppression reason. Verified on OnePlus 15 CPH2747 (OxygenOS 16).
 - Accept compatible search row holders, bridge callbacks and preference accessors for the shared app policy selector.

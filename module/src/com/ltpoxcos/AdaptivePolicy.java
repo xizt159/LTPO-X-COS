@@ -26,7 +26,7 @@ final class AdaptivePolicy {
   private static volatile Context context;
   private static Handler worker;
   private static volatile boolean voteHook, sceneHook, focusHook, dumpHook, ready, ime, interactive;
-  private static volatile boolean specialRateActive, animationOverrideActive;
+  private static volatile boolean specialRateActive, animationOverrideActive, shadeCeilingActive;
   private static volatile int activeSpecialRate;
   private static volatile boolean recentsProtectedSurface = true;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
@@ -361,7 +361,7 @@ final class AdaptivePolicy {
                               (float) baselineRate + 0.01f));
                       copy.put(baselinePriority, combined.newInstance(fixed));
                     }
-                    if (unlock == 0 && (transition > 0 || limit < Config.effectiveRate()
+                    if (unlock == 0 && (transition > 0 || shadeCeilingActive || limit < Config.effectiveRate()
                         || activeRequest()
                         || BatteryDisplayPolicy.capEnabled()
                         || (!Config.explicitProfile()
@@ -731,6 +731,7 @@ final class AdaptivePolicy {
             cameraRate, cameraInUse(pkg), sceneFull, interactive, keyguardLocked);
     boolean shadeActive =
         shadeRate > 0 && interactive && !keyguardLocked && Config.on("shade_open");
+    shadeCeilingActive = shadeActive;
     int launcherRate = Config.launcherRate();
     boolean launcherScene = interactive && !keyguardLocked && launcherPackages.contains(pkg);
     boolean launcherActive = launcherRate > 0 && launcherScene;
@@ -749,7 +750,8 @@ final class AdaptivePolicy {
             launcherActive);
     activeSpecialRate = specialRateActive ? requestedRate : 0;
     animationOverrideActive = false;
-    if (launcherScene && Config.animationEnabled() && !activeRequest()) {
+    if (launcherScene && !shadeActive && !lockActive && !cameraActive
+        && Config.animationEnabled() && !activeRequest()) {
       int animationRate = AnimationPolicy.targetRate();
       if (animationRate > requestedRate) {
         requestedRate = animationRate;
@@ -923,7 +925,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
+    return Config.on("shade_open") + ":" + Config.shadeRate() + ":" + AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -1314,6 +1316,8 @@ final class AdaptivePolicy {
         + (cap > 0 ? cap : "none")
         + ";vendorAppRequest="
         + VendorAppRatePolicy.diagnosticStatus()
+        + ";shadeDetected=" + Config.on("shade_open")
+        + ";shadeRate=" + Config.shadeRate()
         + ";capReason="
         + reason
         + ";resolvedPhysicalMax="
