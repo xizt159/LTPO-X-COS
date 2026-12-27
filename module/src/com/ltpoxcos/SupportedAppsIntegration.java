@@ -70,8 +70,7 @@ final class SupportedAppsIntegration {
       for (Method m : adapter.getDeclaredMethods())
         if (m.getName().equals("onBindViewHolder")
             && (m.getParameterCount() == 2 || m.getParameterCount() == 3)
-            && m.getParameterTypes()[1] == int.class
-            && !m.isBridge() && !m.isSynthetic()) {
+            && m.getParameterTypes()[1] == int.class) {
           searchMatches++;
           if (XposedBridge.hookMethod(
                   m,
@@ -83,6 +82,8 @@ final class SupportedAppsIntegration {
                         ADAPTERS.put(p.thisObject, true);
                         Object holder = p.args[0];
                         Object pref = optionalCall(p.thisObject, "getItem", p.args[1]);
+                        if (!AppProfiles.packageName(packageName(pref)))
+                          pref = optionalCall(holder, "getPreference");
                         if (!AppProfiles.packageName(packageName(pref))) {
                           Object items = optionalCall(p.thisObject, "getCurrentList");
                           if (items instanceof List && (Integer) p.args[1] >= 0
@@ -97,6 +98,11 @@ final class SupportedAppsIntegration {
                         Object assignment = optionalCall(holder, "getMAssignment");
                         if (assignment == null) assignment = field(holder, "mAssignment");
                         if (!(row instanceof View)) return;
+                        if (!(assignment instanceof TextView)) {
+                          View v = (View) row;
+                          int id = v.getContext().getResources().getIdentifier("assignment", "id", "com.android.settings");
+                          if (id != 0) assignment = optionalCall(v, "findViewById", id);
+                        }
                         bind(
                             pref,
                             (View) row, toggle, assignment);
@@ -313,7 +319,7 @@ final class SupportedAppsIntegration {
             choose(
                 c,
                 pkg,
-                String.valueOf(XposedHelpers.callMethod(pref, "getTitle")),
+                String.valueOf(optionalCall(pref, "getTitle") == null ? pkg : optionalCall(pref, "getTitle")),
                 Config.profile(pkg));
     row.setOnClickListener(click);
     if (label != null) {

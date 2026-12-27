@@ -18,7 +18,7 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 - The bottom dock switches between **Display**, **AOD**, **Diagnostics**, and **Profile**. Controls behind the dock cannot be tapped; the area above it remains scrollable.
 - On Android 12 and newer, Material You colors follow the system's wallpaper-derived palette. Older Android versions use the standard LTPO-X palette. The opaque dock has a darkened tint; on Android 12 and newer its static fade does not blur underlying content.
 - The **Profile** tab shows the active profile and, when settings are unsaved, their changed values and **Save Current** button. A dot on the dock tab indicates unsaved changes; switching profiles requires confirmation. Saving stores settings in Custom, including AOD and the display master switch. Battery, Balanced and Performance preserve settings outside their display presets. Per-app selections in system settings and the Android refresh-rate overlay are not saved in profiles.
-- **Diagnostics** shows the latest rate status and sanitized System server, SystemUI, and OPlus AOD reports. Tap populated card headings to expand or collapse them, or use **Refresh** to reload snapshots. Missing reports and read errors are shown in the cards. **Export**, next to Refresh, saves the latest stored reports as a timestamped, line-formatted TXT file using the Android file picker.
+- **Diagnostics** shows the latest rate status and sanitized System server, SystemUI, and OPlus AOD reports. Tap populated card headings to expand or collapse them, or use **Refresh** to reload snapshots. Missing reports and read errors are shown in the cards. **Export**, next to Refresh, saves the latest stored reports as a timestamped, indented TXT file using the Android file picker.
 
 ## Display and refresh rate
 
@@ -105,7 +105,7 @@ Include the device model, complete firmware version, module/runtime versions, en
 
 Rate status separates the LTPO-X cap and its active scene from the last resolved maximum physical and render rates, tracked modified animation votes, and configuration-load status. Reports are coalesced and saved at most once every 10 seconds per component; the latest pending status is saved afterward. Resolved maximum rates are policy limits, not measurements of the panel. Opening LTPO-X can change the foreground scene; check the report time and capture the display dump during the affected scene when possible. Animation votes marked for restoration are restored on the next compatible vendor vote callback.
 
-Diagnostics also includes unlock hint status, fingerprint handoff state, OEM dynamic frame-request status and native idle OTI reapplication information.
+Diagnostics also includes unlock hint status, fingerprint handoff state, runtime implementation identity, OEM dynamic frame-request binding and observed switch counts and native idle OTI reapplication information.
 
 The last observed adaptive app picker value is an anonymized OEM candidate, not the final display rate or the reason for a limit. It can describe an earlier app or scene.
 

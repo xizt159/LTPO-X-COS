@@ -911,7 +911,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
+    return OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -1264,7 +1264,8 @@ final class AdaptivePolicy {
   }
 
   private static String diagnosticSnapshot() {
-    return "ready="
+    return "implementation=20261227-runtime-trace,processId=" + android.os.Process.myPid()
+        + ",dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="
         + voteHook

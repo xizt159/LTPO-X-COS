@@ -22,6 +22,8 @@ final class OpFrameRequest {
     private static volatile int lastTarget;
     private static final java.util.concurrent.atomic.AtomicLong requests = new java.util.concurrent.atomic.AtomicLong();
     private static volatile long retryAfter;
+    private static final java.util.concurrent.atomic.AtomicLong switches = new java.util.concurrent.atomic.AtomicLong();
+    private static volatile String lastSwitch = "none";
 
     static boolean supportedRate(int i) {
         return i == 60 || i == 90 || i == 120 || i == 165;
@@ -95,6 +97,14 @@ final class OpFrameRequest {
                                 if (num.equals(methodHookParam.args[3]) && (methodHookParam.args[2] instanceof Integer)) {
                                     if (methodHookParam.args[4] == null || (methodHookParam.args[4] instanceof Bundle)) {
                                         int iIntValue = ((Integer) methodHookParam.args[2]).intValue();
+                                        if (!z && iIntValue == SWITCH) {
+                                            switches.incrementAndGet();
+                                            Bundle observed = (Bundle) methodHookParam.args[4];
+                                            Object caller = methodHookParam.args[0];
+                                            lastSwitch = (caller == null ? "null" : caller.getClass().getName())
+                                                + ":rate=" + (observed == null ? 0 : observed.getInt(FRAME_KEY, 0));
+                                            AdaptivePolicy.animationVoteChanged();
+                                        }
                                         int iUnlockTarget = !z && OpFrameRequest.C86 ? AdaptivePolicy.unlockTarget() : 0;
                                         if (iUnlockTarget <= 0 || (iIntValue != OpFrameRequest.SWITCH && iIntValue != OpFrameRequest.UNLOCK)) {
                                             z2 = false;
@@ -229,6 +239,6 @@ final class OpFrameRequest {
     }
 
     static String status() {
-        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult + ",requests:" + requests.get();
+        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult + ",requests:" + requests.get() + ",switches:" + switches.get() + ",lastSwitch:" + lastSwitch;
     }
 }

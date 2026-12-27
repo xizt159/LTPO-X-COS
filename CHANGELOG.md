@@ -4,7 +4,8 @@
 
 ### Added
 
-- Export stored diagnostics from the header to a timestamped, line-formatted text file through the Android file picker.
+- Export stored diagnostics from the header to a timestamped, indented text file with separate closing braces and grouped sections through the Android file picker.
+- Report the loaded runtime implementation, process ID and observed native switch requests.
 - Add independent Unlock boost selection with Off and 60–165 Hz, including preset and Custom tracking.
 - Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
@@ -30,7 +31,7 @@
 
 ### Fixed
 
-- Accept compatible search row holders and use the shared app policy selector.
+- Accept compatible search row holders, bridge callbacks and preference accessors for the shared app policy selector.
 - Adapt recognized native 120 Hz switch requests on supported firmware when safe; Recents coverage requires device validation.
 - Refresh individual app policy labels without stale recycled preference rows overwriting the current selection.
 - Request a matching base refresh rate for eligible explicit high-rate app policies while retaining native mode selection and safety votes.
