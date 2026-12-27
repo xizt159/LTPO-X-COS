@@ -911,7 +911,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
+    return AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
