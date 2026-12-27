@@ -2,14 +2,14 @@
 
 Adaptive refresh-rate policies and Always-On Display controls for compatible OnePlus and OPPO devices running OxygenOS or ColorOS. LTPO-X aims to combine smooth interaction and animations with low refresh rates during inactivity, allowing users to prioritize battery efficiency or performance without unnecessarily forcing a high refresh rate.
 
-**Current release:** `1.0.6` · **Package:** `com.ltpoxcos`
+**Development version:** `1.1.0` (unreleased) · **Package:** `com.ltpoxcos`
 
 [Download APK](https://github.com/xizt159/LTPO-X-COS/releases/latest) · [Releases](https://github.com/xizt159/LTPO-X-COS/releases) · [Changelog](CHANGELOG.md)
 
 ## Compatibility
 
 - Compatible OnePlus and OPPO devices depend on their model, firmware, and vendor display APIs.
-- Reference device: OnePlus 15 / CPH2745 on ColorOS 17. OxygenOS 16 has also been reported working.
+- Reference device: OnePlus 15 / CPH2745 on ColorOS 17. The current development baseline has also passed functional device tests on OnePlus 15 / CPH2747, OxygenOS 16 (16.0.10.601(EX01)).
 - Requires a rooted device with an Xposed-compatible runtime that supports modern libxposed API 102. Magisk or KernelSU alone is not a substitute for that runtime.
 - The module changes Android/OEM Java behavior; it does not install panel timings or modify the kernel.
 
@@ -31,7 +31,7 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 | Surface & animation rates | Independent rates for the lock screen, actively used camera, notification shade, and home launcher. Camera limiting follows Android's camera-active signal in the fullscreen foreground app, so camera settings pages are not capped when the sensor is idle; compatible in-app cameras are included. Explicit selections can exceed the default maximum; the lock-screen rate is held for wake, with a dedicated unlock policy taking priority during eligible unlock transitions. Always-On Display remains phone-controlled.                            |
 | Unlock boost              | Off or 60/90/120/144/165 Hz, independently selectable under Surface & animation rates. Temporarily prioritizes the selected rate during eligible unlock transitions, with bounded UAH/OSense or Android interaction performance hints and a 1750 ms watchdog. Normal adaptive policies resume afterward; thermal and Battery Saver restrictions remain effective.                                                                                                                                                                                          |
 | Adaptive idle             | 60/90/120/144 Hz modes can reach 1 Hz when firmware permits. At 165 Hz, the idle floor varies by firmware (about 33–55 Hz). The 144-to-1 Hz path remains experimental.                                                                                                                                                                                                                                                                                                                                                                                     |
-| Animation rate            | Off or a 60/90/120/144/165 Hz ceiling for supported launcher/transition animations. Can exceed default max; active surface/app, Battery Saver, and thermal limits still constrain it.                                                                                                                                                                                                                                                                                                                                                                      |
+| Animation rate            | Off or a 60/90/120/144/165 Hz ceiling for supported launcher/transition animations. Can exceed default max; active surface/app, Battery Saver, and thermal limits still constrain it. On compatible Shell Recents implementations, the entry animation temporarily overrides the launcher rate; browsing Recents follows the launcher rate. Android Settings follows its ordinary per-app/default policy.                                                                                                                                                  |
 | Other controls            | Low-brightness idle, recognized idle tables, guarded 400 ms native idle timeout (200 ms content gap), passive-video ceiling, and fixed interaction rate. The keyboard's 60 Hz ceiling lifts for page scrolling outside the keyboard, returns after 500 ms idle, and releases 100 ms after the keyboard hides. Compatible firmware uses the keyboard touchable region, with rectangular bounds as a fallback; if neither is available, it stays capped while the keyboard is detected.                                                                      |
 
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.

@@ -1,12 +1,12 @@
 # Changelog
 
-## v1.0.6 — 2026-12-23
+## v1.1.0 — Unreleased
 
 ### Added
 
 - Export stored diagnostics from the header to a timestamped text file with separate closing braces, blank lines between groups and no entry separators through the Android file picker.
 - Report automatically generated build version, commit, UTC build time and source hash in the loaded system-server diagnostics.
-- Report the loaded runtime implementation, process ID and observed native switch requests.
+- Report the loaded process ID and observed native switch requests.
 - Add independent Unlock boost selection with Off and 60–165 Hz, including preset and Custom tracking.
 - Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
@@ -33,15 +33,14 @@
 ### Fixed
 
 - Exclude Android Settings and fallback home activities from launcher classification so ordinary app policies remain applicable.
-- Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; allow the temporary ceiling over the launcher surface while preserving protected states; report binding, lifecycle counters, ceiling and suppression reason. Device validation required.
+- Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; allow the temporary ceiling over the launcher surface while preserving protected states; report binding, lifecycle counters, ceiling and suppression reason. Verified on OnePlus 15 CPH2747 (OxygenOS 16).
 - Accept compatible search row holders, bridge callbacks and preference accessors for the shared app policy selector.
-- Adapt recognized native 120 Hz switch requests on supported firmware when safe; Recents coverage requires device validation.
+- Adapt recognized native 120 Hz switch requests on supported firmware when safe; Shell Recents lifecycle handling is covered by the dedicated controller integration.
 - Refresh individual app policy labels without stale recycled preference rows overwriting the current selection.
 - Request a matching base refresh rate for eligible explicit high-rate app policies while retaining native mode selection and safety votes.
 - Start bounded animation ceilings earlier for recognized native launcher requests.
 - Gate display hooks on a loaded configuration snapshot and avoid rewriting active system refresh-mode overrides.
 - Apply scoped high-rate overrides to copied display votes, including matching ordinary app base-mode and rendering restrictions for explicit high-rate policies.
-- Apply a bounded animation ceiling for recognized launcher-source requests; app-to-Recents coverage remains limited.
 - Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
 - Serialize configuration loads to prevent an older snapshot from replacing newer settings.
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.
@@ -53,7 +52,7 @@
 
 ### Release
 
-- Set version to `1.0.6` (`versionCode` `1000006`) so it installs as an update to v1.0.5.
+- Set version to `1.1.0` (`versionCode` `1001000`) so it installs as an update to v1.0.5.
 - The release must be signed with the same key as existing installations.
 
 ## v1.0.5 — 2026-12-23
