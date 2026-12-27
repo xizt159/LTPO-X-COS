@@ -9,7 +9,8 @@
 - Preserve native global refresh-mode mapping and avoid rewriting an already-active system refresh-mode override on reload.
 - Gate window picker and adaptive vote changes on a loaded configuration snapshot.
 - Allow a recognized launcher-source priority-85 vote to lower the animation target while an app is foreground, subject to existing guards.
-- Exclude experimental dynamic-frame, home-return, IME-touch and fingerprint adapters and timed startup reconciliation. Device validation pending.
+- Keep experimental dynamic-frame, home-return, IME-touch and fingerprint adapter sources dormant; omit their runtime integration and timed startup reconciliation. Device validation pending.
+- Fix overlay-build compatibility by supplying all four adapter sources and removing the obsolete dynamicAnimationTarget call from the dormant adapter.
 
 ### Added
 

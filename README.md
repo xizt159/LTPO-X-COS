@@ -43,6 +43,8 @@ The optional fast native idle policy reapplies its guarded configuration when OE
 
 ### Stability & Policy test revision
 
+Build compatibility: all four experimental adapter source files are included for future reintegration, but their runtime integration remains disabled. The obsolete dynamic animation target call is replaced by a no-override return. Full APK build and device validation are pending.
+
 This source revision uses the Unlock Port baseline with four presets. It preserves native global OEM mode mapping, defers configuration provider access to a worker, and does not repeatedly rewrite the active refresh-mode override. The experimental dynamic-frame, fingerprint handoff, home-return and IME-touch adapters and timed startup reconciliation are not included. Native idle, ordinary keyboard/video policies and the existing unlock boost remain included. The app-to-Recents change is limited to recognized native launcher animation votes and is not yet verified on hardware.
 
 ## Per-app refresh policies

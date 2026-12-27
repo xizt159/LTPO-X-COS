@@ -187,7 +187,7 @@ final class OpFrameRequest {
             return iUnlockTarget;
         }
         if (i == SWITCH && i2 == 120 && Config.animationEnabled()) {
-            return AdaptivePolicy.dynamicAnimationTarget();
+            return 0; // Dynamic animation integration is disabled in this stability revision.
         }
         return 0;
     }
