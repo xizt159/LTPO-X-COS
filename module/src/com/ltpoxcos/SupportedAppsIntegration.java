@@ -70,7 +70,8 @@ final class SupportedAppsIntegration {
       for (Method m : adapter.getDeclaredMethods())
         if (m.getName().equals("onBindViewHolder")
             && (m.getParameterCount() == 2 || m.getParameterCount() == 3)
-            && m.getParameterTypes()[0].getName().endsWith("$ScreenRefreshRateSearchViewHolder")) {
+            && m.getParameterTypes()[1] == int.class
+            && !m.isBridge() && !m.isSynthetic()) {
           searchMatches++;
           if (XposedBridge.hookMethod(
                   m,
@@ -81,12 +82,24 @@ final class SupportedAppsIntegration {
                       try {
                         ADAPTERS.put(p.thisObject, true);
                         Object holder = p.args[0];
-                        Object pref = XposedHelpers.callMethod(p.thisObject, "getItem", p.args[1]);
+                        Object pref = optionalCall(p.thisObject, "getItem", p.args[1]);
+                        if (!AppProfiles.packageName(packageName(pref))) {
+                          Object items = optionalCall(p.thisObject, "getCurrentList");
+                          if (items instanceof List && (Integer) p.args[1] >= 0
+                              && (Integer) p.args[1] < ((List<?>) items).size())
+                            pref = ((List<?>) items).get((Integer) p.args[1]);
+                        }
+                        if (!AppProfiles.packageName(packageName(pref))) return;
+                        Object row = optionalCall(holder, "getMItem");
+                        if (!(row instanceof View)) row = field(holder, "itemView");
+                        Object toggle = optionalCall(holder, "getMSwitch");
+                        if (toggle == null) toggle = field(holder, "mSwitch");
+                        Object assignment = optionalCall(holder, "getMAssignment");
+                        if (assignment == null) assignment = field(holder, "mAssignment");
+                        if (!(row instanceof View)) return;
                         bind(
                             pref,
-                            (View) XposedHelpers.callMethod(holder, "getMItem"),
-                            XposedHelpers.callMethod(holder, "getMSwitch"),
-                            XposedHelpers.callMethod(holder, "getMAssignment"));
+                            (View) row, toggle, assignment);
                       } catch (Throwable ignored) {
                       }
                     }
@@ -425,6 +438,11 @@ final class SupportedAppsIntegration {
 
   private static String title(int id) {
     return id == SELECT ? "Select all…" : id == CLEAR ? "Clear all" : followLabel();
+  }
+
+  private static Object optionalCall(Object target, String name, Object... args) {
+    try { return XposedHelpers.callMethod(target, name, args); }
+    catch (Throwable ignored) { return null; }
   }
 
   private static Method findMethod(Class<?> type, String name, Class<?>... params) {

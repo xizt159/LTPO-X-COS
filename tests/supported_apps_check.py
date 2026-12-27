@@ -53,6 +53,9 @@ f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'
 f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'].replace(
  'SupportedAppsIntegration.install(SupportedAppsTest.class.getClassLoader());',
  'SupportedAppsIntegration.install(SupportedAppsTest.class.getClassLoader());yes(SupportedAppsIntegration.status().contains("preference-row=bound:"));')
+# Alternate OEM holder name and field-only accessors.
+f[prefix+'ScreenRefreshHighAppSearchAdapter.java']=f[prefix+'ScreenRefreshHighAppSearchAdapter.java'].replace('public static class ScreenRefreshRateSearchViewHolder', 'public void onBindViewHolder(AlternateHolder holder,int index){} public static class AlternateHolder {public android.view.View itemView=new android.view.View(new android.content.Context());public android.widget.TextView mAssignment=new android.widget.TextView(itemView.getContext());public android.widget.CompoundButton mSwitch=new android.widget.CompoundButton(itemView.getContext());} public static class ScreenRefreshRateSearchViewHolder')
+f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'].replace('yes(search.refreshes>0);','yes(search.refreshes>0);ScreenRefreshHighAppSearchAdapter.AlternateHolder alt=new ScreenRefreshHighAppSearchAdapter.AlternateHolder();call(search,"onBindViewHolder",new Class<?>[]{alt.getClass(),int.class},alt,0);yes(alt.mSwitch.getVisibility()==View.GONE);alt.itemView.click();yes(AlertDialog.last.choices.length==7);AlertDialog.last.select(3);yes(Config.profile(a.pkg).wire().equals("v90"));')
 for name,text in f.items():p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 out.mkdir(parents=True,exist_ok=True)
 actual=[r/'module/src/com/ltpoxcos'/n for n in ['SupportedAppsIntegration.java','AppProfiles.java']]

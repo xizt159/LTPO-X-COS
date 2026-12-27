@@ -111,6 +111,8 @@ files['com/android/server/wm/DisplayContent.java']=files['com/android/server/wm/
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('class Config {','class Config { static boolean snapshotReady(){return true;}')
 files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace('public Object[] args;', 'private Object extra; public void setExtra(Object o){extra=o;} public Object getExtra(){return extra;} public Object[] args;').replace('MethodHookParam p){}','MethodHookParam p) throws Throwable {}')
 files['com/ltpoxcos/xp/XposedBridge.java']=files['com/ltpoxcos/xp/XposedBridge.java'].replace('if(cb!=null)cb.beforeHookedMethod(p);','if(cb!=null)try{cb.beforeHookedMethod(p);}catch(Throwable e){throw new RuntimeException(e); }').replace('if(cb!=null)cb.afterHookedMethod(p);','if(cb!=null)try{cb.afterHookedMethod(p);}catch(Throwable e){throw new RuntimeException(e); }')
+files['android/os/Build.java']='package android.os; public class Build {public static String MODEL="mock", DISPLAY="mock"; public static class VERSION {public static int SDK_INT=36; public static String INCREMENTAL="mock";}}'
+files['android/os/Bundle.java']=files['android/os/Bundle.java'].replace('public class Bundle {','public class Bundle {private final java.util.Map<String,Integer> ints=new java.util.HashMap<>(); public Bundle(){} public Bundle(Bundle b){ints.putAll(b.ints);} public int getInt(String k,int d){return ints.getOrDefault(k,d);} public void putInt(String k,int v){ints.put(k,v);}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
@@ -120,6 +122,7 @@ actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
 actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["UnlockBoost.java","UnlockPower.java"])
 actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
+actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["OpFrameRequest.java","HomeReturn.java"])
 actual.append(repo/"tests/UnlockBoostTest.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")

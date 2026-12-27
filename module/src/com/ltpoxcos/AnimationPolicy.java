@@ -31,6 +31,13 @@ final class AnimationPolicy {
         && AdaptivePolicy.transitionCapAllowed() && AdaptivePolicy.unlockTarget() == 0
         ? BatteryDisplayPolicy.limit(appTransitionRate) : 0;
   }
+  static int nativeSwitchTarget() {
+    if (!Config.snapshotReady() || !Config.animationEnabled()
+        || !AdaptivePolicy.transitionCapAllowed() || AdaptivePolicy.unlockTarget() != 0
+        || !thermalHook || !thermalKnown || !AdaptivePolicy.coldAndUnrestricted()) return 0;
+    int target = targetRate();
+    return target < 120 && thermalMax >= Math.max(Config.effectiveRate(), target) ? target : 0;
+  }
   private static void clearAppTransition(int priority) {
     if (appTransitionUntil != 0 && appTransitionPriority == priority) {
       appTransitionUntil = 0;
@@ -567,7 +574,7 @@ final class AnimationPolicy {
         + ",appTransitionStarts:" + appTransitionStarts
         + ",lastAppTransitionTarget:" + lastAppTransitionTarget
         + ",trackedVotes:"
-        + trackedVoteStatus();
+        + trackedVoteStatus() + ",dynamicFrame=" + OpFrameRequest.status();
   }
 
   private static Object field(Object o, String name) {

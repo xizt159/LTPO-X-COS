@@ -20,6 +20,7 @@ final class OpFrameRequest {
     private static volatile String binding;
     private static volatile String lastResult;
     private static volatile int lastTarget;
+    private static final java.util.concurrent.atomic.AtomicLong requests = new java.util.concurrent.atomic.AtomicLong();
     private static volatile long retryAfter;
 
     static boolean supportedRate(int i) {
@@ -123,6 +124,7 @@ final class OpFrameRequest {
                                                 if (bundle == null || bundle.getInt(OpFrameRequest.FRAME_KEY, 0) != iUnlockTarget) {
                                                     Bundle bundle2 = bundle == null ? new Bundle() : new Bundle(bundle);
                                                     bundle2.putInt(OpFrameRequest.FRAME_KEY, iUnlockTarget);
+                                                    requests.incrementAndGet();
                                                     methodHookParam.setExtra(Integer.valueOf(iUnlockTarget));
                                                     methodHookParam.args[4] = bundle2;
                                                 }
@@ -179,16 +181,8 @@ final class OpFrameRequest {
     }
 
     static int systemTarget(int i, int i2) {
-        int iUnlockTarget = C86 ? AdaptivePolicy.unlockTarget() : 0;
-        if (iUnlockTarget > 0 && i == UNLOCK && i2 != iUnlockTarget) {
-            return iUnlockTarget;
-        }
-        if (iUnlockTarget > 0 && i == SWITCH && i2 > 0 && i2 != iUnlockTarget) {
-            return iUnlockTarget;
-        }
-        if (i == SWITCH && i2 == 120 && Config.animationEnabled()) {
-            return 0; // Dynamic animation integration is disabled in this stability revision.
-        }
+        // Only rewrite an existing native switch request; leave unlock and releases untouched.
+        if (i == SWITCH && i2 == 120) return AnimationPolicy.nativeSwitchTarget();
         return 0;
     }
 
@@ -235,6 +229,6 @@ final class OpFrameRequest {
     }
 
     static String status() {
-        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult;
+        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult + ",requests:" + requests.get();
     }
 }
