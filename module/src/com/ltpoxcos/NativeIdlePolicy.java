@@ -13,7 +13,7 @@ final class NativeIdlePolicy {
   private static final Map<Object, Boolean> MANAGERS =
       Collections.synchronizedMap(new WeakHashMap<>());
   private static volatile boolean configHook, supportHook, sendHook;
-  private static volatile long configs, brightnessOverrides, sends, adapted, rechecks;
+  private static volatile long configs, brightnessOverrides, sends, adapted, rechecks, otiReapplies;
   private static final Map<Object, String> LAST = Collections.synchronizedMap(new WeakHashMap<>());
   private static volatile String reason = "not-called", outgoing = "not-sent";
 
@@ -175,6 +175,8 @@ final class NativeIdlePolicy {
               }
             });
       else Hook.recordBinding("native-idle.backlight-recheck", "skipped:configure-unbound");
+      if (configHook) installOtiReapply(manager);
+      else Hook.recordBinding("native-idle.oti-reapply", "skipped:configure-unbound");
     } catch (Throwable ignored) {
       reason = "adapter-unavailable";
       String failure = "adapter-error:" + ignored.getClass().getSimpleName();
@@ -183,6 +185,34 @@ final class NativeIdlePolicy {
       Hook.recordBinding("native-idle.support", supportHook ? "bound:1" : failure);
       Hook.recordBinding("native-idle.send", sendHook ? "bound:1" : failure);
       Hook.recordBinding("native-idle.backlight-recheck", failure);
+    }
+  }
+
+  // Re-run the guarded native configuration after the vendor releases OTI.
+  private static void installOtiReapply(Class<?> manager) {
+    try {
+      Method release = manager.getDeclaredMethod("notifyDisableOtiMode", boolean.class);
+      boolean installed = XposedBridge.hookMethod(release, new XC_MethodHook() {
+        @Override
+        protected void afterHookedMethod(MethodHookParam p) {
+          if (p.getThrowable() != null || current() != null
+              || !Boolean.FALSE.equals(p.args[0])) return;
+          try {
+            if (!Config.refresh("fast_idle")) return;
+            Object lock = field(p.thisObject, "mStateLock");
+            if (lock == null) return;
+            synchronized (lock) {
+              XposedHelpers.callMethod(p.thisObject, "handleTouchIdleConfig", false);
+              otiReapplies++;
+            }
+          } catch (Throwable ignored) {
+            reason = "oti-reapply-unavailable";
+          }
+        }
+      }) != null;
+      Hook.recordBinding("native-idle.oti-reapply", installed ? "bound:1" : "hook-failed");
+    } catch (Throwable error) {
+      Hook.recordBinding("native-idle.oti-reapply", "adapter-error:" + error.getClass().getSimpleName());
     }
   }
 
@@ -195,7 +225,7 @@ final class NativeIdlePolicy {
         || !Integer.valueOf(800).equals(field(b, "mContentGapMs"))
         || !Integer.valueOf(60).equals(field(b, "mLowestRate"))
         || !Integer.valueOf(-1).equals(field(b, "mSpecialFps"))) return false;
-    write(b, "mTimeOut", 600L);
+    write(b, "mTimeOut", 400L);
     write(b, "mContentGapMs", 200);
     // Keep the native software fallback. On this AD296 firmware the144Hz
     // timing lacks all ADFR command families; an HW-enable flag does not
@@ -293,6 +323,8 @@ final class NativeIdlePolicy {
         + brightnessOverrides
         + ",rechecks:"
         + rechecks
+        + ",otiReapplies:"
+        + otiReapplies
         + ",sends:"
         + sends
         + ",adapted:"

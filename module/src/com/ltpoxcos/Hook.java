@@ -386,6 +386,8 @@ public final class Hook implements IXposedHookLoadPackage {
                       ? ((Number) modeValue).intValue()
                       : selectedSettingMode;
               int picked = ((Number) p.args[0]).intValue();
+              int unlock = AdaptivePolicy.unlockTarget();
+              if (unlock > 0 && picked >= 0) { p.args[0] = rateId(unlock); return; }
               if (Idle144Policy.owner(candidatePackage(field(p.thisObject, "mPickRefreshRateData")))
                   && (picked == 4 || picked == 3 || picked == 7)) {
                 p.args[0] = 3;

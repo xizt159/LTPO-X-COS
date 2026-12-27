@@ -30,6 +30,7 @@ final class AdaptivePolicy {
   private static volatile int activeSpecialRate;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
+  private static final UnlockBoost UNLOCK = new UnlockBoost();
   private static final Set<String> activeCameraOwners = ConcurrentHashMap.newKeySet();
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
@@ -143,6 +144,7 @@ final class AdaptivePolicy {
             }
           }
         };
+    UNLOCK.install(cl, worker, AdaptivePolicy::recompute);
     try {
       Class<?> d = Class.forName("com.android.server.display.mode.DisplayModeDirector", false, cl);
       Class<?> v = Class.forName("com.android.server.display.mode.Vote", false, cl);
@@ -216,8 +218,9 @@ final class AdaptivePolicy {
               new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam p) {
-                  int limit = cap;
-                  if (limit > 0
+                  int unlock = unlockTarget();
+                  int limit = unlock > 0 ? unlock : cap;
+                  if (unlock == 0 && limit > 0
                       && (!ime || IME.scrolling(SystemClock.elapsedRealtime()))
                       && !specialRateActive
                       && !animationOverrideActive
@@ -240,20 +243,20 @@ final class AdaptivePolicy {
                     boolean raisedDefault =
                         (specialRateActive || animationOverrideActive)
                             && limit > Config.effectiveRate();
-                    if (Config.explicitProfile() || raisedDefault) {
+                    if (unlock > 0 || Config.explicitProfile() || raisedDefault) {
                       // Replace only user peak votes in our returned copy, never thermal/FOD or
                       // native storage.
                       copy.remove(baselinePriority);
                       if (physicalUserPriority >= 0 && physicalUserPriority < baselinePriority)
                         copy.remove(physicalUserPriority);
                     }
-                    int baselineRate = Math.max(Config.effectiveRate(), limit);
+                    int baselineRate = unlock > 0 ? unlock : Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
-                    if (Config.fixed()
+                    if ((unlock > 0 || Config.fixed())
                         && interactive
-                        && !activeRequest()
+                        && (unlock > 0 || (!activeRequest()
                         && !specialRateActive
-                        && !animationOverrideActive) {
+                        && !animationOverrideActive))) {
                       List<Object> fixed = new ArrayList<>();
                       Object old = copy.get(baselinePriority);
                       if (old != null) fixed.add(old);
@@ -269,11 +272,11 @@ final class AdaptivePolicy {
                               (float) baselineRate + 0.01f));
                       copy.put(baselinePriority, combined.newInstance(fixed));
                     }
-                    if (limit < Config.effectiveRate()
+                    if (unlock == 0 && (limit < Config.effectiveRate()
                         || activeRequest()
                         || BatteryDisplayPolicy.capEnabled()
                         || (!Config.explicitProfile()
-                            && Config.effectiveRate() < RateProfile.HIGH)) {
+                            && Config.effectiveRate() < RateProfile.HIGH))) {
                       addCeiling(copy, priority, limit, limit);
                     }
                     p.setResult(copy);
@@ -459,6 +462,7 @@ final class AdaptivePolicy {
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
                   if (!interactive) {
+                    UNLOCK.reset();
                     IME.clear();
                     ime = false;
                     rawIme = false;
@@ -620,6 +624,9 @@ final class AdaptivePolicy {
     int cameraRate = Config.cameraRate();
     int shadeRate = Config.shadeRate();
     boolean keyguardLocked = interactive && isKeyguardLocked();
+    UNLOCK.update(keyguardLocked, userPresentPending, interactive && panelState == WakeGate.PanelState.ON,
+        ready && Config.on("refresh"), !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted());
+    int unlock = unlockTarget();
     long now = SystemClock.uptimeMillis();
     boolean wakeLock =
         WAKE_GATE.wantsLock(panelState, interactive, keyguardLocked, now, userPresentPending);
@@ -674,11 +681,13 @@ final class AdaptivePolicy {
         next = requestedRate;
       }
     }
+    if (unlock > 0 && interactive && panelState == WakeGate.PanelState.ON) next = unlock;
     next = BatteryDisplayPolicy.limit(next);
     if (!Config.on("refresh")) reason = "display adjustments disabled";
     else if (!ready) reason = "display policy unavailable";
     else if (!interactive && next == 0) reason = "screen off";
     else if (BatteryDisplayPolicy.capEnabled() && next == 60) reason = "Battery Saver";
+    else if (unlock > 0) reason = "unlock animation";
     else if (ime && !imeScrollOverride) reason = "keyboard";
     else if (VideoIdlePolicy.watching()) reason = "video idle";
     else if (Idle144Policy.active()) reason = "144 Hz idle";
@@ -720,7 +729,7 @@ final class AdaptivePolicy {
             + ":"
             + animationOverrideActive
             + ":"
-            + panelState;
+            + panelState + ":unlock=" + unlock;
     boolean held = holdFixedRate();
     if (held != nativeFixedHeld) {
       nativeFixedHeld = held;
@@ -729,7 +738,7 @@ final class AdaptivePolicy {
     }
     AppProfiles.Rule appProfile = Config.profile(pkg);
     boolean vendorRateActive =
-        appProfile != null
+        unlock == 0 && appProfile != null
             && appProfile.fixed()
             && Config.foregroundOwner(pkg)
             && interactive
@@ -796,7 +805,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return Config.rate()
+    return UNLOCK.status() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -1014,12 +1023,18 @@ final class AdaptivePolicy {
     return interactive && launcher != null && launcher.equals(pkg);
   }
 
+  static int unlockTarget() {
+    return ready && interactive && panelState == WakeGate.PanelState.ON && UNLOCK.active()
+        && Config.on("refresh") && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted()
+        ? Math.min(Config.rate(), RateProfile.HIGH) : 0;
+  }
+
   static int animationSurfaceRate() {
     return specialRateActive ? activeSpecialRate : 0;
   }
 
   static boolean holdFixedRate() {
-    return ready
+    return unlockTarget() == 0 && ready
         && interactive
         && Config.on("refresh")
         && Config.fixed()
@@ -1051,7 +1066,7 @@ final class AdaptivePolicy {
   }
 
   static String status() {
-    return "LTPO-X (COS): voteHook="
+    return "LTPO-X (COS): unlockHint=" + UNLOCK.status() + " voteHook="
         + voteHook
         + " sceneHook="
         + sceneHook

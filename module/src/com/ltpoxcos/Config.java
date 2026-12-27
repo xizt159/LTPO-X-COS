@@ -78,6 +78,8 @@ final class Config {
         + (r == null ? "none" : r.wire());
   }
 
+  static boolean snapshotReady() { return successfulLoads > 0; }
+
   static String loadStatus() {
     return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault;
   }

@@ -85,6 +85,8 @@ final class AnimationPolicy {
    * Animation cap may exceed the default, but active surfaces and app profiles still constrain it.
    */
   static int targetRate() {
+    int unlock = AdaptivePolicy.unlockTarget();
+    if (unlock > 0) return unlock;
     int target = Config.animationRate();
     int surfaceRate = AdaptivePolicy.animationSurfaceRate();
     if (surfaceRate > 0) target = Math.min(target, surfaceRate);

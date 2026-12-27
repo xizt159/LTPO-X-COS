@@ -134,7 +134,7 @@ final class DisplayPanel {
           l,
           "fast_idle",
           "Shorter idle timeout",
-          "600 ms instead of 2500 ms for the known default profile; no forced sequence",
+          "400 ms instead of 2500 ms for the known default profile; no forced sequence",
           "refresh");
       ui.toggle(
           l,
