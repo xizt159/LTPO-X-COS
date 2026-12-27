@@ -24,14 +24,14 @@
         <meta-data android:name="xposedminversion" android:value="93" />
         <meta-data android:name="xposedscope" android:resource="@array/xposedscope" />
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name="com.ltpoxcos.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <service
-            android:name=".NotificationShadeService"
+            android:name="com.ltpoxcos.NotificationShadeService"
             android:label="@string/notification_shade_service"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
@@ -43,7 +43,7 @@
                 android:resource="@xml/notification_shade_service" />
         </service>
         <provider
-            android:name=".ConfigProvider"
+            android:name="com.ltpoxcos.ConfigProvider"
             android:authorities="com.ltpoxcos.config"
             android:exported="true"
             android:directBootAware="true" />
