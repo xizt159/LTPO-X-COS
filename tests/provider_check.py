@@ -128,7 +128,7 @@ files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].
 )
 files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
     'yes(b.getInt("animation_rate")==90&&!b.containsKey("animation")',
-    'yes(b.getInt("animation_rate")==90&&b.getInt("camera_rate")==90&&b.getInt("shade_rate")==90&&!b.containsKey("lock_camera_120")&&!b.containsKey("animation")',
+    'yes(b.getInt("animation_rate")==120&&b.getInt("camera_rate")==90&&b.getInt("shade_rate")==90&&!b.containsKey("lock_camera_120")&&!b.containsKey("animation")',
 )
 files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
     'b.putInt("shade_rate",90);presetWithoutCustom.call("write",null,b);yes(!read(presetWithoutCustom).getBoolean("profile_matches_preset"));b.putInt("shade_rate",120);presetWithoutCustom.call("write",null,b);yes(read(presetWithoutCustom).getBoolean("profile_matches_preset"));',

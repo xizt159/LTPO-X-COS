@@ -4,6 +4,7 @@
 
 ### Added
 
+- Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
 - Add a dedicated unlock refresh-rate and performance boost with a 1750 ms watchdog, keyguard exit detection, configuration retries and UAH/OSense or Android interaction hints.
 - Add experimental firmware-gated OEM dynamic frame-rate transition handling, fingerprint handoff, launcher home-return handling and keyboard touchable-region detection.
@@ -26,6 +27,8 @@
 
 ### Fixed
 
+- Reconcile module-owned display requests at startup, configuration reload and Battery Saver transitions to recover potentially stale OEM state without toggling Battery Saver.
+- Allow recognized launcher animation votes to lower the rate during app-to-Recents transitions before launcher focus changes.
 - Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
 - Serialize configuration loads to prevent an older snapshot from replacing newer settings.
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.

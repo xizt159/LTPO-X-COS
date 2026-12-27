@@ -128,6 +128,16 @@ files = {
                 SystemClock.now += 60000;
                 VendorAppRatePolicy.update("", 0);
                 yes(fake.calls.size() == exhaustedStart);
+                fake.accept = true;
+                VendorAppRatePolicy.update("com.test.resync", 7);
+                int beforeResync = fake.calls.size();
+                VendorAppRatePolicy.invalidate();
+                VendorAppRatePolicy.update("com.test.resync", 7);
+                yes(fake.calls.size() == beforeResync + 1);
+                yes(fake.calls.get(beforeResync).equals("com.test.resync=7"));
+                VendorAppRatePolicy.invalidate();
+                VendorAppRatePolicy.update("", 0);
+                yes(fake.calls.get(fake.calls.size()-1).equals("com.test.resync=0"));
                 System.out.println("PASS " + checks + " vendor rate request / release assertions");
             }
         }

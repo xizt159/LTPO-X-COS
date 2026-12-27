@@ -233,7 +233,10 @@ final class AnimationPolicy {
                         boolean launcher =
                             priority == 85
                                 && source instanceof String
-                                && AdaptivePolicy.isForegroundLauncherSource((String) source);
+                                && (AdaptivePolicy.isForegroundLauncherSource((String) source)
+                                    || (AdaptivePolicy.isLauncherSource((String) source)
+                                        && targetRate() < ((rate instanceof Number)
+                                            ? ((Number) rate).floatValue() : 0f)));
                         if (rate instanceof Number
                             && Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
                             && (launcher || priority == 90 && inside())) {

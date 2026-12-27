@@ -75,6 +75,14 @@ final class VendorAppRatePolicy {
     markFailure("request");
   }
 
+  static synchronized void invalidate() {
+    service = null;
+    request = null;
+    clearRetry();
+    // Keep ownership so a subsequent update can release the previous package.
+    activeRate = -1;
+  }
+
   private static String failure = "none";
 
   private static void clearRetry() {

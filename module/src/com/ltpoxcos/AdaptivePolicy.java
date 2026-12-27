@@ -447,6 +447,7 @@ final class AdaptivePolicy {
             worker.post(
                 () -> {
                   RefreshModePolicy.sync(context, Config.on("refresh"));
+                  VendorAppRatePolicy.invalidate();
                   Hook.configurationChanged();
                   NativeIdlePolicy.refresh();
                   NativeReservePolicy.refresh();
@@ -466,6 +467,7 @@ final class AdaptivePolicy {
     f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
     f.addAction(android.content.Intent.ACTION_SCREEN_ON);
     f.addAction(Intent.ACTION_USER_PRESENT);
+    f.addAction("android.intent.action.BOOT_COMPLETED");
     f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
     context.registerReceiver(
         new android.content.BroadcastReceiver() {
@@ -475,6 +477,9 @@ final class AdaptivePolicy {
                 () -> {
                 if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) Config.reload();
                   updateBatterySaverMode(isPowerSaveMode());
+                  if (PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(i.getAction())
+                      || "android.intent.action.BOOT_COMPLETED".equals(i.getAction()))
+                    resyncDisplayPolicy();
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
                   if (!interactive) {
@@ -495,7 +500,22 @@ final class AdaptivePolicy {
         Context.RECEIVER_NOT_EXPORTED);
     updateBatterySaverMode(isPowerSaveMode());
     powerRegistered = true;
+    // Bounded startup reconciliation, not a periodic polling loop.
+    worker.postDelayed(AdaptivePolicy::resyncDisplayPolicy, 3000);
+    worker.postDelayed(AdaptivePolicy::resyncDisplayPolicy, 12000);
     interactive = isInteractive();
+    recompute();
+  }
+
+  private static void resyncDisplayPolicy() {
+    if (!Config.snapshotReady() || !Config.on("refresh")) return;
+    updateBatterySaverMode(isPowerSaveMode());
+    if (isPowerSaveMode()) return;
+    RefreshModePolicy.sync(context, true);
+    VendorAppRatePolicy.invalidate();
+    Hook.configurationChanged();
+    AnimationPolicy.refresh();
+    cap = -1;
     recompute();
   }
 

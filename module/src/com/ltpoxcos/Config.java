@@ -196,7 +196,7 @@ final class Config {
 
   static String preset() {
     String p = values.getString("preset", "custom");
-    return "battery".equals(p) || "performance".equals(p) ? p : "custom";
+    return isPreset(p) ? p : "custom";
   }
 
   static int animationRate() {
@@ -214,18 +214,23 @@ final class Config {
   }
 
   /** Battery/performance profile values; display-adjustment enablement is independent. */
+  static boolean isPreset(String name) {
+    return "battery".equals(name) || "balanced".equals(name) || "performance".equals(name);
+  }
+
   static Bundle preset(String name) {
     boolean battery = "battery".equals(name);
+    boolean balanced = "balanced".equals(name);
     Bundle b = new Bundle();
-    b.putString("preset", battery ? "battery" : "performance");
-    b.putInt("rate", battery ? 120 : 165);
+    b.putString("preset", battery ? "battery" : balanced ? "balanced" : "performance");
+    b.putInt("rate", battery ? 90 : balanced ? 120 : 165);
     b.putBoolean("disable_ltpo", false);
-    b.putInt("lock_rate", battery ? 120 : 0);
-    b.putInt("launcher_rate", battery ? 120 : 0);
-    b.putInt("animation_rate", battery ? 90 : 165);
+    b.putInt("lock_rate", battery ? 90 : 0);
+    b.putInt("launcher_rate", battery ? 90 : 0);
+    b.putInt("animation_rate", battery ? 120 : 165);
     b.putInt("camera_rate", battery ? 90 : 0);
     b.putInt("shade_rate", battery ? 90 : 0);
-    b.putBoolean("battery_saver_cap", battery);
+    b.putBoolean("battery_saver_cap", true);
     b.putBoolean("low_light", true);
     b.putBoolean("tables", true);
     b.putBoolean("fast_idle", true);
