@@ -25,11 +25,11 @@ final class AnimationPolicy {
   private static volatile long appTransitionUntil, appTransitionStarts;
   private static volatile int lastAppTransitionTarget;
   private static volatile int appTransitionRate, appTransitionPriority;
-  private static volatile Object recentsOwner;
-  private static volatile long recentsUntil, recentsStarts, recentsEnds;
+  private static volatile long recentsOwner, recentsUntil, recentsStarts, recentsEnds, recentsAccepted;
   private static volatile String recentsBinding = "not-attempted";
   static String recentsStatus() {
     return "binding:" + recentsBinding + ",starts:" + recentsStarts + ",ends:" + recentsEnds
+        + ",accepted:" + recentsAccepted
         + ",active:" + (android.os.SystemClock.uptimeMillis() < recentsUntil);
   }
   private static boolean recentsAllowed() {
@@ -38,54 +38,37 @@ final class AnimationPolicy {
         && thermalHook && thermalKnown && thermalMax >= Config.effectiveRate()
         && !BatteryDisplayPolicy.capEnabled();
   }
-  private static void installRecents(ClassLoader cl) {
-    XC_MethodHook.Unhook endHook = null;
-    try {
-      Class<?> c = Class.forName("com.android.server.wm.RecentsAnimationController", false, cl);
-      Method start = null, end = c.getDeclaredMethod("cleanupAnimation", int.class);
-      for (Method m : c.getDeclaredMethods()) {
-        if (!m.getName().equals("initialize") || m.getReturnType() != void.class
-            || m.getParameterCount() == 0 || m.getParameterTypes()[0] != int.class) continue;
-        if (start != null) throw new IllegalStateException("ambiguous-initialize");
-        start = m;
-      }
-      if (start == null || end.getReturnType() != void.class)
-        throw new NoSuchMethodException("recents-lifecycle");
-      endHook = XposedBridge.hookMethod(end, new XC_MethodHook() {
-        @Override protected void beforeHookedMethod(MethodHookParam p) {
-          if (recentsOwner != p.thisObject) return;
-          recentsOwner = null;
-          recentsUntil = 0;
-          recentsEnds++;
-          AdaptivePolicy.transitionCapChanged();
-        }
-      });
-      if (endHook == null) throw new IllegalStateException("cleanup-hook");
-      XC_MethodHook.Unhook startHook = XposedBridge.hookMethod(start, new XC_MethodHook() {
-        @Override protected void afterHookedMethod(MethodHookParam p) {
-          if (p.getThrowable() != null) return;
-          Object display = field(p.thisObject, "mDisplayId");
-          if (!(display instanceof Integer)) {
-            try { display = XposedHelpers.callMethod(field(p.thisObject, "mDisplayContent"), "getDisplayId"); }
-            catch (Throwable ignored) { return; }
-          }
-          if (!Integer.valueOf(0).equals(display)) return;
-          recentsStarts++;
-          if (recentsAllowed() && AdaptivePolicy.coldAndUnrestricted()
-              && targetRate() < Config.effectiveRate()) {
-            recentsOwner = p.thisObject;
-            recentsUntil = android.os.SystemClock.uptimeMillis() + 850L;
-          }
-          AdaptivePolicy.transitionCapChanged();
-        }
-      });
-      if (startHook == null) throw new IllegalStateException("initialize-hook");
-      recentsBinding = "bound";
-    } catch (Throwable t) {
-      if (endHook != null) endHook.unhook();
-      recentsBinding = "unavailable:" + t.getClass().getSimpleName();
-    }
+  static void registerShellRecents(android.content.Context context, android.os.Handler worker) {
+    recentsBinding = ShellRecents.register(context, worker);
     Hook.recordBinding("animation.recents-lifecycle", recentsBinding);
+  }
+  // Called only on the adaptive worker, never under a Shell or WM callback lock.
+  static void shellRecentsEvent(boolean start, long token, long when) {
+    long now = android.os.SystemClock.uptimeMillis();
+    if (token <= 0 || when > now || now - when >= ShellRecents.TIMEOUT_MS) return;
+    if (start) {
+      recentsStarts++;
+      recentsOwner = 0;
+      recentsUntil = 0;
+      if (recentsAllowed() && AdaptivePolicy.coldAndUnrestricted()
+          && targetRate() < Config.effectiveRate()) {
+        recentsAccepted++;
+        recentsOwner = token;
+        recentsUntil = when + ShellRecents.TIMEOUT_MS;
+      }
+    } else {
+      recentsEnds++;
+      if (recentsOwner == token) {
+        recentsOwner = 0;
+        recentsUntil = 0;
+      }
+    }
+    AdaptivePolicy.transitionCapChanged();
+  }
+  static void clearShellRecents() {
+    recentsOwner = 0;
+    recentsUntil = 0;
+    AdaptivePolicy.transitionCapChanged();
   }
   static int appTransitionCap() {
     if (android.os.SystemClock.uptimeMillis() < recentsUntil && recentsAllowed())
@@ -233,7 +216,6 @@ final class AnimationPolicy {
   }
 
   static void install(ClassLoader cl) {
-    installRecents(cl);
     try {
       Class<?> core = Class.forName("com.android.server.wm.OplusRefreshRateCore", false, cl);
       Class<?> vote = Class.forName("com.android.server.wm.OplusRefreshRateCore$Vote", false, cl);
@@ -571,11 +553,6 @@ final class AnimationPolicy {
 
   // Restore inside the next native vote callback, under its owning WM lock.
   static void refresh() {
-    if (recentsUntil != 0) {
-      recentsUntil = 0;
-      recentsOwner = null;
-      AdaptivePolicy.transitionCapChanged();
-    }
     if (appTransitionUntil != 0) {
       appTransitionUntil = 0;
       AdaptivePolicy.transitionCapChanged();

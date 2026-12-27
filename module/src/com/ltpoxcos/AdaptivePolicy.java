@@ -521,6 +521,7 @@ final class AdaptivePolicy {
     Config.listenShade(() -> worker.post(AdaptivePolicy::recompute));
     Config.listenLoadStatus(() -> worker.post(AdaptivePolicy::publishRateStatusIfChanged));
     Config.initForSystemServer(context);
+    AnimationPolicy.registerShellRecents(context, worker);
     watchCameraActivity(context);
     loadLauncherPackages(context);
     registerDisplayListener(context);
@@ -542,6 +543,7 @@ final class AdaptivePolicy {
                   interactive = isInteractive();
                   if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) userPresentPending = true;
                   if (!interactive) {
+                    AnimationPolicy.clearShellRecents();
                     UNLOCK.reset();
                     IME.clear();
                     ime = false;

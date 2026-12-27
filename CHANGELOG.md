@@ -32,7 +32,7 @@
 
 ### Fixed
 
-- Attempt a bounded animation ceiling during compatible native Recents controller lifecycle callbacks; report binding and observed starts/ends. Device validation required.
+- Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; report binding and observed starts/ends. Device validation required.
 - Accept compatible search row holders, bridge callbacks and preference accessors for the shared app policy selector.
 - Adapt recognized native 120 Hz switch requests on supported firmware when safe; Recents coverage requires device validation.
 - Refresh individual app policy labels without stale recycled preference rows overwriting the current selection.
