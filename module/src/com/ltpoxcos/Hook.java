@@ -177,6 +177,10 @@ public final class Hook implements IXposedHookLoadPackage {
       SupportedAppsIntegration.install(lp.classLoader);
       return;
     }
+    if ("com.android.launcher".equals(lp.packageName)) {
+      OpFrameRequest.install(lp.classLoader, true);
+      return;
+    }
     if (!SYSTEM_PACKAGE.equals(lp.packageName) && !"system".equals(lp.packageName)) {
       return;
     }
@@ -198,6 +202,7 @@ public final class Hook implements IXposedHookLoadPackage {
       removeDcRateCap(lp.classLoader);
       AdaptivePolicy.install(lp.classLoader);
       AnimationPolicy.install(lp.classLoader);
+      OpFrameRequest.install(lp.classLoader, false);
       preserveFullBrightnessDc(lp.classLoader);
       NativeIdlePolicy.install(lp.classLoader);
       NativeReservePolicy.install(lp.classLoader);

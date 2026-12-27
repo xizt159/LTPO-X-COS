@@ -25,6 +25,21 @@ final class AdaptivePolicy {
   private static volatile Object director;
   private static volatile Context context;
   private static Handler worker;
+  private static final OpTransition OP_TRANSITION = new OpTransition(OpFrameRequest.C86);
+  private static volatile boolean fingerprintHandoff;
+  private static final ImeTouch IME_TOUCH = new ImeTouch();
+  private static final Runnable fingerprintDeadline = AdaptivePolicy::recompute;
+  static void fingerprintVotes(boolean known, boolean fingerprint, boolean protectedScene) {
+    if (OP_TRANSITION.observe(known, fingerprint, protectedScene, !interactive,
+        SystemClock.elapsedRealtime()) && worker != null) worker.post(AdaptivePolicy::recompute);
+  }
+  static int dynamicAnimationTarget() {
+    int unlock = unlockTarget();
+    if (unlock > 0) return unlock;
+    return ready && interactive && panelState == WakeGate.PanelState.ON
+        && !isKeyguardLocked() && OP_TRANSITION.unrestricted() && !activeRequest()
+        && coldAndUnrestricted() ? AnimationPolicy.targetRate() : 0;
+  }
   private static volatile boolean voteHook, sceneHook, focusHook, dumpHook, ready, ime, interactive;
   private static volatile boolean specialRateActive, animationOverrideActive;
   private static volatile int activeSpecialRate;
@@ -241,7 +256,7 @@ final class AdaptivePolicy {
                     for (int i = 0; i < original.size(); i++)
                       copy.put(original.keyAt(i), original.valueAt(i));
                     boolean raisedDefault =
-                        (specialRateActive || animationOverrideActive)
+                        (specialRateActive || animationOverrideActive || fingerprintHandoff)
                             && limit > Config.effectiveRate();
                     if (unlock > 0 || Config.explicitProfile() || raisedDefault) {
                       // Replace only user peak votes in our returned copy, never thermal/FOD or
@@ -256,7 +271,7 @@ final class AdaptivePolicy {
                         && interactive
                         && (unlock > 0 || (!activeRequest()
                         && !specialRateActive
-                        && !animationOverrideActive))) {
+                        && !animationOverrideActive && !fingerprintHandoff))) {
                       List<Object> fixed = new ArrayList<>();
                       Object old = copy.get(baselinePriority);
                       if (old != null) fixed.add(old);
@@ -393,6 +408,7 @@ final class AdaptivePolicy {
                 && Boolean.TRUE.equals(XposedHelpers.callMethod(keyboard, "isDisplayed"));
         imeSource = "window-fallback";
       }
+      if (OpFrameRequest.C86) IME_TOUCH.capture(shown ? keyboard : null);
       Object focusAttrs = field(focus, "mAttrs");
       if (focus == null
           || (focusAttrs instanceof WindowManager.LayoutParams
@@ -682,12 +698,23 @@ final class AdaptivePolicy {
       }
     }
     if (unlock > 0 && interactive && panelState == WakeGate.PanelState.ON) next = unlock;
+    long fingerprintNow = SystemClock.elapsedRealtime();
+    boolean handoff = OpFrameRequest.supported() && OP_TRANSITION.active(
+        ready && Config.on("refresh") && Config.animationEnabled() && interactive
+        && panelState == WakeGate.PanelState.ON && !keyguardLocked && !activeRequest()
+        && coldAndUnrestricted(), fingerprintNow);
+    worker.removeCallbacks(fingerprintDeadline);
+    long fingerprintRemaining = OP_TRANSITION.remaining(fingerprintNow);
+    if (fingerprintRemaining > 0) worker.postDelayed(fingerprintDeadline, fingerprintRemaining);
+    fingerprintHandoff = handoff;
+    if (handoff && unlock == 0) next = Math.max(next, AnimationPolicy.targetRate());
     next = BatteryDisplayPolicy.limit(next);
     if (!Config.on("refresh")) reason = "display adjustments disabled";
     else if (!ready) reason = "display policy unavailable";
     else if (!interactive && next == 0) reason = "screen off";
     else if (BatteryDisplayPolicy.capEnabled() && next == 60) reason = "Battery Saver";
     else if (unlock > 0) reason = "unlock animation";
+    else if (handoff) reason = "fingerprint handoff";
     else if (ime && !imeScrollOverride) reason = "keyboard";
     else if (VideoIdlePolicy.watching()) reason = "video idle";
     else if (Idle144Policy.active()) reason = "144 Hz idle";
@@ -738,7 +765,7 @@ final class AdaptivePolicy {
     }
     AppProfiles.Rule appProfile = Config.profile(pkg);
     boolean vendorRateActive =
-        unlock == 0 && appProfile != null
+        unlock == 0 && !fingerprintHandoff && appProfile != null
             && appProfile.fixed()
             && Config.foregroundOwner(pkg)
             && interactive
@@ -805,7 +832,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return UNLOCK.status() + ":" + Config.rate()
+    return UNLOCK.status() + ":" + OpFrameRequest.status() + ":" + OP_TRANSITION.status(SystemClock.elapsedRealtime()) + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -1034,7 +1061,7 @@ final class AdaptivePolicy {
   }
 
   static boolean holdFixedRate() {
-    return unlockTarget() == 0 && ready
+    return unlockTarget() == 0 && !fingerprintHandoff && ready
         && interactive
         && Config.on("refresh")
         && Config.fixed()
@@ -1048,6 +1075,10 @@ final class AdaptivePolicy {
   }
 
   static boolean outsideKeyboard(float x, float y) {
+    if (ime && OpFrameRequest.C86) {
+      Boolean outside = IME_TOUCH.outside(x, y);
+      if (outside != null) return outside;
+    }
     Rect bounds = imeBounds;
     return ime
         && bounds != null
@@ -1066,7 +1097,7 @@ final class AdaptivePolicy {
   }
 
   static String status() {
-    return "LTPO-X (COS): unlockHint=" + UNLOCK.status() + " voteHook="
+    return "LTPO-X (COS): dynamicFrame=" + OpFrameRequest.status() + " fingerprint=" + OP_TRANSITION.status(SystemClock.elapsedRealtime()) + " unlockHint=" + UNLOCK.status() + " voteHook="
         + voteHook
         + " sceneHook="
         + sceneHook
@@ -1168,7 +1199,7 @@ final class AdaptivePolicy {
         + Hook.bindingStatus()
         + ",animation={"
         + AnimationPolicy.status()
-        + "},rateStatus{requestedDefaultMax="
+        + "},dynamicFrame={" + OpFrameRequest.status() + "},fingerprintHandoff={" + OP_TRANSITION.status(SystemClock.elapsedRealtime()) + "},rateStatus{requestedDefaultMax="
         + Config.rate()
         + ";effectiveAppRate="
         + Config.effectiveRate()

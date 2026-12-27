@@ -5,6 +5,9 @@
 ### Added
 
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
+- Add a dedicated unlock refresh-rate and performance boost with a 1750 ms watchdog, keyguard exit detection, configuration retries and UAH/OSense or Android interaction hints.
+- Add experimental firmware-gated OEM dynamic frame-rate transition handling, fingerprint handoff, launcher home-return handling and keyboard touchable-region detection.
+- Report unlock hints, fingerprint handoff, OEM frame requests and native idle reapplication in diagnostics.
 
 ### Changed
 
@@ -17,6 +20,9 @@
 - Refresh notification-shade configuration on window and configuration events, while avoiding full policy refreshes for shade-state changes.
 - Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
 - Include in-app display, AOD, and master-switch settings in Custom profiles and unsaved-change tracking, while keeping per-app system selections and the Android refresh-rate overlay separate.
+- Use a guarded 400 ms native idle timeout with a 200 ms content gap when fast idle is enabled.
+- Prioritize the configured maximum refresh rate during eligible unlock transitions, including OEM picker and animation requests, while retaining thermal and Battery Saver restrictions.
+- Bound launcher return requests with an 850 ms fallback timeout and preserve native fingerprint protection.
 
 ### Fixed
 
@@ -26,6 +32,12 @@
 - Request restoration of modified animation votes when the foreground app changes and avoid reapplying a launcher vote in another app. Restoration occurs on the next compatible vendor callback.
 - Allow recognized animation requests to reach the thermal-vote check when the current thermal vote predates hook installation; unknown or restrictive thermal state still prevents rewriting.
 - Recognize both registered launcher package names and older numeric-suffix launcher request sources for animation votes, while retaining foreground and thermal safeguards.
+- Reapply the guarded native idle configuration after OEM OTI mode is disabled to help restore adaptive idle following transitions.
+- Release unlock performance hints and temporary refresh-rate overrides when the watchdog expires or safety conditions no longer permit them.
+
+### Compatibility
+
+- The experimental OEM frame-request adapter is restricted to recognized CPH2745 17.0.2.301 (SDK 37) and CPH2747 16.0.10.601 (SDK 36) builds; launcher return and keyboard-region adapters use the CPH2745 gate.
 
 ### Release
 
