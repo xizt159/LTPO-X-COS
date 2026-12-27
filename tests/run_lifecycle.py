@@ -114,6 +114,9 @@ files['com/ltpoxcos/xp/XposedBridge.java']=files['com/ltpoxcos/xp/XposedBridge.j
 files['android/os/Build.java']='package android.os; public class Build {public static String MODEL="mock", DISPLAY="mock"; public static class VERSION {public static int SDK_INT=36; public static String INCREMENTAL="mock";}}'
 files['android/os/Bundle.java']=files['android/os/Bundle.java'].replace('public class Bundle {','public class Bundle {private final java.util.Map<String,Integer> ints=new java.util.HashMap<>(); public Bundle(){} public Bundle(Bundle b){ints.putAll(b.ints);} public int getInt(String k,int d){return ints.getOrDefault(k,d);} public void putInt(String k,int v){ints.put(k,v);}')
 files['android/os/Process.java']='package android.os; public class Process {public static int myPid(){return 123;}}'
+# Shell Recents bridge: host equivalents of the Android broadcast APIs.
+files['android/content/Context.java']=files['android/content/Context.java'].replace('public class Context {','public class Context {public void sendBroadcast(Intent i){}')
+files['android/content/Intent.java']=files['android/content/Intent.java'].replace('public class Intent {','public class Intent {public Intent setPackage(String p){return this;}public Intent putExtra(String k,boolean v){return this;}public Intent putExtra(String k,long v){return this;}public boolean getBooleanExtra(String k,boolean d){return d;}public long getLongExtra(String k,long d){return d;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
@@ -123,7 +126,7 @@ actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
 actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["UnlockBoost.java","UnlockPower.java"])
 actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
-actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["OpFrameRequest.java","HomeReturn.java"])
+actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["OpFrameRequest.java","HomeReturn.java","ShellRecents.java"])
 actual.append(repo/"tests/UnlockBoostTest.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")
