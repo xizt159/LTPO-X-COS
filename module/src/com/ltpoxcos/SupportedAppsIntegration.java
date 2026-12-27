@@ -307,7 +307,7 @@ final class SupportedAppsIntegration {
 
   static String label(AppProfiles.Rule rule) {
     if (rule == null || rule.mode.equals("system")) return "System ↕";
-    if (rule.mode.equals("follow")) return "Follow default ↕";
+    if (rule.mode.equals("follow")) return followLabel() + " ↕";
     return rule.rate + " Hz ↕";
   }
 
@@ -365,7 +365,7 @@ final class SupportedAppsIntegration {
               handleMenu(fragment, action);
               return true;
             });
-      }
+      } else menu.findItem(id).setTitle(title(id));
     }
   }
 
@@ -414,8 +414,12 @@ final class SupportedAppsIntegration {
       }
   }
 
+  private static String followLabel() {
+    return "Follow default (" + Config.rate() + " Hz)";
+  }
+
   private static String title(int id) {
-    return id == SELECT ? "Select all…" : id == CLEAR ? "Clear all" : "Follow current refresh rate";
+    return id == SELECT ? "Select all…" : id == CLEAR ? "Clear all" : followLabel();
   }
 
   private static Method findMethod(Class<?> type, String name, Class<?>... params) {

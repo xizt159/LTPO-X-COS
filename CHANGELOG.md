@@ -2,32 +2,9 @@
 
 ## v1.0.6 — 2026-12-23
 
-### Settings refinement
-
-- Add an independent Unlock boost selector under Surface & animation rates, with Off and ascending 60–165 Hz choices; retain the 1750 ms watchdog and safety checks.
-- Simplify per-app policies to Follow default, System and ascending adaptive ceilings; migrate legacy fixed selections.
-- Rename LTPO & Interactions and set Battery animation to 90 Hz and Balanced animation to 120 Hz. Include unlock rate in preset and Custom tracking.
-- Report configured and active unlock targets in diagnostics. Native unlock and Recents rate restrictions remain unresolved.
-
-### Display & animation policy test revision
-
-- Allow verified ordinary foreground high-rate window candidates to request 144/165 Hz; keep global OEM boot mappings unchanged.
-- Replace eligible user-peak votes and the observed stock 0–120 Hz app render range in a copied default-display vote set only; retain native storage, app base-mode and safety votes.
-- Apply a bounded 850 ms copied-vote and resolved-range animation ceiling for recognized launcher-source requests while an app is foreground; clear on native vote changes and leave the native transition vote unchanged.
-- Report high-rate eligibility, peak/render override counters and the temporary animation cap. Device validation pending.
-
-### Stability & policy test revision
-
-- Use Unlock Port as baseline; retain four presets and native idle/unlock improvements.
-- Move observer registration and initial configuration reads onto the configuration worker; keep provider IPC outside the configuration monitor.
-- Preserve native global refresh-mode mapping and avoid rewriting an already-active system refresh-mode override on reload.
-- Gate window picker and adaptive vote changes on a loaded configuration snapshot.
-- Allow a recognized launcher-source priority-85 vote to lower the animation target while an app is foreground, subject to existing guards.
-- Keep experimental dynamic-frame, home-return, IME-touch and fingerprint adapter sources dormant; omit their runtime integration and timed startup reconciliation. Device validation pending.
-- Fix overlay-build compatibility by supplying all four adapter sources and removing the obsolete dynamicAnimationTarget call from the dormant adapter.
-
 ### Added
 
+- Add independent Unlock boost selection with Off and 60–165 Hz, including preset and Custom tracking.
 - Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
 - Add a dedicated unlock refresh-rate and performance boost with a 1750 ms watchdog, keyguard exit detection, configuration retries and UAH/OSense or Android interaction hints.
@@ -35,6 +12,9 @@
 
 ### Changed
 
+- Simplify per-app policies to Follow default (x Hz), System and ascending adaptive ceilings; migrate legacy fixed selections.
+- Rename LTPO & Interactions; set Battery animation to 90 Hz and Balanced animation to 120 Hz.
+- Preserve native global refresh-mode mapping and defer configuration provider access to a worker.
 - Refresh the interface with Material You colors on Android 12 and newer, collapsible Diagnostics cards, and Display, AOD, Diagnostics, and Profile dock tabs. Profile shows unsaved changes and their current values, with a dock indicator. The opaque tinted dock uses a static fade rather than live blur and blocks touches to controls underneath.
 - Move Reapply to the Profile tab and simplify the header actions.
 - Support unambiguous alternate OPlus animation-vote signatures and report missing or failed hook bindings across integrations.
@@ -45,10 +25,13 @@
 - Limit diagnostic writes and avoid reporting configuration reloads when only their counters change.
 - Include in-app display, AOD, and master-switch settings in Custom profiles and unsaved-change tracking, while keeping per-app system selections and the Android refresh-rate overlay separate.
 - Use a guarded 400 ms native idle timeout with a 200 ms content gap when fast idle is enabled.
-- Prioritize the configured maximum refresh rate during eligible unlock transitions, including OEM picker and animation requests, while retaining thermal and Battery Saver restrictions.
+- Prioritize the independently selected unlock refresh rate during eligible unlock transitions, including OEM picker and animation requests, while retaining thermal and Battery Saver restrictions.
 
 ### Fixed
 
+- Gate display hooks on a loaded configuration snapshot and avoid rewriting active system refresh-mode overrides.
+- Apply scoped high-rate overrides to copied display votes, including matching ordinary app base-mode and rendering restrictions for explicit high-rate policies.
+- Apply a bounded animation ceiling for recognized launcher-source requests; app-to-Recents coverage remains limited.
 - Retry vendor per-app rate requests/releases up to five times with backoff; report when exhausted.
 - Serialize configuration loads to prevent an older snapshot from replacing newer settings.
 - Resynchronize notification-shade state after the service or configuration provider restarts, preventing a stale shade ceiling.

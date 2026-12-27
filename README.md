@@ -41,26 +41,17 @@ An already-active system refresh-mode override is not rewritten on configuration
 
 The optional fast native idle policy reapplies its guarded configuration when OEM OTI mode is disabled, helping restore adaptive idle after transitions. Hardware and brightness eligibility checks remain in place.
 
-### Stability & Policy test revision
-
-Build compatibility: all four experimental adapter source files are included for future reintegration, but their runtime integration remains disabled. The obsolete dynamic animation target call is replaced by a no-override return. Full APK build and device validation are pending.
-
-This source revision uses the Unlock Port baseline with four presets. It preserves native global OEM mode mapping, defers configuration provider access to a worker, and does not repeatedly rewrite the active refresh-mode override. The experimental dynamic-frame, fingerprint handoff, home-return and IME-touch adapters and timed startup reconciliation are not included. Native idle, ordinary keyboard/video policies and the existing unlock boost remain included. The app-to-Recents change is limited to recognized native launcher animation votes and is not yet verified on hardware.
-
 ## Per-app refresh policies
 
 Open **Settings → Display & brightness → Screen refresh rate → Supported apps**.
 
-| Policy                        | Meaning                                                                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Fixed 60/90/120/144/165 Hz    | On supported builds, pins the selected vendor app rate while the app is foreground. May use more power during active use. |
-| Variable 60/90/120/144/165 Hz | Sets an interaction ceiling while keeping native adaptive idle.                                                           |
-| Follow current                | Follows LTPO-X's selected maximum rate.                                                                                   |
-| System default                | Removes the app-specific policy.                                                                                          |
+| Policy                | Meaning                                                      |
+| --------------------- | ------------------------------------------------------------ |
+| Follow default (x Hz) | Follows the configured default maximum dynamically.          |
+| System                | Preserves native application policy.                         |
+| 60/90/120/144/165 Hz  | Adaptive interaction ceiling; native idle remains available. |
 
-LTPO-X attempts to release the vendor request on app switch, screen-off, or when another policy lowers the rate. Failed vendor operations are retried up to five times with backoff; Diagnostics reports if release ultimately fails. Variable policies do not use this request and retain native adaptive idle. Keyboard, video, thermal, and system limits still take precedence. Builds without the vendor interface continue using LTPO-X's Android display-policy vote.
-
-The three-dot menu can apply a policy to all listed apps, clear LTPO-X overrides, or follow the current maximum rate. Disabling the per-app policy switch retains saved selections without applying them. The **Settings** Xposed scope is required for these choices to appear. The native animation vote adapter can influence recognized transition requests but does not override arbitrary app frame-rate requests. Persistent app caps may remain. If some app or system UI remains capped, try **Fixed 165 Hz** for that app; on some firmware, **Standard** system mode may avoid vendor caps that remain in **High** mode.
+Legacy fixed selections migrate to adaptive ceilings. The three-dot menu applies policies to all listed apps. The Settings Xposed scope is required. Native thermal, biometric and video restrictions remain relevant. Some application and transition ceilings may persist on particular firmware.
 
 ## Always-On Display
 
@@ -132,11 +123,3 @@ For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines an
 - [libxposed](https://github.com/libxposed/api) — module API dependency.
 
 **Maintainer:** [xizt159](https://github.com/xizt159)
-
-### Display & animation policy test
-
-This revision keeps the Stability Build Fix baseline and its 400 ms native idle, 200 ms content gap, OTI handling and 1750 ms unlock boost. Ordinary foreground windows with a validated high-rate mapping and no explicit window rate request may receive a scoped 144/165 Hz override. The stock 0–120 Hz app render vote is replaced only if its runtime shape matches; native base-mode, thermal and fingerprint votes remain untouched. Recognized launcher-source animation requests while an app is foreground can apply a temporary 850 ms ceiling without replacing the native transition vote. The experimental adapters remain dormant. These changes are not yet verified on physical hardware.
-
-### Settings refinement
-
-Per-app selections are Follow default, System, 60, 90, 120, 144 and 165 Hz (adaptive ceilings). Legacy fixed selections migrate to the corresponding adaptive ceiling. Unlock boost is independently saved in Custom and presets (Battery 120 Hz, Balanced and Performance 165 Hz); Off disables the boost and performance hints. Existing Custom settings inherit their previous maximum on migration. Battery animation is 90 Hz and Balanced animation is 120 Hz. Actual unlock and app-to-Recents rates remain subject to unresolved native policy restrictions.

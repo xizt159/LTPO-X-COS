@@ -22,7 +22,8 @@ final class AnimationPolicy {
   private static volatile Object promotedCore, thermalCore;
   private static volatile boolean restoreRequested;
   private static volatile int trackedLauncherVote, trackedTransitionVote;
-  private static volatile long appTransitionUntil;
+  private static volatile long appTransitionUntil, appTransitionStarts;
+  private static volatile int lastAppTransitionTarget;
   private static volatile int appTransitionRate, appTransitionPriority;
   static int appTransitionCap() {
     return android.os.SystemClock.uptimeMillis() < appTransitionUntil
@@ -286,6 +287,8 @@ final class AnimationPolicy {
                                   && AdaptivePolicy.isLauncherSource((String) source)
                                   && !AdaptivePolicy.isForegroundLauncherSource((String) source)
                                   && target < ((Number) rate).floatValue()) {
+                                appTransitionStarts++;
+                                lastAppTransitionTarget = target;
                                 appTransitionRate = target;
                                 appTransitionPriority = priority;
                                 appTransitionUntil = android.os.SystemClock.uptimeMillis() + 850L;
@@ -545,6 +548,8 @@ final class AnimationPolicy {
         + guarded90
         + ",restored:"
         + restored
+        + ",appTransitionStarts:" + appTransitionStarts
+        + ",lastAppTransitionTarget:" + lastAppTransitionTarget
         + ",trackedVotes:"
         + trackedVoteStatus();
   }

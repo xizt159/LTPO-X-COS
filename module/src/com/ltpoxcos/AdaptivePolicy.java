@@ -44,7 +44,7 @@ final class AdaptivePolicy {
   private static volatile String highAppOwner = "";
   private static volatile long highPeakOverrides;
   private static volatile String highPickerOwner = "";
-  private static int appRenderPriority = -1;
+  private static int appRenderPriority = -1, appBasePriority = -1;
   private static volatile long highRenderOverrides;
   static void highPickerObserved(String owner, boolean eligible) {
     String next = eligible ? owner : "";
@@ -182,6 +182,7 @@ final class AdaptivePolicy {
       }
       int thermal = integer(v, "PRIORITY_SKIN_TEMPERATURE");
       int app = integer(v, "PRIORITY_APP_REQUEST_BASE_MODE_REFRESH_RATE");
+      appBasePriority = app;
       try {
         appRenderPriority = integer(v, "PRIORITY_APP_REQUEST_RENDER_FRAME_RATE_RANGE");
       } catch (Throwable ignored) {}
@@ -284,14 +285,27 @@ final class AdaptivePolicy {
                             && appRenderPriority < baselinePriority) {
                           Object appVote = copy.get(appRenderPriority);
                           Object range = field(appVote, "mRefreshRateVote");
+                          if (range == null) range = appVote;
                           Object min = field(range, "mMinRefreshRate");
                           Object max = field(range, "mMaxRefreshRate");
                           if (appVote != null && appVote.getClass().getSimpleName().equals("RenderVote")
                               && min instanceof Number && max instanceof Number
                               && ((Number) min).floatValue() == 0f
-                              && Math.abs(((Number) max).floatValue() - 120f) < 0.1f) {
+                              && (Math.abs(((Number) max).floatValue() - 120f) < 0.1f
+                                  || (Config.explicitProfile() && !VideoIdlePolicy.playingVideo()
+                                      && (Math.abs(((Number) max).floatValue() - 60f) < 0.1f
+                                          || Math.abs(((Number) max).floatValue() - 90f) < 0.1f)))) {
                             copy.put(appRenderPriority, renderVote.invoke(null, 0f, (float) limit));
                             highRenderOverrides++;
+                            // Remove only a matching ordinary base-mode preference, not safety votes.
+                            if (Config.explicitProfile() && !VideoIdlePolicy.playingVideo()
+                                && appBasePriority >= 0 && appBasePriority < baselinePriority) {
+                              Object base = copy.get(appBasePriority);
+                              Object rate = field(base, "mAppRequestBaseModeRefreshRate");
+                              if (base != null && base.getClass().getSimpleName().equals("BaseModeRefreshRateVote")
+                                  && rate instanceof Number && Math.abs(((Number) rate).floatValue()
+                                      - ((Number) max).floatValue()) < 0.1f) copy.remove(appBasePriority);
+                            }
                           }
                         }
                       }
