@@ -203,6 +203,14 @@ final class Config {
     return validAnimationRate(values.getInt("animation_rate", 90));
   }
 
+  static int unlockRate() {
+    return validUnlockRate(values.getInt("unlock_rate", Math.min(rate(), 165)));
+  }
+
+  static int validUnlockRate(int rate) {
+    return rate == 0 || rate == 60 || rate == 90 || rate == 120 || rate == 144 || rate == 165 ? rate : 165;
+  }
+
   static boolean animationEnabled() {
     return on("refresh") && animationRate() > 0;
   }
@@ -227,7 +235,8 @@ final class Config {
     b.putBoolean("disable_ltpo", false);
     b.putInt("lock_rate", battery ? 90 : 0);
     b.putInt("launcher_rate", battery ? 90 : 0);
-    b.putInt("animation_rate", battery ? 120 : 165);
+    b.putInt("animation_rate", battery ? 90 : balanced ? 120 : 165);
+    b.putInt("unlock_rate", battery ? 120 : 165);
     b.putInt("camera_rate", battery ? 90 : 0);
     b.putInt("shade_rate", battery ? 90 : 0);
     b.putBoolean("battery_saver_cap", true);

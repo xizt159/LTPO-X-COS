@@ -147,6 +147,7 @@ final class ProfilesPanel {
       case "gate144": return "144 to 120 Hz while idle";
       case "rate": return "Default maximum";
       case "animation_rate": return "Animation rate";
+      case "unlock_rate": return "Unlock boost";
       case "lock_rate": return "Lock screen rate";
       case "camera_rate": return "Camera rate";
       case "shade_rate": return "Notification shade rate";
@@ -175,6 +176,7 @@ final class ProfilesPanel {
     switch (key) {
       case "rate": return state.getInt(key) + " Hz";
       case "animation_rate":
+      case "unlock_rate":
         return state.getInt(key) == 0 ? "Off" : state.getInt(key) + " Hz";
       case "lock_rate":
       case "camera_rate":

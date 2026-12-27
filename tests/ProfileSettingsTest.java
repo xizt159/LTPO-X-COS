@@ -35,18 +35,29 @@ public final class ProfileSettingsTest {
   }
 
   public static void main(String[] args) {
+    ConfigProvider unlockLegacy = new ConfigProvider();
+    unlockLegacy.getContext().prefs.edit().putInt("rate", 144).putString("app_profiles", "com.test.one=f165;com.test.two=v90").commit();
+    check(unlockLegacy.onCreate(), "unlockLegacy initialization");
+    check(read(unlockLegacy).getInt("unlock_rate") == 144, "unlockLegacy unlock target");
+    check(read(unlockLegacy).getString("app_profiles", "").equals("com.test.one=v165;com.test.two=v90"), "fixed migration");
+    writeInt(unlockLegacy, "unlock_rate", 0);
+    unlockLegacy.call("save_custom_profile", null, null);
+    unlockLegacy.call("write", null, Config.preset("performance"));
+    check(unlockLegacy.call("load_custom_profile", null, null).getInt("unlock_rate") == 0, "Off survives profile switching");
     ConfigProvider provider = new ConfigProvider();
     check(provider.onCreate(), "provider initialization");
     provider.call("write", null, Config.preset("balanced"));
     check(read(provider).getInt("rate") == 120, "Balanced maximum");
-    check(read(provider).getInt("animation_rate") == 165, "Balanced animation");
+    check(read(provider).getInt("animation_rate") == 120, "Balanced animation");
     check("balanced".equals(read(provider).getString("profile_baseline", "")), "Balanced baseline");
     check(!unsaved(read(provider)), "Balanced initially clean");
+    check(read(provider).getInt("unlock_rate") == 165, "Balanced unlock");
     writeInt(provider, "rate", 90);
     check(unsaved(read(provider)), "Balanced edits tracked");
     provider.call("write", null, Config.preset("balanced"));
     check(!unsaved(read(provider)), "Balanced reselect restores baseline");
     provider.call("write", null, Config.preset("battery"));
+    check(read(provider).getInt("animation_rate") == 90, "Battery animation");
     provider.call("save_custom_profile", null, null);
     check("custom".equals(read(provider).getString("profile_baseline", "")),
         "saved Custom must be the baseline for reversion");
@@ -66,7 +77,7 @@ public final class ProfileSettingsTest {
       check(changes(provider).isEmpty(), key + " should disappear after reverting");
     }
     for (String key : new String[] {
-        "rate", "animation_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"}) {
+        "rate", "animation_rate", "unlock_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"}) {
       int original = read(provider).getInt(key);
       writeInt(provider, key, original == 60 ? 90 : 60);
       check(unsaved(read(provider)) && changes(provider).equals(key),

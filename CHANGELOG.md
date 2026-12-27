@@ -2,6 +2,13 @@
 
 ## v1.0.6 — 2026-12-23
 
+### Settings refinement
+
+- Add an independent Unlock boost selector under Surface & animation rates, with Off and ascending 60–165 Hz choices; retain the 1750 ms watchdog and safety checks.
+- Simplify per-app policies to Follow default, System and ascending adaptive ceilings; migrate legacy fixed selections.
+- Rename LTPO & Interactions and set Battery animation to 90 Hz and Balanced animation to 120 Hz. Include unlock rate in preset and Custom tracking.
+- Report configured and active unlock targets in diagnostics. Native unlock and Recents rate restrictions remain unresolved.
+
 ### Display & animation policy test revision
 
 - Allow verified ordinary foreground high-rate window candidates to request 144/165 Hz; keep global OEM boot mappings unchanged.

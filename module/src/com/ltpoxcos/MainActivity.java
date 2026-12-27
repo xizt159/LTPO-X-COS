@@ -857,6 +857,43 @@ public final class MainActivity extends Activity {
         });
   }
 
+  void unlockRate(LinearLayout group) {
+    int current = state.getInt("unlock_rate", 165);
+    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    action(
+        group,
+        "Unlock boost: " + currentLabel,
+        "Temporary refresh-rate and performance boost after unlock. Off disables both;"
+            + " Battery Saver and thermal limits still apply.",
+        true,
+        () -> {
+          int[] rates = {60, 90, 120, 144, 165};
+          String[] choices = {"Off", "60 Hz", "90 Hz", "120 Hz", "144 Hz", "165 Hz"};
+          int selected = 0;
+          if (current != 0) {
+            selected = 1;
+            for (int i = 0; i < rates.length; i++) {
+              if (rates[i] == current) selected = i + 1;
+            }
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("Unlock boost")
+              .setSingleChoiceItems(
+                  choices,
+                  selected,
+                  (dialog, index) -> {
+                    Bundle update = new Bundle();
+                    update.putInt("unlock_rate", index == 0 ? 0 : rates[index - 1]);
+                    update.putString("preset", "custom");
+                    write(update);
+                    dialog.dismiss();
+                    renderPreservingScroll();
+                  })
+              .setNegativeButton("Cancel", null)
+              .show();
+        });
+  }
+
   private void selectDisplayRate(String key, String title) {
     int current = state.getInt(key, 0);
     String[] choices = new String[hz.length + 1];

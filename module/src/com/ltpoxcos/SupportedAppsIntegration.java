@@ -306,14 +306,14 @@ final class SupportedAppsIntegration {
   }
 
   static String label(AppProfiles.Rule rule) {
-    if (rule == null || rule.mode.equals("system")) return "System default ↕";
-    if (rule.mode.equals("follow")) return "Follow current (" + Config.rate() + " Hz) ↕";
-    return (rule.fixed() ? "Fixed" : "Variable") + " " + rule.rate + " Hz ↕";
+    if (rule == null || rule.mode.equals("system")) return "System ↕";
+    if (rule.mode.equals("follow")) return "Follow default ↕";
+    return rule.rate + " Hz ↕";
   }
 
   private static void choose(Context c, String packages, String title, AppProfiles.Rule current) {
     String[] ids = {
-      "f165", "f144", "f120", "f90", "f60", "v165", "v144", "v120", "v90", "v60", "follow", "system"
+      "follow", "system", "v60", "v90", "v120", "v144", "v165"
     };
     String[] choices = new String[ids.length];
     int checked = -1;

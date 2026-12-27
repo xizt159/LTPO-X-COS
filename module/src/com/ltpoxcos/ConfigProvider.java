@@ -19,7 +19,7 @@ public final class ConfigProvider extends ContentProvider {
     "gate144"
   };
   private static final String[] CUSTOM_PROFILE_INTEGER_KEYS = {
-    "rate", "animation_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"
+    "rate", "animation_rate", "unlock_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"
   };
   private static final String[] PRESERVED_PROFILE_BOOLEAN_KEYS = {
     "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift",
@@ -37,6 +37,7 @@ public final class ConfigProvider extends ContentProvider {
     prefs = getContext().createDeviceProtectedStorageContext().getSharedPreferences("display", 0);
     migrateAnimationRate();
     migrateSurfaceRates();
+    migrateUnlockAndAppRates();
     migrateCustomProfile();
     migratePreservedProfileSettings();
     return true;
@@ -71,6 +72,23 @@ public final class ConfigProvider extends ContentProvider {
     if (migrateLock) editor.putInt("lock_rate", legacyRate);
     if (migrateCamera) editor.putInt("camera_rate", legacyRate);
     if (!editor.commit()) throw new IllegalStateException("Cannot migrate lock/camera rates");
+  }
+
+  private void migrateUnlockAndAppRates() {
+    SharedPreferences.Editor e = prefs.edit();
+    if (!prefs.contains("unlock_rate")) {
+      String preset = prefs.getString("preset", "custom");
+      e.putInt("unlock_rate", Config.isPreset(preset) ? Config.preset(preset).getInt("unlock_rate")
+          : Math.min(Config.validRate(prefs.getInt("rate", 165)), 165));
+      if ("balanced".equals(preset) && prefs.getInt("animation_rate", 90) == 165)
+        e.putInt("animation_rate", 120);
+    }
+    if (prefs.getBoolean("custom_profile_saved", false) && !prefs.contains("custom_profile_unlock_rate"))
+      e.putInt("custom_profile_unlock_rate", Math.min(Config.validRate(prefs.getInt("custom_profile_rate", 165)), 165));
+    String old = prefs.getString("app_profiles", "");
+    String migrated = AppProfiles.adaptiveOnly(old);
+    if (!old.equals(migrated)) e.putString("app_profiles", migrated);
+    if (!e.commit()) throw new IllegalStateException("Cannot migrate unlock/app rates");
   }
 
   private void migrateCustomProfile() {
@@ -161,6 +179,7 @@ public final class ConfigProvider extends ContentProvider {
     if (presetOwned) {
       if ("rate".equals(key)) saved = Config.validRate(saved);
       else if ("animation_rate".equals(key)) saved = Config.validAnimationRate(saved);
+      else if ("unlock_rate".equals(key)) saved = Config.validUnlockRate(saved);
       else saved = validSurfaceRate(saved);
     }
     return current.getInt(key) == saved;
@@ -232,6 +251,7 @@ public final class ConfigProvider extends ContentProvider {
                   ? prefs.getBoolean("battery_profile", false)
                   : Config.defaultOn(key)));
     editor.putInt("rate", Config.validRate(prefs.getInt("custom_profile_rate", 165)));
+    editor.putInt("unlock_rate", Config.validUnlockRate(prefs.getInt("custom_profile_unlock_rate", 165)));
     editor.putInt(
         "animation_rate",
         Config.validAnimationRate(prefs.getInt("custom_profile_animation_rate", 90)));
@@ -274,6 +294,7 @@ public final class ConfigProvider extends ContentProvider {
       b.putInt("shade_rate", validSurfaceRate(prefs.getInt("shade_rate", 0)));
       b.putInt("launcher_rate", validSurfaceRate(prefs.getInt("launcher_rate", 0)));
       b.putInt("animation_rate", Config.validAnimationRate(prefs.getInt("animation_rate", 90)));
+      b.putInt("unlock_rate", Config.validUnlockRate(prefs.getInt("unlock_rate", 165)));
       b.putString("preset", prefs.getString("preset", "custom"));
       b.putInt("dark", prefs.getInt("dark", 80));
       b.putInt("bright", prefs.getInt("bright", 160));
@@ -420,7 +441,7 @@ public final class ConfigProvider extends ContentProvider {
               prefs.getString("app_profiles", ""),
               extras.getString("packages", ""),
               extras.getString("policy", ""));
-      e.putString("app_profiles", encoded);
+      e.putString("app_profiles", AppProfiles.adaptiveOnly(encoded));
       if (!prefs.getBoolean("app_policies", Config.defaultOn("app_policies"))) {
         // External policy selection must not modify the saved Custom profile or mark it dirty.
         if (prefs.getBoolean("custom_profile_saved", false)
@@ -463,6 +484,8 @@ public final class ConfigProvider extends ContentProvider {
               Math.max(
                   k.equals("multiplier") ? 25 : k.equals("fixed") ? 2 : 1,
                   Math.min(k.equals("multiplier") ? 300 : 255, extras.getInt(k))));
+      if (extras.containsKey("unlock_rate"))
+        e.putInt("unlock_rate", Config.validUnlockRate(extras.getInt("unlock_rate")));
       if (extras.containsKey("animation_rate"))
         e.putInt(
             "animation_rate", Config.validAnimationRate(extras.getInt("animation_rate")));

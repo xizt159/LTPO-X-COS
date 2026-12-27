@@ -69,7 +69,7 @@ final class UnlockBoost {
       if (retries++ < 20) { worker.removeCallbacks(retry); worker.postDelayed(retry, 50); }
       return;
     }
-    if (!Config.on("refresh")) return;
+    if (!Config.on("refresh") || Config.unlockRate() == 0) return;
     if (!worker.postDelayed(timeout, DURATION)) return;
     consumed = true; armed = false; until = SystemClock.elapsedRealtime() + DURATION;
     status = "waiting for panel"; worker.post(changed);

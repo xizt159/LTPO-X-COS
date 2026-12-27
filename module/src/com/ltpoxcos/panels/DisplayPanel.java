@@ -64,12 +64,11 @@ final class DisplayPanel {
           l,
           "app_policies",
           "Enable per-app refresh policies",
-          "Choose fixed or variable per app in the native Supported apps page",
+          "Choose an adaptive ceiling per app in the native Supported apps page",
           "refresh");
       ui.info(
           l,
-          "Fixed per-app policies use the vendor rate request where available while that app is foreground."
-              + " This may use more battery during active use; variable policies do not use the vendor pin.");
+          "Per-app rates are adaptive ceilings. System preserves native application policy.");
       ui.action(
           l,
           "Supported apps",
@@ -85,13 +84,14 @@ final class DisplayPanel {
           l,
           "lock_rate",
           "Lock screen rate",
-          "Applies while locked and during wake, unlock, and screen-off animations. AOD remains phone-controlled.");
+          "Applies while locked and during wake and screen-off animations. Unlock boost may override it after authentication. AOD remains phone-controlled.");
       ui.displayRate(
           l,
           "launcher_rate",
           "Launcher rate",
           "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
       ui.animationRate(l);
+      ui.unlockRate(l);
       ui.displayRate(
           l,
           "camera_rate",
@@ -117,7 +117,7 @@ final class DisplayPanel {
           "Limits the maximum to 60 Hz while Android Battery Saver is active; LTPO idle remains"
               + " adaptive.",
           "refresh");
-      l = ui.group("LTPO and interaction");
+      l = ui.group("LTPO & Interactions");
       ui.toggle(
           l,
           "low_light",

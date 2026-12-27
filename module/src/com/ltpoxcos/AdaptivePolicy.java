@@ -676,7 +676,7 @@ final class AdaptivePolicy {
     int shadeRate = Config.shadeRate();
     boolean keyguardLocked = interactive && isKeyguardLocked();
     UNLOCK.update(keyguardLocked, userPresentPending, interactive && panelState == WakeGate.PanelState.ON,
-        ready && Config.on("refresh"), !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted());
+        ready && Config.on("refresh") && Config.unlockRate() > 0, !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted());
     int unlock = unlockTarget();
     long now = SystemClock.uptimeMillis();
     boolean wakeLock =
@@ -882,7 +882,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return UNLOCK.status() + ":" + Config.rate()
+    return UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -1104,7 +1104,7 @@ final class AdaptivePolicy {
   static int unlockTarget() {
     return ready && interactive && panelState == WakeGate.PanelState.ON && UNLOCK.active()
         && Config.on("refresh") && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted()
-        ? Math.min(Config.rate(), RateProfile.HIGH) : 0;
+        ? Math.min(Config.unlockRate(), RateProfile.HIGH) : 0;
   }
 
   static int animationSurfaceRate() {
@@ -1264,6 +1264,8 @@ final class AdaptivePolicy {
         + rateDiagnosticValue(resolvedRenderMax)
         + ";animationRate="
         + Config.animationRate()
+        + ";unlockRate=" + Config.unlockRate()
+        + ";unlockTarget=" + unlockTarget()
         + ";animationVotes="
         + AnimationPolicy.trackedVoteStatus()
         + ";appTransitionCap=" + AnimationPolicy.appTransitionCap()
