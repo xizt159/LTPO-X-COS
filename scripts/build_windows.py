@@ -24,6 +24,7 @@ def main():
     (out/'sdk-sha256.txt').write_text(hashlib.sha256(android.read_bytes()).hexdigest()+'  android.jar\n')
     values=dict(line.split('=',1) for line in (root/'version.properties').read_text().splitlines() if '=' in line and not line.startswith('#'))
     sources=sorted((mod/'src').rglob('*.java'))
+    sources.append(Path(subprocess.check_output([sys.executable, str(root/'scripts/generate_build_info.py'), str(out/'generated')], text=True).strip()))
     (out/'sources.txt').write_text('\n'.join('"'+p.as_posix()+'"' for p in sources),encoding='utf-8')
     run('javac','--release','11','-encoding','UTF-8','-cp',str(android)+os.pathsep+str(root/'libs/libxposed-api-102.jar'),'-d',out/'classes','@'+str(out/'sources.txt'))
     with zipfile.ZipFile(out/'classes.jar','w',zipfile.ZIP_STORED) as classes:

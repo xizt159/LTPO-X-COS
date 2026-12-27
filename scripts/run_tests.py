@@ -23,6 +23,8 @@ def main():
         root / "module/src/com/ltpoxcos/ScopeRestart.java",
         root / "module/src/com/ltpoxcos/DiagnosticRate.java",
         root / "tests/PolicyTest.java",
+        root / "module/src/com/ltpoxcos/DiagnosticExportFormat.java",
+        root / "tests/DiagnosticExportFormatTest.java",
         root / "tests/RefreshRateOverlayTest.java",
         root / "tests/SliderStepsTest.java",
         root / "tests/ScopeRestartTest.java",
@@ -57,6 +59,7 @@ def main():
         ["java", "-cp", str(output), "com.ltpoxcos.DiagnosticsRateTest"],
         check=True,
     )
+    subprocess.run(["java", "-cp", str(output), "com.ltpoxcos.DiagnosticExportFormatTest"], check=True)
     shell = shutil.which("sh")
     if not shell and sys.platform == "win32" and shutil.which("git"):
         git_exec_path = Path(subprocess.check_output(

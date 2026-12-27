@@ -123,3 +123,5 @@ For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines an
 - [libxposed](https://github.com/libxposed/api) — module API dependency.
 
 **Maintainer:** [xizt159](https://github.com/xizt159)
+
+Diagnostics exports include automatically generated build metadata from the loaded system-server implementation. Builds without Git metadata report the commit as unavailable and retain the source hash and UTC build time.

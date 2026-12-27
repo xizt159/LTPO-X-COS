@@ -1263,8 +1263,16 @@ final class AdaptivePolicy {
         + fault;
   }
 
+  private static String loadedBuildInfo() {
+    try {
+      return (String) Class.forName("com.ltpoxcos.GeneratedBuildInfo", false, AdaptivePolicy.class.getClassLoader()).getField("VALUE").get(null);
+    } catch (ReflectiveOperationException e) {
+      return "buildMetadata=unavailable";
+    }
+  }
+
   private static String diagnosticSnapshot() {
-    return "implementation=20261227-runtime-trace,processId=" + android.os.Process.myPid()
+    return loadedBuildInfo() + ",processId=" + android.os.Process.myPid()
         + ",dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="

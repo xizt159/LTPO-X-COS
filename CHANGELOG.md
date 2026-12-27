@@ -4,7 +4,8 @@
 
 ### Added
 
-- Export stored diagnostics from the header to a timestamped, indented text file with separate closing braces and grouped sections through the Android file picker.
+- Export stored diagnostics from the header to a timestamped text file with separate closing braces, blank lines between groups and no entry separators through the Android file picker.
+- Report automatically generated build version, commit, UTC build time and source hash in the loaded system-server diagnostics.
 - Report the loaded runtime implementation, process ID and observed native switch requests.
 - Add independent Unlock boost selection with Off and 60–165 Hz, including preset and Custom tracking.
 - Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
