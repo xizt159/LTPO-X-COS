@@ -77,7 +77,7 @@ are retained.
 3. Enable the recommended scopes: Android/System (`android` or `system`), Settings (`com.android.settings`), SystemUI (`com.android.systemui`), System Launcher (`com.android.launcher`), and OPlus AOD (`com.oplus.aod`).
 4. Reboot after installing or updating the APK.
 5. LTPO-X manages the selected maximum regardless of the system refresh mode.
-6. To apply a notification-shade rate, optionally enable **LTPO-X - Notification shade** in Android Accessibility settings. It checks system-window metadata only and does not read notifications.
+6. Notification-shade rates use native window detection when available (verified on OnePlus 15 CPH2747). If native detection is unavailable, optionally enable **LTPO-X - Notification shade** in Android Accessibility settings. The fallback checks system-window metadata only and does not read notifications.
 
 The in-app **Restart scopes** action requires root and requests a restart of running Settings, SystemUI, and OPlus AOD processes. Launcher-related policies run in `system_server`, which the action does not restart; a full reboot is still required after an APK update. Root is also required to change Android's refresh-rate overlay indicator.
 

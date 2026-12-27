@@ -114,18 +114,29 @@ final class ScreenLayout {
     disclosure.setIncludeFontPadding(false);
     disclosure.setGravity(Gravity.START);
     disclosure.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6));
-    disclosure.setBackground(ripple(context, Color.TRANSPARENT, 12));
-    disclosure.setClickable(true);
-    disclosure.setFocusable(true);
-    disclosure.setContentDescription("Show information");
-    disclosure.setText(infoText("Tap to show info", accent));
-    disclosure.setOnClickListener(
-        v -> {
-          boolean expanded = disclosure.getTag() == Boolean.TRUE;
-          disclosure.setTag(!expanded);
-          disclosure.setText(infoText(expanded ? "Tap to show info" : message, accent));
-          disclosure.setContentDescription(
-              expanded ? "Show information" : "Hide information. " + message);
+    // Measure the actual available width, including the info icon and scaled font.
+    final CharSequence full = infoText(message, accent);
+    disclosure.setText(full);
+    disclosure.addOnLayoutChangeListener(
+        (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+          int width = right - left - disclosure.getCompoundPaddingLeft()
+              - disclosure.getCompoundPaddingRight();
+          if (width <= 0) return;
+          boolean shortHint = message.indexOf('\n') < 0
+              && android.text.Layout.getDesiredWidth(full, disclosure.getPaint()) <= width;
+          if (Boolean.valueOf(shortHint).equals(disclosure.getTag())) return;
+          disclosure.setTag(shortHint);
+          disclosure.setBackground(shortHint ? null : ripple(context, Color.TRANSPARENT, 12));
+          disclosure.setOnClickListener(shortHint ? null : clicked -> {
+            boolean expanded = disclosure.getText().equals(full);
+            disclosure.setText(expanded ? infoText("Tap to show info", accent) : full);
+            disclosure.setContentDescription(
+                expanded ? "Show information" : "Hide information. " + message);
+          });
+          disclosure.setClickable(!shortHint);
+          disclosure.setFocusable(!shortHint);
+          disclosure.setText(shortHint ? full : infoText("Tap to show info", accent));
+          disclosure.setContentDescription(shortHint ? null : "Show information");
         });
     return disclosure;
   }

@@ -101,12 +101,11 @@ final class DisplayPanel {
           l,
           "shade_rate",
           "Notification shade rate",
-          "Optional service detects when the notification shade is open.",
-          "ACCESS");
+          "Uses native shade detection when available; accessibility is an optional fallback.");
       ui.action(
           l,
-          "Notification shade accessibility",
-          "Detects shade state; never reads notifications.",
+          "Notification shade accessibility fallback",
+          "Only needed if native detection is unavailable; never reads notifications.",
           false,
           ui::openNotificationShadeAccessibility);
       l = ui.group("Battery Saver");
