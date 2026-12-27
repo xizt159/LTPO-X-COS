@@ -45,7 +45,8 @@ final class AdaptivePolicy {
   private static volatile long highPeakOverrides;
   private static volatile String highPickerOwner = "";
   private static int appRenderPriority = -1, appBasePriority = -1;
-  private static volatile long highRenderOverrides;
+  private static volatile long highRenderOverrides, highBaseOverrides;
+  private static volatile String baseModeStatus = "not-observed";
   static void highPickerObserved(String owner, boolean eligible) {
     String next = eligible ? owner : "";
     if (!next.equals(highPickerOwner)) {
@@ -219,6 +220,8 @@ final class AdaptivePolicy {
                 protected void afterHookedMethod(MethodHookParam p) {
                   if (!Integer.valueOf(0).equals(p.args[0]) || p.getThrowable() != null) return;
                   Object ranges = field(p.getResult(), "primary");
+                  String previousBaseMode = baseModeStatus;
+                  baseModeStatus = String.valueOf(field(p.getResult(), "baseModeId"));
                   if (cap > 0 && Config.on("refresh")) {
                     try {
                       int transition = AnimationPolicy.appTransitionCap();
@@ -234,7 +237,8 @@ final class AdaptivePolicy {
                   float nextRenderMax =
                       render instanceof Number ? ((Number) render).floatValue() : -1f;
                   if (Float.compare(resolvedPhysicalMax, nextPhysicalMax) != 0
-                      || Float.compare(resolvedRenderMax, nextRenderMax) != 0) {
+                      || Float.compare(resolvedRenderMax, nextRenderMax) != 0
+                      || !previousBaseMode.equals(baseModeStatus)) {
                     resolvedPhysicalMax = nextPhysicalMax;
                     resolvedRenderMax = nextRenderMax;
                     scheduleRateReport();
@@ -304,7 +308,18 @@ final class AdaptivePolicy {
                               Object rate = field(base, "mAppRequestBaseModeRefreshRate");
                               if (base != null && base.getClass().getSimpleName().equals("BaseModeRefreshRateVote")
                                   && rate instanceof Number && Math.abs(((Number) rate).floatValue()
-                                      - ((Number) max).floatValue()) < 0.1f) copy.remove(appBasePriority);
+                                      - ((Number) max).floatValue()) < 0.1f) {
+                                // Let the director select a supported mode at the requested rate;
+                                // size, thermal, biometric and other native votes remain intact.
+                                try {
+                                  Constructor<?> ctor = base.getClass().getDeclaredConstructor(float.class);
+                                  ctor.setAccessible(true);
+                                  copy.put(appBasePriority, ctor.newInstance((float) limit));
+                                  highBaseOverrides++;
+                                } catch (ReflectiveOperationException unsupported) {
+                                  copy.remove(appBasePriority);
+                                }
+                              }
                             }
                           }
                         }
@@ -919,7 +934,7 @@ final class AdaptivePolicy {
             + ":"
             + lastImeBoundsStatus
             + ":"
-            + Config.loadFault();
+            + Config.loadFault() + ":" + baseModeStatus;
   }
 
   private static void publishRateStatusIfChanged() {
@@ -1191,6 +1206,7 @@ final class AdaptivePolicy {
         + Config.effectiveRate()
         + " highAppEligible=" + highAppEligible + " highPeakOverrides=" + highPeakOverrides
         + " highRenderOverrides=" + highRenderOverrides
+        + " highBaseOverrides=" + highBaseOverrides + " baseModeId=" + baseModeStatus
         + " baselinePriority="
         + baselinePriority
         + " specsDeoptimized="
@@ -1286,6 +1302,8 @@ final class AdaptivePolicy {
         + ";highAppEligible=" + highAppEligible
         + ";highPeakOverrides=" + highPeakOverrides
         + ";highRenderOverrides=" + highRenderOverrides
+        + ";highBaseOverrides=" + highBaseOverrides
+        + ";baseModeId=" + baseModeStatus
         + ";adaptivePicker="
         + Hook.adaptivePickerStatus()
         + ";imeBounds="

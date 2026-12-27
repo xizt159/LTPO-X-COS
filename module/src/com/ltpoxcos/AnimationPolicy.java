@@ -358,7 +358,7 @@ final class AnimationPolicy {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam p) {
                           int priority = (Integer) p.args[0];
-                          boolean eligible = false;
+                          boolean eligible = false, foregroundLauncher = false;
                           if ((priority == 40 || priority == 90)
                               && p.args[2] instanceof Float
                               && Math.abs((Float) p.args[2] - 120f) < 0.1f
@@ -370,10 +370,26 @@ final class AnimationPolicy {
                               eligible =
                                   source instanceof String
                                       && AdaptivePolicy.isLauncherSource((String) source);
+                              foregroundLauncher = eligible && AdaptivePolicy.isForegroundLauncherSource((String) source);
                             } catch (Throwable ignored) {
                             }
                           }
                           push(eligible ? priority : 0);
+                          // Start the bounded ceiling at the recognized request, before the
+                          // core vote callback, rather than waiting for its later promotion.
+                          if (eligible && !foregroundLauncher && thermalHook && thermalKnown
+                              && thermalMax >= Math.max(Config.effectiveRate(), targetRate())
+                              && AdaptivePolicy.coldAndUnrestricted()
+                              && AdaptivePolicy.transitionCapAllowed()
+                              && AdaptivePolicy.unlockTarget() == 0
+                              && targetRate() < Config.effectiveRate()) {
+                            appTransitionStarts++;
+                            lastAppTransitionTarget = targetRate();
+                            appTransitionRate = lastAppTransitionTarget;
+                            appTransitionPriority = priority;
+                            appTransitionUntil = android.os.SystemClock.uptimeMillis() + 850L;
+                            AdaptivePolicy.transitionCapChanged();
+                          }
                           // The low-priority request can be promoted directly. Priority90
                           // is promoted at core update so its original can be restored on heat.
                           if (eligible && priority == 40) {

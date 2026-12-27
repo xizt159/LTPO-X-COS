@@ -183,6 +183,19 @@ final class DiagnosticsPanel {
 
     content.addView(rateCard, ScreenLayout.cardParams(context, false));
     for (int i = 0; i < REPORT_SOURCES.length; i++) addReportCard(content, i);
+    TextView export = text("Export diagnostics", 14, accent);
+    export.setGravity(Gravity.CENTER);
+    export.setBackground(ScreenLayout.ripple(context, card, 14));
+    export.setOnClickListener(v -> {
+      if (context instanceof MainActivity) {
+        StringBuilder snapshot = new StringBuilder();
+        for (int i = 0; i < REPORT_SOURCES.length; i++)
+          snapshot.append("\n[").append(REPORT_SOURCES[i]).append("]\n")
+              .append(reports[i].getText()).append('\n');
+        ((MainActivity) context).exportDiagnostics(snapshot.toString());
+      }
+    });
+    content.addView(export, new LinearLayout.LayoutParams(-1, dp(48)));
     refresh();
   }
 

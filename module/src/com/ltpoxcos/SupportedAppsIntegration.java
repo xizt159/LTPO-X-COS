@@ -275,7 +275,12 @@ final class SupportedAppsIntegration {
     if (sw == null) SKIPPED_SWITCH.incrementAndGet();
     TextView label = value instanceof TextView ? (TextView) value : null;
     if (label == null) SKIPPED_ASSIGNMENT.incrementAndGet();
-    PREFS.put(pref, label);
+    synchronized (PREFS) {
+      // Recycler rows can be reused for a different preference. Never let a stale
+      // preference overwrite the current row during refresh().
+      if (label != null) PREFS.entrySet().removeIf(e -> e.getValue() == label && e.getKey() != pref);
+      PREFS.put(pref, label);
+    }
     if (sw != null) {
       if (toggle instanceof CompoundButton)
         ((CompoundButton) toggle).setOnCheckedChangeListener(null);

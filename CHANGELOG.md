@@ -4,6 +4,7 @@
 
 ### Added
 
+- Export stored diagnostics to a timestamped text file through the Android file picker.
 - Add independent Unlock boost selection with Off and 60–165 Hz, including preset and Custom tracking.
 - Offer Battery, Balanced, Performance and saved Custom profiles with adaptive LTPO and distinct default/animation targets.
 - Add a no-root Diagnostics view for hook status, configuration loading, requested rates, active caps, resolved maximum rates, and vendor and animation votes. The physical panel rate remains unverified.
@@ -29,6 +30,9 @@
 
 ### Fixed
 
+- Refresh individual app policy labels without stale recycled preference rows overwriting the current selection.
+- Request a matching base refresh rate for eligible explicit high-rate app policies while retaining native mode selection and safety votes.
+- Start bounded animation ceilings earlier for recognized native launcher requests.
 - Gate display hooks on a loaded configuration snapshot and avoid rewriting active system refresh-mode overrides.
 - Apply scoped high-rate overrides to copied display votes, including matching ordinary app base-mode and rendering restrictions for explicit high-rate policies.
 - Apply a bounded animation ceiling for recognized launcher-source requests; app-to-Recents coverage remains limited.
