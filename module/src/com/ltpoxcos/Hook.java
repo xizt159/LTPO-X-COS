@@ -416,7 +416,8 @@ public final class Hook implements IXposedHookLoadPackage {
                 AdaptivePolicy.highPickerObserved(selectedPkg,
                     AdaptivePolicy.highAppRateAllowed(selectedPkg)
                         && candidateWindowRequestRate(selectedPicker) == 0);
-              if (picked == 3 && AdaptivePolicy.highAppRateAllowed(selectedPkg)
+              if (picked == 3 && Config.effectiveRate() > 120
+                  && AdaptivePolicy.highAppRateAllowed(selectedPkg)
                   && !STOCK_LOW_RATE_PACKAGES.contains(selectedPkg)
                   && candidateWindowRequestRate(selectedPicker) == 0
                   && rateIds.containsKey(Config.effectiveRate())) {

@@ -2,8 +2,8 @@ package com.ltpoxcos;
 import android.os.*;import android.util.SparseArray;import com.ltpoxcos.xp.*;import java.lang.reflect.*;import com.android.server.display.mode.*;
 public class AppPolicyTest {
  static int checks;static void yes(boolean b){checks++;if(!b)throw new AssertionError("app policy "+checks);}static void set(String n,Object v)throws Exception{Field f=AdaptivePolicy.class.getDeclaredField(n);f.setAccessible(true);f.set(null,v);}static Object get(String n)throws Exception{Field f=AdaptivePolicy.class.getDeclaredField(n);f.setAccessible(true);return f.get(null);}
- static final class RenderVote {final StockRange mRefreshRateVote=new StockRange();}
- static final class StockRange {final float mMinRefreshRate=0f,mMaxRefreshRate=120.00001f;}
+ static final class RenderVote {final StockRange mRefreshRateVote; RenderVote(){this(120.00001f);} RenderVote(float max){mRefreshRateVote=new StockRange(max);}}
+ static final class StockRange {final float mMinRefreshRate=0f,mMaxRefreshRate; StockRange(float max){mMaxRefreshRate=max;}}
  static final class TestRange {final float min,max;TestRange(float lo,float hi){min=lo;max=hi;}}
  static final class TestRanges {final TestRange physical,render;TestRanges(float physicalMax,float renderMax){physical=new TestRange(0,physicalMax);render=new TestRange(0,renderMax);}}
  static final class TestSpecs {final TestRanges primary,appRequest;TestSpecs(){this(165,165);}TestSpecs(float physical,float render){primary=new TestRanges(physical,render);appRequest=new TestRanges(144,165);}}
@@ -40,6 +40,11 @@ public class AppPolicyTest {
   yes(copy.get(9)==null&&copy.get(21)==thermal&&copy.get(24)==fod);
   yes(director.mVotesStorage.votes.get(9)==nativePeak);
   yes(hasRate(copy.get(7),0,144f));yes(director.mVotesStorage.votes.get(7)==stockRender);
+  Config.hz=120;scene("com.test.follow",true);yes(AdaptivePolicy.highAppRateAllowed("com.test.follow"));
+  AdaptivePolicy.highPickerObserved("com.test.follow",true);RenderVote lowRender=new RenderVote(60.000004f);director.mVotesStorage.votes.put(7,lowRender);
+  copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(hasRate(copy.get(7),0,120f));yes(director.mVotesStorage.votes.get(7)==lowRender);yes(copy.get(21)==thermal&&copy.get(24)==fod);
+  scene("com.test.variable",true);AdaptivePolicy.highPickerObserved("com.test.variable",true);copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(hasRate(copy.get(7),0,90f));
+  Config.hz=144;director.mVotesStorage.votes.put(7,stockRender);
   scene("com.test.system",true);yes(!AdaptivePolicy.highAppRateAllowed("com.test.system"));yes(!Config.explicitProfile()&&!Config.fixed());copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(9)==nativePeak);scene("com.test.other",true);yes(Config.effectiveRate()==144&&Config.fixed());
   Config.flags.put("app_policies",false);scene("com.test.fixed",true);yes(Config.effectiveRate()==144);Config.flags.put("refresh",false);copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(copy.get(10)==nativePeak);yes(copy.get(21)==thermal);
   yes(Hook.adaptivePickerStatus().equals("not observed"));

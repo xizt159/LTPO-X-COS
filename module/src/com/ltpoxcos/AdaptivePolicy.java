@@ -70,7 +70,7 @@ final class AdaptivePolicy {
   }
   static boolean highAppRateAllowed(String owner) {
     return Config.snapshotReady() && highAppEligible && owner != null && owner.equals(highAppOwner)
-        && Config.foregroundOwner(owner) && Config.effectiveRate() > 120
+        && Config.foregroundOwner(owner) && Config.effectiveRate() > 60
         && transitionCapAllowed() && !BatteryDisplayPolicy.capEnabled()
         && AnimationPolicy.appTransitionCap() == 0;
   }
@@ -308,12 +308,13 @@ final class AdaptivePolicy {
                     boolean raisedDefault =
                         (specialRateActive || animationOverrideActive)
                             && limit > Config.effectiveRate();
-                    boolean highApp = unlock == 0 && limit > 120 && highAppRateAllowed(pkg)
-                        && pkg.equals(highPickerOwner);
+                    boolean highApp = unlock == 0 && limit > 60 && highAppRateAllowed(pkg)
+                        && pkg.equals(highPickerOwner)
+                        && (limit > 120 || Config.explicitProfile());
                     if (unlock > 0 || Config.explicitProfile() || raisedDefault || highApp) {
                       if (highApp) {
                         highPeakOverrides++;
-                        // Only the observed stock 0..120 render range, never a custom range.
+                        // Only ordinary stock render ranges below the configured ceiling.
                         if (pkg.equals(highPickerOwner) && appRenderPriority >= 0
                             && appRenderPriority < baselinePriority) {
                           Object appVote = copy.get(appRenderPriority);
@@ -324,6 +325,7 @@ final class AdaptivePolicy {
                           if (appVote != null && appVote.getClass().getSimpleName().equals("RenderVote")
                               && min instanceof Number && max instanceof Number
                               && ((Number) min).floatValue() == 0f
+                              && ((Number) max).floatValue() < limit - 0.1f
                               && (Math.abs(((Number) max).floatValue() - 120f) < 0.1f
                                   || (Config.explicitProfile() && !VideoIdlePolicy.playingVideo()
                                       && (Math.abs(((Number) max).floatValue() - 60f) < 0.1f
@@ -867,7 +869,8 @@ final class AdaptivePolicy {
         && Hook.ordinaryHighRatePackage(pkg)
         && (appProfile == null || appProfile.explicit())
         && !specialRateActive && !activeRequest() && !animationOverrideActive
-        && unlock == 0 && next > 120 && coldAndUnrestricted();
+        && unlock == 0 && (next > 120 || (next > 60 && Config.explicitProfile()))
+        && coldAndUnrestricted();
     if (!highEligible || !pkg.equals(highAppOwner)) highPickerOwner = "";
     highAppOwner = highEligible ? pkg : "";
     highAppEligible = highEligible;
