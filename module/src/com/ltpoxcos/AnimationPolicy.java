@@ -30,13 +30,22 @@ final class AnimationPolicy {
   static String recentsStatus() {
     return "binding:" + recentsBinding + ",starts:" + recentsStarts + ",ends:" + recentsEnds
         + ",accepted:" + recentsAccepted
-        + ",active:" + (android.os.SystemClock.uptimeMillis() < recentsUntil);
+        + ",active:" + (android.os.SystemClock.uptimeMillis() < recentsUntil)
+        + ",ceiling:" + recentsCap() + ",blockedBy:" + recentsBlockReason();
+  }
+  private static String recentsBlockReason() {
+    if (!Config.snapshotReady() || !Config.animationEnabled()) return "configuration";
+    if (AdaptivePolicy.unlockTarget() != 0) return "unlock";
+    if (!thermalHook || !thermalKnown || thermalMax < Config.effectiveRate()) return "thermal";
+    if (BatteryDisplayPolicy.capEnabled()) return "battery-saver";
+    return AdaptivePolicy.recentsBlockReason();
   }
   private static boolean recentsAllowed() {
-    return Config.snapshotReady() && Config.animationEnabled()
-        && AdaptivePolicy.transitionCapAllowed() && AdaptivePolicy.unlockTarget() == 0
-        && thermalHook && thermalKnown && thermalMax >= Config.effectiveRate()
-        && !BatteryDisplayPolicy.capEnabled();
+    return "none".equals(recentsBlockReason());
+  }
+  private static int recentsCap() {
+    return android.os.SystemClock.uptimeMillis() < recentsUntil && recentsAllowed()
+        ? Math.min(Config.effectiveRate(), targetRate()) : 0;
   }
   static void registerShellRecents(android.content.Context context, android.os.Handler worker) {
     recentsBinding = ShellRecents.register(context, worker);
@@ -71,8 +80,8 @@ final class AnimationPolicy {
     AdaptivePolicy.transitionCapChanged();
   }
   static int appTransitionCap() {
-    if (android.os.SystemClock.uptimeMillis() < recentsUntil && recentsAllowed())
-      return Math.min(Config.effectiveRate(), targetRate());
+    int recents = recentsCap();
+    if (recents > 0) return recents;
     return android.os.SystemClock.uptimeMillis() < appTransitionUntil
         && Config.snapshotReady() && Config.animationEnabled()
         && AdaptivePolicy.transitionCapAllowed() && AdaptivePolicy.unlockTarget() == 0

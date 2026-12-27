@@ -28,6 +28,7 @@ final class AdaptivePolicy {
   private static volatile boolean voteHook, sceneHook, focusHook, dumpHook, ready, ime, interactive;
   private static volatile boolean specialRateActive, animationOverrideActive;
   private static volatile int activeSpecialRate;
+  private static volatile boolean recentsProtectedSurface = true;
   private static volatile WakeGate.PanelState panelState = WakeGate.PanelState.OTHER;
   private static final WakeGate WAKE_GATE = new WakeGate();
   private static final UnlockBoost UNLOCK = new UnlockBoost();
@@ -58,6 +59,14 @@ final class AdaptivePolicy {
   static boolean transitionCapAllowed() {
     return ready && interactive && panelState == WakeGate.PanelState.ON
         && Config.on("refresh") && !activeRequest() && !specialRateActive;
+  }
+  static String recentsBlockReason() {
+    if (!ready) return "not-ready";
+    if (!interactive || panelState != WakeGate.PanelState.ON) return "panel";
+    if (!Config.on("refresh")) return "disabled";
+    if (activeRequest()) return "active-request";
+    if (recentsProtectedSurface) return "protected-surface";
+    return "none";
   }
   static boolean highAppRateAllowed(String owner) {
     return Config.snapshotReady() && highAppEligible && owner != null && owner.equals(highAppOwner)
@@ -725,6 +734,7 @@ final class AdaptivePolicy {
     int launcherRate = Config.launcherRate();
     boolean launcherScene = interactive && !keyguardLocked && launcherPackages.contains(pkg);
     boolean launcherActive = launcherRate > 0 && launcherScene;
+    recentsProtectedSurface = keyguardLocked || wakeLock || lockActive || cameraActive || shadeActive;
     specialRateActive = lockActive || cameraActive || shadeActive || launcherActive;
     int requestedRate =
         DisplayRatePolicy.apply(
@@ -1096,13 +1106,20 @@ final class AdaptivePolicy {
         for (ResolveInfo info : handlers)
           if (info.activityInfo != null
               && info.activityInfo.packageName != null
-              && !info.activityInfo.packageName.isEmpty())
+              && !info.activityInfo.packageName.isEmpty()
+              && !"com.android.settings".equals(info.activityInfo.packageName)
+              && !isFallbackHomeActivity(info.activityInfo.name))
             found.add(info.activityInfo.packageName);
       launcherLookupStatus = "packages:" + found;
     } catch (Throwable error) {
       launcherLookupStatus = "error:" + error.getClass().getSimpleName();
     }
     launcherPackages = Collections.unmodifiableSet(found);
+  }
+
+  private static boolean isFallbackHomeActivity(String name) {
+    return name != null && (name.equals("FallbackHome")
+        || name.endsWith(".FallbackHome") || name.endsWith("$FallbackHome"));
   }
 
   static boolean isLauncherPackage(String packageName) {

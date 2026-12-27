@@ -32,7 +32,8 @@
 
 ### Fixed
 
-- Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; report binding and observed starts/ends. Device validation required.
+- Exclude Android Settings and fallback home activities from launcher classification so ordinary app policies remain applicable.
+- Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; allow the temporary ceiling over the launcher surface while preserving protected states; report binding, lifecycle counters, ceiling and suppression reason. Device validation required.
 - Accept compatible search row holders, bridge callbacks and preference accessors for the shared app policy selector.
 - Adapt recognized native 120 Hz switch requests on supported firmware when safe; Recents coverage requires device validation.
 - Refresh individual app policy labels without stale recycled preference rows overwriting the current selection.

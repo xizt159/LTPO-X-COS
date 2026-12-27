@@ -25,7 +25,7 @@ files['android/content/Context.java']=files['android/content/Context.java'].repl
 files['android/content/IntentFilter.java']=files['android/content/IntentFilter.java'].replace('public class IntentFilter {','public class IntentFilter {public IntentFilter(){}public IntentFilter(String s){}')
 files['android/content/Intent.java']=files['android/content/Intent.java'].replace('public class Intent {','public class Intent {public Intent(){}public Intent(String action){}public int getIntExtra(String key,int fallback){return fallback;}public static final String ACTION_BATTERY_CHANGED="battery",ACTION_USER_PRESENT="user-present";')
 files['android/app/KeyguardManager.java']='package android.app;public class KeyguardManager {public boolean isKeyguardLocked(){return false;}}'
-files['android/content/pm/ActivityInfo.java']='package android.content.pm;public class ActivityInfo {public String packageName="com.oplus.camera";}'
+files['android/content/pm/ActivityInfo.java']='package android.content.pm;public class ActivityInfo {public String packageName="com.oplus.camera";public String name;}'
 files['android/content/pm/ResolveInfo.java']='package android.content.pm;public class ResolveInfo {public ActivityInfo activityInfo=new ActivityInfo();}'
 files['android/content/pm/PackageManager.java']='package android.content.pm;public class PackageManager {public static final int MATCH_DEFAULT_ONLY=65536;public java.util.List<ResolveInfo> queryIntentActivities(android.content.Intent i,int flags){return java.util.Collections.emptyList();}}'
 files['com/android/server/wm/OplusRefreshRateUtils.java']=files['com/android/server/wm/OplusRefreshRateUtils.java'].replace('case 7:return 165f;', 'case 7:return 165f;case 8:return 185f;')
