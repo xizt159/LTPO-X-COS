@@ -37,13 +37,13 @@ Adaptive refresh-rate policies and Always-On Display controls for compatible One
 Thermal and other higher-priority system restrictions can still limit the actual refresh rate.
 During sustained static content, the experimental 144 Hz idle path samples less often; touch still immediately releases its idle cap.
 Passive video needs a playing session and compatible visible video evidence (Google Photos also supports sessionless playback). After two seconds without input, a second sample can confirm playback after 500 ms. Missing evidence is retried at increasing intervals up to four seconds; touch, scene, or playback-state changes can prompt an earlier check. Some apps or video surfaces may not be recognized.
-Unchanged system refresh settings are not rewritten on configuration reload.
+An already-active system refresh-mode override is not rewritten on configuration reload; native changes are preserved until the module is disabled or enabled again.
 
 The optional fast native idle policy reapplies its guarded configuration when OEM OTI mode is disabled, helping restore adaptive idle after transitions. Hardware and brightness eligibility checks remain in place.
 
-On supported firmware, additional OEM adapters coordinate dynamic frame-rate requests during recognized app-switch and unlock transitions, observe fingerprint protection and provide a bounded handoff, and handle launcher return requests with an 850 ms fallback timeout. These adapters do not remove native fingerprint or thermal protection.
+### Stability & Policy test revision
 
-The experimental OEM frame-request adapter is gated to OnePlus 15 CPH2745 on 17.0.2.301 (SDK 37, including the recognized incremental build) and CPH2747 on 16.0.10.601 (SDK 36). Launcher home-return and keyboard-region adapters use the CPH2745 gate. Other firmware retains the existing policy paths.
+This source revision uses the Unlock Port baseline with four presets. It preserves native global OEM mode mapping, defers configuration provider access to a worker, and does not repeatedly rewrite the active refresh-mode override. The experimental dynamic-frame, fingerprint handoff, home-return and IME-touch adapters and timed startup reconciliation are not included. Native idle, ordinary keyboard/video policies and the existing unlock boost remain included. The app-to-Recents change is limited to recognized native launcher animation votes and is not yet verified on hardware.
 
 ## Per-app refresh policies
 
@@ -58,7 +58,7 @@ Open **Settings → Display & brightness → Screen refresh rate → Supported a
 
 LTPO-X attempts to release the vendor request on app switch, screen-off, or when another policy lowers the rate. Failed vendor operations are retried up to five times with backoff; Diagnostics reports if release ultimately fails. Variable policies do not use this request and retain native adaptive idle. Keyboard, video, thermal, and system limits still take precedence. Builds without the vendor interface continue using LTPO-X's Android display-policy vote.
 
-The three-dot menu can apply a policy to all listed apps, clear LTPO-X overrides, or follow the current maximum rate. Disabling the per-app policy switch retains saved selections without applying them. The **Settings** Xposed scope is required for these choices to appear. The OEM transition adapter can influence recognized transition requests but does not override arbitrary app frame-rate requests. Persistent app caps may remain. If some app or system UI remains capped, try **Fixed 165 Hz** for that app; on some firmware, **Standard** system mode may avoid vendor caps that remain in **High** mode.
+The three-dot menu can apply a policy to all listed apps, clear LTPO-X overrides, or follow the current maximum rate. Disabling the per-app policy switch retains saved selections without applying them. The **Settings** Xposed scope is required for these choices to appear. The native animation vote adapter can influence recognized transition requests but does not override arbitrary app frame-rate requests. Persistent app caps may remain. If some app or system UI remains capped, try **Fixed 165 Hz** for that app; on some firmware, **Standard** system mode may avoid vendor caps that remain in **High** mode.
 
 ## Always-On Display
 
@@ -103,7 +103,7 @@ The optional shade service refreshes its configuration on window events as well 
 | 165 Hz mode         | Idle floor varies between firmware versions.                                                                                      |
 | System restrictions | Thermal policy and unsupported modes may reduce the requested rate.                                                               |
 | Refresh measurement | The app's FPS indicator and rendered frame rate may differ from physical panel refresh.                                           |
-| OEM adapters        | Experimental, firmware-specific hooks; unlock smoothness, persistent app caps and battery savings require device validation.      |
+| OEM adapters        | Baseline OEM hooks; unlock smoothness, persistent app caps and battery savings require device validation.                         |
 | Other modules       | Xposed modules or OEM tools that also change refresh-rate policy, display votes, or AOD may conflict; avoid overlapping controls. |
 
 ## Reporting issues

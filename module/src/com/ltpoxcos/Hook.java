@@ -177,10 +177,6 @@ public final class Hook implements IXposedHookLoadPackage {
       SupportedAppsIntegration.install(lp.classLoader);
       return;
     }
-    if ("com.android.launcher".equals(lp.packageName)) {
-      OpFrameRequest.install(lp.classLoader, true);
-      return;
-    }
     if (!SYSTEM_PACKAGE.equals(lp.packageName) && !"system".equals(lp.packageName)) {
       return;
     }
@@ -197,12 +193,11 @@ public final class Hook implements IXposedHookLoadPackage {
             + ")");
     if (rateMapCompatible) {
       hookVendorRateClamp(lp.classLoader);
-      hookDefaultRateMapping(lp.classLoader);
+      recordBinding("default-rate-mapping", "native-preserved");
       hookDefaultWindowRate(lp.classLoader);
       removeDcRateCap(lp.classLoader);
       AdaptivePolicy.install(lp.classLoader);
       AnimationPolicy.install(lp.classLoader);
-      OpFrameRequest.install(lp.classLoader, false);
       preserveFullBrightnessDc(lp.classLoader);
       NativeIdlePolicy.install(lp.classLoader);
       NativeReservePolicy.install(lp.classLoader);
@@ -383,7 +378,7 @@ public final class Hook implements IXposedHookLoadPackage {
               if (p.args == null || p.args.length < 1 || !(p.args[0] instanceof Number)) {
                 return;
               }
-              if (!Config.on("refresh")) return;
+              if (!Config.snapshotReady() || !Config.on("refresh")) return;
               Object observer = field(p.thisObject, "mSettingsObserver");
               Object modeValue = field(observer, "mCurrentPickMode");
               int mode =
@@ -532,10 +527,7 @@ public final class Hook implements IXposedHookLoadPackage {
               boolean changed = selectedSettingMode != requested;
               selectedSettingMode = requested;
               if (changed) AdaptivePolicy.systemModeChanged();
-              if (!Config.on("refresh")) {
-                return;
-              }
-              p.setResult(Integer.valueOf(configuredRateId()));
+              // Observe mode changes, but never replace the global OEM mode mapping.
             }
           });
     } catch (Throwable error) {

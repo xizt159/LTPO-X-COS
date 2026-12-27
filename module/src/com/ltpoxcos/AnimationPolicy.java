@@ -16,7 +16,6 @@ import java.util.Map;
 final class AnimationPolicy {
   private static final ThreadLocal<ArrayDeque<Integer>> SCOPE = new ThreadLocal<>();
   private static final ThreadLocal<Boolean> INTERNAL = new ThreadLocal<>();
-  private static final int[] OP_PROTECTED_PRIORITIES = {50,60,67,70,80,95,100,110,120,121,140,145,150};
   private static volatile boolean requestHook, thermalHook, thermalKnown;
   private static volatile float thermalMax = Float.NaN;
   private static volatile long promoted40, promoted85, promoted90, guarded90, restored;
@@ -67,7 +66,7 @@ final class AnimationPolicy {
 
   private static boolean scopeAllowed(int priority) {
     if (priority == 40 || priority == 85 || priority == 90) Idle144Policy.interaction();
-    return Config.animationEnabled() && !AdaptivePolicy.activeRequest();
+    return Config.snapshotReady() && Config.animationEnabled() && !AdaptivePolicy.activeRequest();
   }
 
   private static boolean allowed(int priority) {
@@ -287,24 +286,6 @@ final class AnimationPolicy {
                         }
                       }
                     }
-                  @Override
-                  protected void afterHookedMethod(MethodHookParam p) {
-                    if (Boolean.TRUE.equals(INTERNAL.get()) || !OpFrameRequest.supported()) return;
-                    int priority = (Integer) p.args[hookedPriorityIndex];
-                    if (priority < 50 && priority != 0) return;
-                    Object votes = field(p.thisObject, "mVotes");
-                    Object freezing = field(p.thisObject, "mFreezing");
-                    if (p.getThrowable() != null || !(votes instanceof android.util.SparseArray)
-                        || !(freezing instanceof Boolean)) {
-                      AdaptivePolicy.fingerprintVotes(false, false, true);
-                      return;
-                    }
-                    android.util.SparseArray<?> map = (android.util.SparseArray<?>) votes;
-                    boolean protectedScene = (Boolean) freezing;
-                    for (int id : OP_PROTECTED_PRIORITIES)
-                      protectedScene |= map.get(id) != null;
-                    AdaptivePolicy.fingerprintVotes(true, map.get(130) != null, protectedScene);
-                  }
                 })
             != null) installed.add(voteSignature(updateVote));
       }

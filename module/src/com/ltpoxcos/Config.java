@@ -45,13 +45,13 @@ final class Config {
   };
   private static volatile Bundle values = new Bundle();
   private static volatile Map<String, AppProfiles.Rule> profiles = Collections.emptyMap();
-  private static Context context;
+  private static volatile Context context;
 
   static Context context() {
     return context;
   }
 
-  private static Handler handler;
+  private static volatile Handler handler;
   private static boolean observerRegistered;
   private static volatile long successfulLoads, failedLoads;
   private static volatile String loadFault = "not-loaded";
@@ -259,11 +259,11 @@ final class Config {
   }
 
   static void init(Context c) {
-    initialize(c, false);
+    initialize(c);
   }
 
   static void initForSystemServer(Context c) {
-    initialize(c, true);
+    initialize(c);
   }
 
   static void reload() {
@@ -276,42 +276,38 @@ final class Config {
     context.getContentResolver().notifyChange(URI, null, 0);
   }
 
-  private static void initialize(Context c, boolean loadImmediately) {
+  private static void initialize(Context c) {
     if (c == null) return;
+    // Attach hooks may run while ActivityManager holds its own locks. Never do IPC here.
+    Context application = c.getApplicationContext();
     synchronized (Config.class) {
-      if (context == null) {
-        Context application = c.getApplicationContext();
-        context = application == null ? c : application;
-      }
+      if (context == null) context = application == null ? c : application;
       if (handler == null) {
         HandlerThread t = new HandlerThread("UnifiedDisplayConfig");
         t.start();
         handler = new Handler(t.getLooper());
       }
-      if (!observerRegistered) {
-        context
-            .getContentResolver()
-            .registerContentObserver(
-                URI,
-                true,
-                new ContentObserver(handler) {
-                  @Override
-                  public void onChange(boolean self) {
-                    load();
-                  }
+    }
+    if (!handler.post(Config::registerAndLoad))
+      throw new IllegalStateException("Configuration loader is unavailable");
+  }
 
-                  @Override
-                  public void onChange(boolean self, Uri uri) {
-                    if (SHADE_URI.equals(uri)) loadShade();
-                    else load();
-                  }
-                });
+  private static void registerAndLoad() {
+    try {
+      if (!observerRegistered) {
+        context.getContentResolver().registerContentObserver(
+            URI, true, new ContentObserver(handler) {
+              @Override public void onChange(boolean self) { load(); }
+              @Override public void onChange(boolean self, Uri uri) {
+                if (SHADE_URI.equals(uri)) loadShade(); else load();
+              }
+            });
         observerRegistered = true;
       }
+      load();
+    } catch (Throwable error) {
+      loadFailed(error);
     }
-    if (loadImmediately) load();
-    else if (!handler.post(Config::load))
-      throw new IllegalStateException("Configuration loader is unavailable");
   }
 
   private static void load() {
@@ -378,7 +374,7 @@ final class Config {
               synchronized (Config.class) {
                 retryPending = false;
               }
-              load();
+              registerAndLoad();
             },
             Math.min(30000L, 1000L << Math.min(5, failedLoads)));
       }
