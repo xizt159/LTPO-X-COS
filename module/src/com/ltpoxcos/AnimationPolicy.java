@@ -22,6 +22,20 @@ final class AnimationPolicy {
   private static volatile Object promotedCore, thermalCore;
   private static volatile boolean restoreRequested;
   private static volatile int trackedLauncherVote, trackedTransitionVote;
+  private static volatile long appTransitionUntil;
+  private static volatile int appTransitionRate, appTransitionPriority;
+  static int appTransitionCap() {
+    return android.os.SystemClock.uptimeMillis() < appTransitionUntil
+        && Config.snapshotReady() && Config.animationEnabled()
+        && AdaptivePolicy.transitionCapAllowed() && AdaptivePolicy.unlockTarget() == 0
+        ? BatteryDisplayPolicy.limit(appTransitionRate) : 0;
+  }
+  private static void clearAppTransition(int priority) {
+    if (appTransitionUntil != 0 && appTransitionPriority == priority) {
+      appTransitionUntil = 0;
+      AdaptivePolicy.transitionCapChanged();
+    }
+  }
   private static volatile String voteHookStatus = "not-installed";
   private static volatile String requestBinding = "not-attempted";
   private static volatile String boostBinding = "not-attempted";
@@ -225,6 +239,7 @@ final class AnimationPolicy {
                       if (priority == 85 || priority == 90) {
                         if (promotedCore != null && promotedCore != p.thisObject) return;
                         originals.remove(priority);
+                        clearAppTransition(priority);
                         trackVote(priority, 0);
                         Object nativeVote = p.args[hookedVoteIndex],
                             rate = field(nativeVote, "mRefreshRate"),
@@ -237,8 +252,13 @@ final class AnimationPolicy {
                                         && targetRate() < ((rate instanceof Number)
                                             ? ((Number) rate).floatValue() : 0f)));
                         if (rate instanceof Number
-                            && Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
-                            && (launcher || priority == 90 && inside())) {
+                            && (Math.abs(((Number) rate).floatValue() - 120f) < 0.1f
+                                || (source instanceof String
+                                    && AdaptivePolicy.isLauncherSource((String) source)
+                                    && ((Number) rate).floatValue() > targetRate()))
+                            && (launcher || priority == 90 && (inside()
+                                || (source instanceof String
+                                    && AdaptivePolicy.isLauncherSource((String) source))))) {
                           // Read the actual current vote map, including a clear80 vote,
                           // rather than waiting for a future thermal callback.
                           thermalKnown = false;
@@ -262,6 +282,16 @@ final class AnimationPolicy {
                           if (thermalCore == p.thisObject && allowed(priority))
                             try {
                               int target = targetRate();
+                              if (source instanceof String
+                                  && AdaptivePolicy.isLauncherSource((String) source)
+                                  && !AdaptivePolicy.isForegroundLauncherSource((String) source)
+                                  && target < ((Number) rate).floatValue()) {
+                                appTransitionRate = target;
+                                appTransitionPriority = priority;
+                                appTransitionUntil = android.os.SystemClock.uptimeMillis() + 850L;
+                                AdaptivePolicy.transitionCapChanged();
+                                return;
+                              }
                               Object replacement =
                                   factory.invoke(
                                       null,
@@ -450,6 +480,10 @@ final class AnimationPolicy {
 
   // Restore inside the next native vote callback, under its owning WM lock.
   static void refresh() {
+    if (appTransitionUntil != 0) {
+      appTransitionUntil = 0;
+      AdaptivePolicy.transitionCapChanged();
+    }
     if (promotedCore != null) restoreRequested = true;
   }
 
@@ -466,6 +500,8 @@ final class AnimationPolicy {
   }
 
   private static void clearTrackedVotes(boolean restoredVotes) {
+    appTransitionUntil = 0;
+    AdaptivePolicy.transitionCapChanged();
     int value = restoredVotes ? 0 : -1;
     trackVote(85, value);
     trackVote(90, value);

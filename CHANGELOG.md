@@ -2,6 +2,13 @@
 
 ## v1.0.6 — 2026-12-23
 
+### Display & animation policy test revision
+
+- Allow verified ordinary foreground high-rate window candidates to request 144/165 Hz; keep global OEM boot mappings unchanged.
+- Replace eligible user-peak votes and the observed stock 0–120 Hz app render range in a copied default-display vote set only; retain native storage, app base-mode and safety votes.
+- Apply a bounded 850 ms copied-vote and resolved-range animation ceiling for recognized launcher-source requests while an app is foreground; clear on native vote changes and leave the native transition vote unchanged.
+- Report high-rate eligibility, peak/render override counters and the temporary animation cap. Device validation pending.
+
 ### Stability & policy test revision
 
 - Use Unlock Port as baseline; retain four presets and native idle/unlock improvements.

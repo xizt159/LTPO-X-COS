@@ -40,6 +40,30 @@ final class AdaptivePolicy {
   private static String appliedAppPolicy = "";
   private static boolean nativeFixedHeld;
   private static int physicalUserPriority = -1;
+  private static volatile boolean highAppEligible;
+  private static volatile String highAppOwner = "";
+  private static volatile long highPeakOverrides;
+  private static volatile String highPickerOwner = "";
+  private static int appRenderPriority = -1;
+  private static volatile long highRenderOverrides;
+  static void highPickerObserved(String owner, boolean eligible) {
+    String next = eligible ? owner : "";
+    if (!next.equals(highPickerOwner)) {
+      highPickerOwner = next;
+      Handler h = worker;
+      if (h != null) h.post(transitionNotify);
+    }
+  }
+  static boolean transitionCapAllowed() {
+    return ready && interactive && panelState == WakeGate.PanelState.ON
+        && Config.on("refresh") && !activeRequest() && !specialRateActive;
+  }
+  static boolean highAppRateAllowed(String owner) {
+    return Config.snapshotReady() && highAppEligible && owner != null && owner.equals(highAppOwner)
+        && Config.foregroundOwner(owner) && Config.effectiveRate() > 120
+        && transitionCapAllowed() && !BatteryDisplayPolicy.capEnabled()
+        && AnimationPolicy.appTransitionCap() == 0;
+  }
   // Scene identity is retained only to keep the proven WM snapshot path unchanged.
   private static volatile String pkg = "", reason = "initializing", fault = "none";
   private static volatile int pid;
@@ -158,6 +182,9 @@ final class AdaptivePolicy {
       }
       int thermal = integer(v, "PRIORITY_SKIN_TEMPERATURE");
       int app = integer(v, "PRIORITY_APP_REQUEST_BASE_MODE_REFRESH_RATE");
+      try {
+        appRenderPriority = integer(v, "PRIORITY_APP_REQUEST_RENDER_FRAME_RATE_RANGE");
+      } catch (Throwable ignored) {}
       if (!(app < baselinePriority && baselinePriority < priority && priority < thermal))
         throw new IllegalStateException("priority-order");
       physicalVote = v.getDeclaredMethod("forPhysicalRefreshRates", float.class, float.class);
@@ -193,7 +220,8 @@ final class AdaptivePolicy {
                   Object ranges = field(p.getResult(), "primary");
                   if (cap > 0 && Config.on("refresh")) {
                     try {
-                      clampResolvedRanges(p.getResult(), cap);
+                      int transition = AnimationPolicy.appTransitionCap();
+                      clampResolvedRanges(p.getResult(), transition > 0 ? Math.min(cap, transition) : cap);
                     } catch (Throwable t) {
                       fault = "resolved-cap-" + t.getClass().getSimpleName();
                     }
@@ -227,6 +255,9 @@ final class AdaptivePolicy {
                       && VideoIdlePolicy.recentInteraction())
                     limit = Config.effectiveRate();
                   if (limit > 0) limit = BatteryDisplayPolicy.limit(limit);
+                  int transition = AnimationPolicy.appTransitionCap();
+                  if (unlock == 0 && transition > 0 && limit > 0)
+                    limit = Math.min(limit, transition);
                   if (!Config.snapshotReady() || !Config.on("refresh")
                       || !ready
                       || limit == 0
@@ -243,7 +274,27 @@ final class AdaptivePolicy {
                     boolean raisedDefault =
                         (specialRateActive || animationOverrideActive)
                             && limit > Config.effectiveRate();
-                    if (unlock > 0 || Config.explicitProfile() || raisedDefault) {
+                    boolean highApp = unlock == 0 && limit > 120 && highAppRateAllowed(pkg)
+                        && pkg.equals(highPickerOwner);
+                    if (unlock > 0 || Config.explicitProfile() || raisedDefault || highApp) {
+                      if (highApp) {
+                        highPeakOverrides++;
+                        // Only the observed stock 0..120 render range, never a custom range.
+                        if (pkg.equals(highPickerOwner) && appRenderPriority >= 0
+                            && appRenderPriority < baselinePriority) {
+                          Object appVote = copy.get(appRenderPriority);
+                          Object range = field(appVote, "mRefreshRateVote");
+                          Object min = field(range, "mMinRefreshRate");
+                          Object max = field(range, "mMaxRefreshRate");
+                          if (appVote != null && appVote.getClass().getSimpleName().equals("RenderVote")
+                              && min instanceof Number && max instanceof Number
+                              && ((Number) min).floatValue() == 0f
+                              && Math.abs(((Number) max).floatValue() - 120f) < 0.1f) {
+                            copy.put(appRenderPriority, renderVote.invoke(null, 0f, (float) limit));
+                            highRenderOverrides++;
+                          }
+                        }
+                      }
                       // Replace only user peak votes in our returned copy, never thermal/FOD or
                       // native storage.
                       copy.remove(baselinePriority);
@@ -252,7 +303,7 @@ final class AdaptivePolicy {
                     }
                     int baselineRate = unlock > 0 ? unlock : Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
-                    if ((unlock > 0 || Config.fixed())
+                    if ((unlock > 0 || Config.fixed() && transition == 0)
                         && interactive
                         && (unlock > 0 || (!activeRequest()
                         && !specialRateActive
@@ -272,7 +323,7 @@ final class AdaptivePolicy {
                               (float) baselineRate + 0.01f));
                       copy.put(baselinePriority, combined.newInstance(fixed));
                     }
-                    if (unlock == 0 && (limit < Config.effectiveRate()
+                    if (unlock == 0 && (transition > 0 || limit < Config.effectiveRate()
                         || activeRequest()
                         || BatteryDisplayPolicy.capEnabled()
                         || (!Config.explicitProfile()
@@ -737,6 +788,17 @@ final class AdaptivePolicy {
       NativeReservePolicy.refresh();
     }
     AppProfiles.Rule appProfile = Config.profile(pkg);
+    boolean highEligible = ready && Config.snapshotReady() && Config.on("refresh")
+        && interactive && panelState == WakeGate.PanelState.ON && !keyguardLocked
+        && sceneFull && Config.foregroundOwner(pkg) && !launcherScene
+        && Hook.ordinaryHighRatePackage(pkg)
+        && (appProfile == null || appProfile.explicit())
+        && !specialRateActive && !activeRequest() && !animationOverrideActive
+        && unlock == 0 && next > 120 && coldAndUnrestricted();
+    if (!highEligible || !pkg.equals(highAppOwner)) highPickerOwner = "";
+    highAppOwner = highEligible ? pkg : "";
+    highAppEligible = highEligible;
+    policy += ":highApp=" + highEligible;
     boolean vendorRateActive =
         unlock == 0 && appProfile != null
             && appProfile.fixed()
@@ -796,6 +858,21 @@ final class AdaptivePolicy {
     }
   }
 
+  private static final Runnable transitionNotify = () -> {
+    Object d = director, lock = field(d, "mLock");
+    if (lock != null) try {
+      synchronized (lock) { notifySpecs.invoke(d); }
+    } catch (Throwable t) { fault = "transition-notify-" + t.getClass().getSimpleName(); }
+    scheduleRateReport();
+  };
+  static void transitionCapChanged() {
+    Handler h = worker;
+    if (h == null) return;
+    h.removeCallbacks(transitionNotify);
+    h.post(transitionNotify);
+    h.postDelayed(transitionNotify, 850L);
+  }
+
   static void animationVoteChanged() {
     scheduleRateReport();
   }
@@ -822,6 +899,7 @@ final class AdaptivePolicy {
             + Config.animationRate()
             + ":"
             + AnimationPolicy.trackedVoteStatus()
+            + ":" + AnimationPolicy.appTransitionCap()
             + ":"
             + Hook.adaptivePickerStatus()
             + ":"
@@ -1097,6 +1175,8 @@ final class AdaptivePolicy {
         + voteReads
         + " profile="
         + Config.effectiveRate()
+        + " highAppEligible=" + highAppEligible + " highPeakOverrides=" + highPeakOverrides
+        + " highRenderOverrides=" + highRenderOverrides
         + " baselinePriority="
         + baselinePriority
         + " specsDeoptimized="
@@ -1186,6 +1266,10 @@ final class AdaptivePolicy {
         + Config.animationRate()
         + ";animationVotes="
         + AnimationPolicy.trackedVoteStatus()
+        + ";appTransitionCap=" + AnimationPolicy.appTransitionCap()
+        + ";highAppEligible=" + highAppEligible
+        + ";highPeakOverrides=" + highPeakOverrides
+        + ";highRenderOverrides=" + highRenderOverrides
         + ";adaptivePicker="
         + Hook.adaptivePickerStatus()
         + ";imeBounds="

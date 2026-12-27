@@ -132,3 +132,7 @@ For deeper hook/runtime diagnosis, include the `LTPO-X-COS` startup log lines an
 - [libxposed](https://github.com/libxposed/api) — module API dependency.
 
 **Maintainer:** [xizt159](https://github.com/xizt159)
+
+### Display & animation policy test
+
+This revision keeps the Stability Build Fix baseline and its 400 ms native idle, 200 ms content gap, OTI handling and 1750 ms unlock boost. Ordinary foreground windows with a validated high-rate mapping and no explicit window rate request may receive a scoped 144/165 Hz override. The stock 0–120 Hz app render vote is replaced only if its runtime shape matches; native base-mode, thermal and fingerprint votes remain untouched. Recognized launcher-source animation requests while an app is foreground can apply a temporary 850 ms ceiling without replacing the native transition vote. The experimental adapters remain dormant. These changes are not yet verified on physical hardware.

@@ -409,6 +409,19 @@ public final class Hook implements IXposedHookLoadPackage {
               Object selectedPicker = field(p.thisObject, "mPickRefreshRateData");
               String selectedPkg = candidatePackage(selectedPicker);
               AppProfiles.Rule appRule = Config.profile(selectedPkg);
+              // Only ordinary foreground windows with no explicit window rate request.
+              // Keep OEM low-rate exceptions and never change global boot mappings.
+              if (Config.foregroundOwner(selectedPkg))
+                AdaptivePolicy.highPickerObserved(selectedPkg,
+                    AdaptivePolicy.highAppRateAllowed(selectedPkg)
+                        && candidateWindowRequestRate(selectedPicker) == 0);
+              if (picked == 3 && AdaptivePolicy.highAppRateAllowed(selectedPkg)
+                  && !STOCK_LOW_RATE_PACKAGES.contains(selectedPkg)
+                  && candidateWindowRequestRate(selectedPicker) == 0
+                  && rateIds.containsKey(Config.effectiveRate())) {
+                p.args[0] = rateId(Config.effectiveRate());
+                return;
+              }
               if (appRule != null) {
                 if (!Config.foregroundOwner(selectedPkg)) return;
                 if (appRule.explicit()
@@ -454,6 +467,10 @@ public final class Hook implements IXposedHookLoadPackage {
       recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
       // Preserve system behavior if a vendor hook cannot be installed.
     }
+  }
+
+  static boolean ordinaryHighRatePackage(String owner) {
+    return owner != null && !owner.isEmpty() && !STOCK_LOW_RATE_PACKAGES.contains(owner);
   }
 
   private static String candidatePackage(Object picker) {
