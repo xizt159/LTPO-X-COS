@@ -33,6 +33,7 @@
 
 ### Fixed
 
+- Detect focused native SystemUI notification-shade windows (type 2040) through the existing display focus/traversal hooks, retain accessibility fallback when native metadata is unavailable, and report shade lifecycle counters.
 - Prevent launcher animation targets from raising an active notification-shade ceiling; include the active shade ceiling in copied display votes and report shade detection in diagnostics. Recognize additional German shade titles.
 - Exclude Android Settings and fallback home activities from launcher classification so ordinary app policies remain applicable.
 - Apply a bounded animation ceiling using compatible SystemUI Shell Recents controller callbacks and a permission-protected lifecycle bridge; allow the temporary ceiling over the launcher surface while preserving protected states; report binding, lifecycle counters, ceiling and suppression reason. Verified on OnePlus 15 CPH2747 (OxygenOS 16).

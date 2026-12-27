@@ -110,11 +110,26 @@ final class AdaptivePolicy {
   private static String failedRateStatus = "";
   private static long nextRateStatusAttempt;
 
+  // -1: native metadata unavailable; 0: closed; 1: focused shade.
+  private static volatile int nativeShade = -1;
+  private static volatile long shadeStarts, shadeEnds;
+  private static volatile int lastShadeTarget;
+  private static boolean shadeWasActive;
+
+  private static boolean shadeDetected() {
+    return nativeShade < 0 ? Config.on("shade_open") : nativeShade == 1;
+  }
+
+  private static String shadeSource() {
+    return nativeShade < 0 ? "accessibility" : "native-focus";
+  }
+
   private static final class Scene {
     final String pkg;
     final int pid;
     final boolean ime, full;
     final Rect imeBounds;
+    final int shade;
 
     Scene(String p, int process, boolean shown) {
       this(p, process, shown, false);
@@ -125,6 +140,11 @@ final class AdaptivePolicy {
     }
 
     Scene(String p, int process, boolean shown, boolean fullscreen, Rect bounds) {
+      this(p, process, shown, fullscreen, bounds, -1);
+    }
+
+    Scene(String p, int process, boolean shown, boolean fullscreen, Rect bounds, int shadeState) {
+      shade = shadeState;
       pkg = p;
       pid = process;
       ime = shown;
@@ -461,6 +481,11 @@ final class AdaptivePolicy {
     try {
       if (!Integer.valueOf(0).equals(XposedHelpers.callMethod(display, "getDisplayId"))) return;
       Object focus = field(display, "mCurrentFocus");
+      Object focusAttrs = field(focus, "mAttrs");
+      Object owner = focus == null ? null : XposedHelpers.callMethod(focus, "getOwningPackage");
+      int shade = focusAttrs instanceof WindowManager.LayoutParams && owner instanceof String
+          ? (((WindowManager.LayoutParams) focusAttrs).type == 2040
+              && "com.android.systemui".equals(owner) ? 1 : 0) : -1;
       Object keyboard = field(display, "mInputMethodWindow");
       Object attr = field(keyboard, "mAttrs");
       boolean shown;
@@ -482,17 +507,15 @@ final class AdaptivePolicy {
                 && Boolean.TRUE.equals(XposedHelpers.callMethod(keyboard, "isDisplayed"));
         imeSource = "window-fallback";
       }
-      Object focusAttrs = field(focus, "mAttrs");
       if (focus == null
           || (focusAttrs instanceof WindowManager.LayoutParams
               && (((WindowManager.LayoutParams) focusAttrs).type
                       == WindowManager.LayoutParams.TYPE_INPUT_METHOD
                   || ((WindowManager.LayoutParams) focusAttrs).type
                       == WindowManager.LayoutParams.TYPE_INPUT_METHOD_DIALOG))) {
-        enqueue(new Scene(pkg, pid, shown, sceneFull, bounds));
+        enqueue(new Scene(pkg, pid, shown, sceneFull, bounds, shade));
         return;
       }
-      Object owner = focus == null ? null : XposedHelpers.callMethod(focus, "getOwningPackage");
       Object session = field(focus, "mSession"), process = field(session, "mPid");
       boolean full = false;
       try {
@@ -506,7 +529,7 @@ final class AdaptivePolicy {
               process instanceof Number ? ((Number) process).intValue() : 0,
               shown,
               full,
-              bounds));
+              bounds, shade));
     } catch (Throwable t) {
       fault = "scene-" + t.getClass().getSimpleName();
     }
@@ -624,6 +647,7 @@ final class AdaptivePolicy {
   }
 
   private static void scene(Scene s) {
+    nativeShade = s.shade;
     if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
     rawIme = Config.refresh("ime") && s.ime;
     imeBounds = rawIme ? s.imeBounds : null;
@@ -730,7 +754,13 @@ final class AdaptivePolicy {
         DisplayRatePolicy.cameraActive(
             cameraRate, cameraInUse(pkg), sceneFull, interactive, keyguardLocked);
     boolean shadeActive =
-        shadeRate > 0 && interactive && !keyguardLocked && Config.on("shade_open");
+        shadeRate > 0 && interactive && !keyguardLocked && shadeDetected();
+    if (shadeActive != shadeWasActive) {
+      if (shadeActive) shadeStarts++;
+      else shadeEnds++;
+      shadeWasActive = shadeActive;
+    }
+    if (shadeActive) lastShadeTarget = shadeRate;
     shadeCeilingActive = shadeActive;
     int launcherRate = Config.launcherRate();
     boolean launcherScene = interactive && !keyguardLocked && launcherPackages.contains(pkg);
@@ -925,7 +955,7 @@ final class AdaptivePolicy {
   }
 
   private static String rateStatusKey() {
-    return Config.on("shade_open") + ":" + Config.shadeRate() + ":" + AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
+    return shadeDetected() + ":" + shadeSource() + ":" + shadeStarts + ":" + shadeEnds + ":" + lastShadeTarget + ":" + Config.shadeRate() + ":" + AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
             + ":"
             + Config.effectiveRate()
             + ":"
@@ -1316,7 +1346,11 @@ final class AdaptivePolicy {
         + (cap > 0 ? cap : "none")
         + ";vendorAppRequest="
         + VendorAppRatePolicy.diagnosticStatus()
-        + ";shadeDetected=" + Config.on("shade_open")
+        + ";shadeDetected=" + shadeDetected()
+        + ";shadeSource=" + shadeSource()
+        + ";shadeStarts=" + shadeStarts
+        + ";shadeEnds=" + shadeEnds
+        + ";lastShadeTarget=" + lastShadeTarget
         + ";shadeRate=" + Config.shadeRate()
         + ";capReason="
         + reason
