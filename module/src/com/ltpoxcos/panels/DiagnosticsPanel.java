@@ -20,7 +20,7 @@ import java.util.Date;
 
 final class DiagnosticsPanel {
   private static final String[] REPORT_SOURCES = {"system_server", "systemui", "aod"};
-  private static final String[] REPORT_TITLES = {"System server", "SystemUI", "OPlus AOD"};
+  private static final String[] REPORT_TITLES = {"System Server", "SystemUI", "OPlus AOD"};
   private final Context context;
   private int card, ink, muted, accent;
   private TextView rateSummary;
@@ -247,7 +247,7 @@ final class DiagnosticsPanel {
   }
 
   private void updateRateCard() {
-    updateHeading(rateHeading, rateUnavailable ? "Rate status (unavailable)" : "Rate status",
+    updateHeading(rateHeading, rateUnavailable ? "Rate Status (Unavailable)" : "Rate Status",
         rateExpanded);
     rateDetails.setVisibility(rateExpanded ? View.VISIBLE : View.GONE);
   }

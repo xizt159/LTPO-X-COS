@@ -16,7 +16,7 @@ final class DisplayPanel {
     LinearLayout l = ui.group("Display & Brightness");
     ui.toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = ui.on("refresh");
-    l = ui.group("Refresh rate");
+    l = ui.group("Refresh Rate");
     ui.action(
         l,
         "Open display settings",
@@ -75,7 +75,7 @@ final class DisplayPanel {
           "Per-app refresh controls in system settings",
           false,
           ui::openSupportedApps);
-      l = ui.group("Surface & animation rates");
+      l = ui.group("Surface & Animation Rates");
       ui.info(
           l,
           "Automatic follows the app/default rate. Surface and launcher selections apply only in"
@@ -150,7 +150,7 @@ final class DisplayPanel {
               + " ceiling",
           "refresh");
     }
-    l = ui.group("Developer options");
+    l = ui.group("Developer Options");
     ui.refreshRateOverlayToggle(l);
     if (enabled) {
       ui.toggle(

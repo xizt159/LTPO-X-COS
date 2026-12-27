@@ -17,7 +17,7 @@ final class AodPanel {
     LinearLayout l = ui.group("Always-On Display");
     ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
     if (ui.on("aod")) {
-      l = ui.group("AOD features");
+      l = ui.group("AOD Features");
       ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
       ui.toggle(
           l,
@@ -61,6 +61,7 @@ final class AodPanel {
           "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
               + " The lock screen wallpaper returns on wake.");
       l = ui.group("Brightness");
+      ui.info(l, "100% = native brightness value of 80.");
       ui.toggle(
           l,
           "fixed_brightness",
@@ -68,7 +69,6 @@ final class AodPanel {
           "Overrides initial brightness and multiplier; switch off to restore your previous"
               + " settings",
           "aod");
-      ui.info(l, "100% = native brightness value of 80.");
       slider(l, "fixed", "Fixed brightness level", 80, 8, 240, "");
       ui.toggle(
           l,

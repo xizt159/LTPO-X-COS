@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Use consistent title case for section headings and place the shared AOD brightness reference directly below the Brightness heading.
 - Present notification-shade accessibility as an optional compatibility fallback, without a permission requirement on the rate selector. Show short information hints directly when they fit on one line; keep longer explanations collapsible.
 - Display fixed and initial AOD brightness on a shared 10–300% scale in 10% steps (100% = native value 80), retaining raw storage and original defaults; shorten initial brightness labels.
 - Simplify per-app policies to Follow default (x Hz), System and ascending adaptive ceilings; migrate legacy fixed selections.
