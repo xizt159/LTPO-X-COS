@@ -5,9 +5,17 @@ import java.util.TreeSet;
 final class SliderSteps {
   private SliderSteps() {}
 
-  // Native brightness is an 8-bit level, not a measured luminance percentage.
+  // Relative brightness: native level 80 is 100%, not measured luminance.
   static String brightnessLabel(int raw) {
-    return String.format(java.util.Locale.ROOT, "%.1f%% (%d/255)", raw * 100.0 / 255.0, raw);
+    return brightnessPercent(raw) + " (" + raw + ")";
+  }
+
+  static String brightnessPercent(int raw) {
+    return java.math.BigDecimal.valueOf(raw * 1.25).stripTrailingZeros().toPlainString() + "%";
+  }
+
+  static int[] brightnessValues(int saved) {
+    return values(8, 240, 8, saved);
   }
 
   static int[] values(int min, int max, int step, int saved) {

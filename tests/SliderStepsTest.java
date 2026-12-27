@@ -8,13 +8,17 @@ public class SliderStepsTest {
   }
 
   public static void main(String[] args) {
-    check(SliderSteps.brightnessLabel(255).equals("100.0% (255/255)"));
-    check(SliderSteps.brightnessLabel(1).equals("0.4% (1/255)"));
-    check(SliderSteps.brightnessLabel(80).equals("31.4% (80/255)"));
-    int[] brightness = SliderSteps.values(2, 255, 10, 80);
-    check(brightness[0] == 2 && brightness[1] == 10);
-    check(brightness[brightness.length - 2] == 250 && brightness[brightness.length - 1] == 255);
-    check(Arrays.binarySearch(brightness, 80) >= 0);
+    check(SliderSteps.brightnessLabel(80).equals("100% (80)"));
+    check(SliderSteps.brightnessLabel(160).equals("200% (160)"));
+    check(SliderSteps.brightnessLabel(240).equals("300% (240)"));
+    check(SliderSteps.brightnessLabel(255).equals("318.75% (255)"));
+    check(SliderSteps.brightnessPercent(80).equals("100%"));
+    int[] brightness = SliderSteps.brightnessValues(80);
+    check(brightness.length == 30);
+    for (int i = 0; i < 30; i++) check(brightness[i] == (i + 1) * 8);
+    check(Arrays.binarySearch(SliderSteps.brightnessValues(83), 83) >= 0);
+    check(Arrays.equals(brightness, SliderSteps.brightnessValues(255)));
+    check(Arrays.equals(brightness, SliderSteps.brightnessValues(1)));
 
     int[] multiplier = SliderSteps.values(25, 300, 10, 100);
     check(multiplier[0] == 25 && multiplier[1] == 30);

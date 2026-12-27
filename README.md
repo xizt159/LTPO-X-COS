@@ -57,13 +57,13 @@ Legacy fixed selections migrate to adaptive ceilings. The three-dot menu applies
 
 The AOD section has an independent master switch.
 
-| Feature                     | Behavior                                                                                                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full-screen and all-day AOD | Exposes supported panoramic AOD options.                                                                                                                                  |
-| Status bar and wallpaper    | Controls panoramic status-bar visibility and the AOD wallpaper backdrop.                                                                                                  |
-| Tap and lift                | Configures supported tap gestures and lift-to-show behavior.                                                                                                              |
-| Brightness                  | Adjusts initial, running, or fixed AOD brightness. Fixed and initial levels show percentages of the native 0–255 scale (not measured luminance), alongside the raw value. |
-| Battery-only status         | Shows the battery percentage instead of the full AOD status bar.                                                                                                          |
+| Feature                     | Behavior                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full-screen and all-day AOD | Exposes supported panoramic AOD options.                                                                                                                                           |
+| Status bar and wallpaper    | Controls panoramic status-bar visibility and the AOD wallpaper backdrop.                                                                                                           |
+| Tap and lift                | Configures supported tap gestures and lift-to-show behavior.                                                                                                                       |
+| Brightness                  | Adjusts initial, running, or fixed AOD brightness. Fixed and initial levels show relative percentages from 10–300% in 10% steps (100% = native value 80), alongside the raw value. |
+| Battery-only status         | Shows the battery percentage instead of the full AOD status bar.                                                                                                                   |
 
 Availability depends on the device's native AOD implementation.
 Brightness sliders use 10-unit steps (including their exact endpoints); the multiplier defaults to

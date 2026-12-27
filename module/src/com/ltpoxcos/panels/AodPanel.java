@@ -68,22 +68,22 @@ final class AodPanel {
           "Overrides initial brightness and multiplier; switch off to restore your previous"
               + " settings",
           "aod");
-      ui.info(l, "Brightness percentages represent the native 0–255 level, not measured screen luminance.");
-      slider(l, "fixed", "Fixed brightness level", 80, 2, 255, "");
+      ui.info(l, "100% = native brightness value of 80.");
+      slider(l, "fixed", "Fixed brightness level", 80, 8, 240, "");
       ui.toggle(
           l,
           "initial_dark",
           "Initial brightness (dark)",
           "Override the native starting level in darkness",
           "aod");
-      slider(l, "dark", "Dark brightness level", 80, 1, 255, "");
+      slider(l, "dark", "Dark brightness level", 80, 8, 240, "");
       ui.toggle(
           l,
           "initial_bright",
           "Initial brightness (light)",
           "Override the native starting level in light",
           "aod");
-      slider(l, "bright", "Light brightness level", 160, 1, 255, "");
+      slider(l, "bright", "Light brightness level", 160, 8, 240, "");
       ui.toggle(
           l,
           "running_brightness",
@@ -101,12 +101,13 @@ final class AodPanel {
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
     LinearLayout settingCard = ui.addSettingCard(group);
-    int saved = Math.max(min, Math.min(max, ui.state.getInt(key, def)));
-    int[] steps = SliderSteps.values(min, max, 10, saved);
-    TextView value = ui.text(title + ": " + formatValue(saved, suffix), 14, ui.ink);
+    int stored = ui.state.getInt(key, def);
+    int saved = Math.max(min, Math.min(max, stored));
+    int[] steps = suffix.isEmpty() ? SliderSteps.brightnessValues(saved) : SliderSteps.values(min, max, 10, saved);
+    TextView value = ui.text(title + ": " + formatValue(stored, suffix), 14, ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
-    TextView defaultValue = ui.text("Default: " + formatValue(def, suffix), 12, ui.muted);
+    TextView defaultValue = ui.text("Default: " + (suffix.isEmpty() ? SliderSteps.brightnessPercent(def) : formatValue(def, suffix)), 12, ui.muted);
     defaultValue.setPadding(ui.dp(12), 0, ui.dp(12), 0);
     settingCard.addView(defaultValue);
     SeekBar bar = new SeekBar(ui);
@@ -119,20 +120,25 @@ final class AodPanel {
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           private boolean tracking;
-          private int savedValue = saved;
+          private boolean changed;
+          private int savedValue = stored;
 
           public void onStartTrackingTouch(SeekBar b) {
             tracking = true;
+            changed = false;
           }
 
           public void onProgressChanged(SeekBar b, int n, boolean user) {
             value.setText(title + ": " + formatValue(steps[n], suffix));
-            if (user && !tracking) saveValue(steps[n]);
+            if (user) {
+              changed = true;
+              if (!tracking) saveValue(steps[n]);
+            }
           }
 
           public void onStopTrackingTouch(SeekBar b) {
             tracking = false;
-            saveValue(steps[b.getProgress()]);
+            if (changed) saveValue(steps[b.getProgress()]);
           }
 
           private void saveValue(int selected) {

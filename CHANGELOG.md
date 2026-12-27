@@ -15,7 +15,7 @@
 
 ### Changed
 
-- Display fixed and initial AOD brightness as percentages of the native 0–255 scale, retaining raw values and existing slider steps; shorten initial brightness labels.
+- Display fixed and initial AOD brightness on a shared 10–300% scale in 10% steps (100% = native value 80), retaining raw storage and original defaults; shorten initial brightness labels.
 - Simplify per-app policies to Follow default (x Hz), System and ascending adaptive ceilings; migrate legacy fixed selections.
 - Rename LTPO & Interactions; set Battery animation to 90 Hz and Balanced animation to 120 Hz.
 - Preserve native global refresh-mode mapping and defer configuration provider access to a worker.
