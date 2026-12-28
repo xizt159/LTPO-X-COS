@@ -38,7 +38,10 @@ final class AdaptivePolicy {
   private static volatile String launcherLookupStatus = "not-loaded";
   private static AppOpsManager.OnOpActiveChangedListener cameraOpListener;
   private static volatile int cap;
-  private static String appliedAppPolicy = "";
+  // Only the adaptive worker writes these two records. Reuse them rather than
+  // allocating a string key on every recomputation.
+  private static PolicyState appliedAppPolicy = new PolicyState();
+  private static PolicyState nextAppPolicy = new PolicyState();
   private static boolean nativeFixedHeld;
   private static int physicalUserPriority = -1;
   private static volatile boolean highAppEligible, highSurfaceEligible;
@@ -81,6 +84,7 @@ final class AdaptivePolicy {
   private static volatile Rect imeBounds;
   private static volatile String lastImeBoundsStatus = "not observed";
   private static volatile long voteReads, policyChanges, sceneReads;
+  private static volatile long recomputeRuns, recomputeUnchanged;
   private static volatile float resolvedPhysicalMax = -1f, resolvedRenderMax = -1f;
   private static Method physicalVote, renderVote, notifySpecs;
   private static Constructor<?> combined;
@@ -153,6 +157,37 @@ final class AdaptivePolicy {
 
   private static String shadeSource() {
     return nativeShade < 0 ? "accessibility" : "native-focus";
+  }
+
+  /** Same fields as the original policy key; cap is compared separately. */
+  static final class PolicyState {
+    String pkg;
+    int effectiveRate, lockRate, cameraRate, shadeRate, launcherRate, unlock;
+    boolean fixed, explicitProfile, batterySaver;
+    boolean lockActive, cameraActive, shadeActive, launcherActive, animationOverride;
+    boolean highApp, highSurface;
+    WakeGate.PanelState panel;
+
+    boolean sameAs(PolicyState other) {
+      return Objects.equals(pkg, other.pkg)
+          && effectiveRate == other.effectiveRate
+          && fixed == other.fixed
+          && explicitProfile == other.explicitProfile
+          && batterySaver == other.batterySaver
+          && lockRate == other.lockRate
+          && cameraRate == other.cameraRate
+          && shadeRate == other.shadeRate
+          && launcherRate == other.launcherRate
+          && lockActive == other.lockActive
+          && cameraActive == other.cameraActive
+          && shadeActive == other.shadeActive
+          && launcherActive == other.launcherActive
+          && animationOverride == other.animationOverride
+          && panel == other.panel
+          && unlock == other.unlock
+          && highApp == other.highApp
+          && highSurface == other.highSurface;
+    }
   }
 
   private static final class Scene {
@@ -779,6 +814,7 @@ final class AdaptivePolicy {
   }
 
   private static void recompute() {
+    recomputeRuns++;
     interactive = isInteractive();
     refreshPanelState();
     VideoIdlePolicy.scene(pkg, pid, sceneFull, interactive && !ime && !rawIme);
@@ -878,36 +914,23 @@ final class AdaptivePolicy {
       reason = active.toString();
     } else if (animationOverrideActive) reason = "launcher animation";
     else reason = "app/default";
-    String policy =
-        pkg
-            + ":"
-            + Config.effectiveRate()
-            + ":"
-            + Config.fixed()
-            + ":"
-            + Config.explicitProfile()
-            + ":"
-            + BatteryDisplayPolicy.capEnabled()
-            + ":"
-            + lockRate
-            + ":"
-            + cameraRate
-            + ":"
-            + shadeRate
-            + ":"
-            + launcherRate
-            + ":"
-            + lockActive
-            + ":"
-            + cameraActive
-            + ":"
-            + shadeActive
-            + ":"
-            + launcherActive
-            + ":"
-            + animationOverrideActive
-            + ":"
-            + panelState + ":unlock=" + unlock;
+    PolicyState policy = nextAppPolicy;
+    policy.pkg = pkg;
+    policy.effectiveRate = Config.effectiveRate();
+    policy.fixed = Config.fixed();
+    policy.explicitProfile = Config.explicitProfile();
+    policy.batterySaver = BatteryDisplayPolicy.capEnabled();
+    policy.lockRate = lockRate;
+    policy.cameraRate = cameraRate;
+    policy.shadeRate = shadeRate;
+    policy.launcherRate = launcherRate;
+    policy.lockActive = lockActive;
+    policy.cameraActive = cameraActive;
+    policy.shadeActive = shadeActive;
+    policy.launcherActive = launcherActive;
+    policy.animationOverride = animationOverrideActive;
+    policy.panel = panelState;
+    policy.unlock = unlock;
     boolean held = holdFixedRate();
     if (held != nativeFixedHeld) {
       nativeFixedHeld = held;
@@ -931,7 +954,8 @@ final class AdaptivePolicy {
         && next > 120 && (lockActive || shadeActive || launcherActive || animationOverrideActive)
         && !cameraActive && !activeRequest() && !VideoIdlePolicy.playingVideo()
         && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted();
-    policy += ":highApp=" + highEligible + ":highSurface=" + highSurfaceEligible;
+    policy.highApp = highEligible;
+    policy.highSurface = highSurfaceEligible;
     boolean vendorRateActive =
         unlock == 0 && appProfile != null
             && appProfile.fixed()
@@ -944,10 +968,13 @@ final class AdaptivePolicy {
     int vendorRateId = vendorRateActive ? Hook.rateId(Config.effectiveRate()) : 0;
     VendorAppRatePolicy.update(vendorRateActive ? pkg : "", vendorRateId);
     scheduleVendorRateRetry();
-    if (next == cap && policy.equals(appliedAppPolicy)) {
+    if (next == cap && policy.sameAs(appliedAppPolicy)) {
+      recomputeUnchanged++;
       publishRateStatusIfChanged();
       return;
     }
+    // Swap only on a real policy change or a forced reapplication (cap = -1).
+    nextAppPolicy = appliedAppPolicy;
     appliedAppPolicy = policy;
     cap = next;
     policyChanges++;
@@ -1387,6 +1414,8 @@ final class AdaptivePolicy {
         + ",wakeTimer={posts=" + wakeTimerPosts + ";reuses=" + wakeTimerReuses
         + ";cancels=" + wakeTimerCancels + "},stateRecompute={requests=" + stateRecomputeRequests.get()
         + ";coalesced=" + stateRecomputeCoalesced.get() + ";runs=" + stateRecomputeRuns
+        + "},policyRecompute={runs=" + recomputeRuns + ";unchanged=" + recomputeUnchanged
+        + ";changed=" + policyChanges
         + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="
