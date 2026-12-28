@@ -36,7 +36,7 @@ final class AnimationPolicy {
   private static String recentsBlockReason() {
     if (!Config.snapshotReady() || !Config.animationEnabled()) return "configuration";
     if (AdaptivePolicy.unlockTarget() != 0) return "unlock";
-    if (!thermalHook || !thermalKnown || thermalMax < Config.effectiveRate()) return "thermal";
+    if (!thermalHook || !thermalKnown || thermalMax < Math.max(Config.effectiveRate(), Config.animationRate())) return "thermal";
     if (BatteryDisplayPolicy.capEnabled()) return "battery-saver";
     return AdaptivePolicy.recentsBlockReason();
   }
@@ -45,7 +45,7 @@ final class AnimationPolicy {
   }
   private static int recentsCap() {
     return android.os.SystemClock.uptimeMillis() < recentsUntil && recentsAllowed()
-        ? Math.min(Config.effectiveRate(), targetRate()) : 0;
+        ? Config.animationRate() : 0;
   }
   static void registerShellRecents(android.content.Context context, android.os.Handler worker) {
     recentsBinding = ShellRecents.register(context, worker);
@@ -59,8 +59,7 @@ final class AnimationPolicy {
       recentsStarts++;
       recentsOwner = 0;
       recentsUntil = 0;
-      if (recentsAllowed() && AdaptivePolicy.coldAndUnrestricted()
-          && targetRate() < Config.effectiveRate()) {
+      if (recentsAllowed() && AdaptivePolicy.coldAndUnrestricted()) {
         recentsAccepted++;
         recentsOwner = token;
         recentsUntil = when + ShellRecents.TIMEOUT_MS;

@@ -144,6 +144,25 @@ public class AppPolicyTest {
   XposedBridge.call(animUpdate,animCore,85,null);
   yes(AnimationPolicy.appTransitionCap()==0);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
+  // Shell lifecycle ceiling is independent of the default and launcher rates.
+  scene("com.test.launcher",true);
+  for(int rate:new int[]{60,90,120,144,165}) {
+    Config.animationHz=rate;
+    AnimationPolicy.shellRecentsEvent(true,123,SystemClock.now);
+    yes(AnimationPolicy.appTransitionCap()==rate);
+    copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);
+    yes(hasRate(copy.get(ceilingPriority),0,rate+.01f));
+    yes(copy.get(21)==thermal&&copy.get(24)==fod);
+    AnimationPolicy.shellRecentsEvent(false,123,SystemClock.now);
+    yes(AnimationPolicy.appTransitionCap()==0);
+  }
+  Config.animationHz=144;
+  AnimationPolicy.shellRecentsEvent(true,124,SystemClock.now);
+  SystemClock.now+=851;
+  yes(AnimationPolicy.appTransitionCap()==0);
+  SystemClock.now-=851;
+  AnimationPolicy.clearShellRecents();
+  Config.animationHz=90;
   set("launcherPackages",java.util.Collections.singleton("com.android.launcher"));
   yes(AdaptivePolicy.isLauncherSource("com.android.launcher123"));
   yes(!AdaptivePolicy.isLauncherSource("com.android.launcher123.other"));
