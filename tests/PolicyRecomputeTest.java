@@ -65,7 +65,17 @@ public final class PolicyRecomputeTest {
     Object next = policyField("nextAppPolicy").get(null);
     long runs = count("recomputeRuns"), unchanged = count("recomputeUnchanged");
     long changed = count("policyChanges");
+    long statusChecks = count("rateStatusChecks"), statusSkips = count("rateStatusSkips");
+    long statusPublishes = count("rateStatusPublishes");
+    Object scratchKey = policyField("RATE_STATUS_KEY").get(null);
+    Object pendingKey = policyField("pendingRateStatus").get(null);
     for (int i = 0; i < 50; i++) recompute.invoke(null);
+    yes(count("rateStatusChecks") - statusChecks == 50, "all diagnostic checks retained");
+    yes(count("rateStatusSkips") - statusSkips == 50
+        && count("rateStatusPublishes") == statusPublishes, "stable keys skip publication");
+    yes(policyField("RATE_STATUS_KEY").get(null) == scratchKey
+        && policyField("pendingRateStatus").get(null) == pendingKey,
+        "reuse mutable comparison key without replacing immutable publication key");
     yes(count("recomputeRuns") - runs == 50, "all lifecycle calculations still run");
     yes(count("recomputeUnchanged") - unchanged == 50, "unchanged policies counted");
     yes(count("policyChanges") == changed && director.notifyCount == 1,
@@ -94,6 +104,8 @@ public final class PolicyRecomputeTest {
         "forced configuration reapply preserved");
     yes(count("recomputeRuns") == count("recomputeUnchanged") + count("policyChanges"),
         "diagnostic counters partition completed passes");
+    yes(count("rateStatusChecks") == count("rateStatusSkips") + count("rateStatusPublishes"),
+        "diagnostic checks partition into skips and publication requests");
     String camera = android.app.AppOpsManager.OPSTR_CAMERA;
     String owner = "com.example.camera";
     yes(!AdaptivePolicy.cameraInUse(owner), "no active camera owner");

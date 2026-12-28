@@ -77,7 +77,7 @@ final class AdaptivePolicy {
         && transitionCapAllowed() && !BatteryDisplayPolicy.capEnabled()
         && AnimationPolicy.appTransitionCap() == 0;
   }
-  // Scene identity is retained only to keep the proven WM snapshot path unchanged.
+  // Scene identity is retained to keep all live policy evaluations intact.
   private static volatile String pkg = "", reason = "initializing", fault = "none";
   private static volatile int pid;
   private static volatile boolean sceneFull, rawIme;
@@ -85,6 +85,12 @@ final class AdaptivePolicy {
   private static volatile String lastImeBoundsStatus = "not observed";
   private static volatile long voteReads, policyChanges, sceneReads;
   private static volatile long recomputeRuns, recomputeUnchanged;
+  // WM callbacks already capture immutable snapshots; counters are observational only.
+  private static volatile long focusCallbacks, traversalCallbacks, sceneSnapshotReuses;
+  private static volatile long sceneDispatches, sceneApplySkips, scenePosts, scenePostFailures;
+  private static volatile Scene lastHiddenScene;
+  private static boolean sceneApplied;
+  private static volatile long rateStatusChecks, rateStatusSkips, rateStatusPublishes;
 
   // Worker-owned counters. Attribute a pass to the callback that actually
   // executes it, not to the underlying (possibly coalesced) notifications.
@@ -182,6 +188,8 @@ final class AdaptivePolicy {
         recompute(RecomputeSource.VENDOR_RETRY);
       };
   private static volatile String imeSource = "unknown";
+  // Only the adaptive worker builds keys. Pending/published keys remain immutable.
+  private static final StringBuilder RATE_STATUS_KEY = new StringBuilder(512);
   private static String lastPublishedRateStatus = "";
   private static String pendingRateStatus = "";
   private static String failedRateStatus = "";
@@ -522,7 +530,7 @@ final class AdaptivePolicy {
           new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
-              if (p.getThrowable() == null) captureScene(p.thisObject);
+              if (p.getThrowable() == null) captureScene(p.thisObject, false);
             }
           };
       Method traversal = dc.getDeclaredMethod("applySurfaceChangesTransaction");
@@ -536,7 +544,12 @@ final class AdaptivePolicy {
         Method focus =
             dc.getDeclaredMethod("updateFocusedWindowLocked", int.class, boolean.class, int.class);
         if (focus.getReturnType() == boolean.class) {
-          focusHook = XposedBridge.hookMethod(focus, capture) != null;
+          focusHook = XposedBridge.hookMethod(focus, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam p) {
+              if (p.getThrowable() == null) captureScene(p.thisObject, true);
+            }
+          }) != null;
           focusBinding = focusHook ? "bound:1" : "hook-failed";
           if (focusHook) XposedBridge.deoptimize(focus);
         } else focusBinding = "signature-mismatch:" + focus.getReturnType().getSimpleName();
@@ -587,8 +600,10 @@ final class AdaptivePolicy {
     }
   }
 
-  private static void captureScene(Object display) {
+  private static void captureScene(Object display, boolean focusCallback) {
     sceneReads++;
+    if (focusCallback) focusCallbacks++;
+    else traversalCallbacks++;
     try {
       if (!Integer.valueOf(0).equals(XposedHelpers.callMethod(display, "getDisplayId"))) return;
       Object focus = field(display, "mCurrentFocus");
@@ -624,7 +639,7 @@ final class AdaptivePolicy {
                       == WindowManager.LayoutParams.TYPE_INPUT_METHOD
                   || ((WindowManager.LayoutParams) focusAttrs).type
                       == WindowManager.LayoutParams.TYPE_INPUT_METHOD_DIALOG))) {
-        enqueue(new Scene(pkg, pid, shown, sceneFull, bounds, shade));
+        enqueueCapturedScene(pkg, pid, shown, sceneFull, bounds, shade);
         return;
       }
       Object session = field(focus, "mSession"), process = field(session, "mPid");
@@ -634,13 +649,10 @@ final class AdaptivePolicy {
         full = Boolean.FALSE.equals(XposedHelpers.callMethod(task, "inMultiWindowMode"));
       } catch (Throwable ignored) {
       }
-      enqueue(
-          new Scene(
-              owner instanceof String ? (String) owner : "",
-              process instanceof Number ? ((Number) process).intValue() : 0,
-              shown,
-              full,
-              bounds, shade));
+      enqueueCapturedScene(
+          owner instanceof String ? (String) owner : "",
+          process instanceof Number ? ((Number) process).intValue() : 0,
+          shown, full, bounds, shade);
     } catch (Throwable t) {
       fault = "scene-" + t.getClass().getSimpleName();
     }
@@ -759,26 +771,60 @@ final class AdaptivePolicy {
     if (!h.post(stateRecompute)) STATE_RECOMPUTE_POSTED.set(false);
   }
 
+  // Reuse only snapshots without keyboard bounds. The cached object is immutable
+  // and never replaces an actual changed snapshot; no service queries under WM.
+  private static void enqueueCapturedScene(
+      String owner, int process, boolean shown, boolean full, Rect bounds, int shade) {
+    Scene snapshot = lastHiddenScene;
+    if (!shown && bounds == null && snapshot != null
+        && snapshot.pid == process && snapshot.full == full && snapshot.shade == shade
+        && Objects.equals(snapshot.pkg, owner)) {
+      sceneSnapshotReuses++;
+    } else {
+      snapshot = new Scene(owner, process, shown, full, bounds, shade);
+      if (!shown && bounds == null) lastHiddenScene = snapshot;
+    }
+    enqueue(snapshot);
+  }
+
+  private static final Runnable sceneDrain = () -> {
+    try {
+      Scene next = PENDING.getAndSet(null);
+      if (next != null) scene(next);
+    } finally {
+      SCENE_POSTED.set(false);
+      if (PENDING.get() != null) postSceneDrain();
+    }
+  };
+
+  private static void postSceneDrain() {
+    Handler h = worker;
+    if (h == null || !SCENE_POSTED.compareAndSet(false, true)) return;
+    if (h.post(sceneDrain)) scenePosts++;
+    else {
+      scenePostFailures++;
+      SCENE_POSTED.set(false);
+    }
+  }
+
   private static void enqueue(Scene s) {
     PENDING.set(s);
-    if (!SCENE_POSTED.compareAndSet(false, true)) return;
-    worker.post(
-        new Runnable() {
-          @Override
-          public void run() {
-            try {
-              Scene next = PENDING.getAndSet(null);
-              if (next != null) scene(next);
-            } finally {
-              SCENE_POSTED.set(false);
-              if (PENDING.get() != null && SCENE_POSTED.compareAndSet(false, true))
-                worker.post(this);
-            }
-          }
-        });
+    postSceneDrain();
   }
 
   private static void scene(Scene s) {
+    sceneDispatches++;
+    // Only skip repeated assignments/IME observation when no keyboard or IME
+    // deadline is active. Always execute the complete live policy evaluation:
+    // focus equality alone does not establish screen/keyguard/thermal equality.
+    if (sceneApplied && !s.ime && s.imeBounds == null && !rawIme && !ime
+        && imeBounds == null && !imeHidePending && IME.deadline() < 0
+        && s.pid == pid && s.full == sceneFull && s.shade == nativeShade
+        && Objects.equals(s.pkg, pkg)) {
+      sceneApplySkips++;
+      recompute(RecomputeSource.FOCUS);
+      return;
+    }
     nativeShade = s.shade;
     if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
     rawIme = Config.refresh("ime") && s.ime;
@@ -796,6 +842,7 @@ final class AdaptivePolicy {
       worker.postDelayed(
           AdaptivePolicy::settleIme, Math.max(1, deadline - SystemClock.elapsedRealtime()));
     }
+    sceneApplied = true;
     recompute(RecomputeSource.FOCUS);
   }
 
@@ -1090,43 +1137,59 @@ final class AdaptivePolicy {
     scheduleRateReport();
   }
 
+  private static StringBuilder buildRateStatusKey() {
+    StringBuilder key = RATE_STATUS_KEY;
+    key.setLength(0);
+    key.append(shadeDetected()).append(':')
+        .append(shadeSource()).append(':')
+        .append(shadeStarts).append(':')
+        .append(shadeEnds).append(':')
+        .append(lastShadeTarget).append(':')
+        .append(Config.shadeRate()).append(':')
+        .append(AnimationPolicy.recentsStatus()).append(':')
+        .append(OpFrameRequest.status()).append(':')
+        .append(UNLOCK.status()).append(':')
+        .append(Config.unlockRate()).append(':')
+        .append(Config.rate()).append(':')
+        .append(Config.effectiveRate()).append(':');
+    if (cap > 0) key.append(cap);
+    else key.append("none");
+    return key.append(':')
+        .append(VendorAppRatePolicy.diagnosticStatus()).append(':')
+        .append(reason).append(':')
+        .append(resolvedPhysicalMax).append(':')
+        .append(resolvedRenderMax).append(':')
+        .append(Config.animationRate()).append(':')
+        .append(AnimationPolicy.trackedVoteStatus()).append(':')
+        .append(AnimationPolicy.appTransitionCap()).append(':')
+        .append(Hook.adaptivePickerStatus()).append(':')
+        .append(lastImeBoundsStatus).append(':')
+        .append(Config.loadFault()).append(':')
+        .append(baseModeStatus);
+  }
+
+  // String form retained for the regression harness; production comparisons
+  // use the reusable builder and materialize an immutable key only to publish.
   private static String rateStatusKey() {
-    return shadeDetected() + ":" + shadeSource() + ":" + shadeStarts + ":" + shadeEnds + ":" + lastShadeTarget + ":" + Config.shadeRate() + ":" + AnimationPolicy.recentsStatus() + ":" + OpFrameRequest.status() + ":" + UNLOCK.status() + ":" + Config.unlockRate() + ":" + Config.rate()
-            + ":"
-            + Config.effectiveRate()
-            + ":"
-            + (cap > 0 ? cap : "none")
-            + ":"
-            + VendorAppRatePolicy.diagnosticStatus()
-            + ":"
-            + reason
-            + ":"
-            + resolvedPhysicalMax
-            + ":"
-            + resolvedRenderMax
-            + ":"
-            + Config.animationRate()
-            + ":"
-            + AnimationPolicy.trackedVoteStatus()
-            + ":" + AnimationPolicy.appTransitionCap()
-            + ":"
-            + Hook.adaptivePickerStatus()
-            + ":"
-            + lastImeBoundsStatus
-            + ":"
-            + Config.loadFault() + ":" + baseModeStatus;
+    return buildRateStatusKey().toString();
   }
 
   private static void publishRateStatusIfChanged() {
     Context c = context;
     if (c == null) return;
-    String status = rateStatusKey();
-    if (!status.equals(failedRateStatus)) failedRateStatus = "";
-    if (status.equals(pendingRateStatus)
-        || (pendingRateStatus.isEmpty() && status.equals(lastPublishedRateStatus))
+    rateStatusChecks++;
+    StringBuilder key = buildRateStatusKey();
+    if (!failedRateStatus.contentEquals(key)) failedRateStatus = "";
+    if (pendingRateStatus.contentEquals(key)
+        || (pendingRateStatus.isEmpty() && lastPublishedRateStatus.contentEquals(key))
         || (pendingRateStatus.isEmpty()
-            && status.equals(failedRateStatus)
-            && SystemClock.elapsedRealtime() < nextRateStatusAttempt)) return;
+            && failedRateStatus.contentEquals(key)
+            && SystemClock.elapsedRealtime() < nextRateStatusAttempt)) {
+      rateStatusSkips++;
+      return;
+    }
+    String status = key.toString();
+    rateStatusPublishes++;
     pendingRateStatus = status;
     DiagnosticsReporter.publish(
         c,
@@ -1472,6 +1535,12 @@ final class AdaptivePolicy {
         + "},recomputeSources={" + recomputeSourceCounts(false)
         + "},unchangedBySource={" + recomputeSourceCounts(true)
         + "},stateRequestsBySource={" + stateInvalidationCounts()
+        + "},sceneWork={focusCallbacks=" + focusCallbacks + ";traversalCallbacks=" + traversalCallbacks
+        + ";snapshotReuses=" + sceneSnapshotReuses + ";dispatches=" + sceneDispatches
+        + ";duplicateApplicationsSkipped=" + sceneApplySkips + ";posts=" + scenePosts
+        + ";postFailures=" + scenePostFailures
+        + "},rateStatusWork={checks=" + rateStatusChecks + ";skips=" + rateStatusSkips
+        + ";publishes=" + rateStatusPublishes
         + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="

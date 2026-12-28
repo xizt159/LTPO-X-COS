@@ -4,6 +4,8 @@ import java.util.*;
 
 /** Strict wire format: package=f165/v120/follow/system. Unknown data never forces a rate. */
 final class AppProfiles {
+  private static final java.util.regex.Pattern PACKAGE_NAME =
+      java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+");
   static final class Rule {
     final String mode;
     final int rate;
@@ -29,7 +31,7 @@ final class AppProfiles {
   static boolean packageName(String p) {
     return p != null
         && p.length() <= 255
-        && p.matches("[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+");
+        && PACKAGE_NAME.matcher(p).matches();
   }
 
   static Rule rule(String value) {

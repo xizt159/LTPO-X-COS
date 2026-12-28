@@ -82,6 +82,15 @@ files = {
                 VendorAppRatePolicy.update("", 0);
                 yes(fake.calls.get(3).equals("com.test.beta=0"));
                 yes(VendorAppRatePolicy.status().equals("inactive"));
+                int inactiveCalls = fake.calls.size();
+                for (String invalid : new String[] {null, "", "single", "com..test", "com.12bad", "com.test-bad"}) {
+                    yes(!AppProfiles.packageName(invalid));
+                    VendorAppRatePolicy.update(invalid, 7);
+                    VendorAppRatePolicy.update(invalid, 0);
+                }
+                yes(AppProfiles.packageName("com._test2") && AppProfiles.packageName("a.b.c"));
+                VendorAppRatePolicy.update("com.test.valid", 0);
+                yes(fake.calls.size() == inactiveCalls && VendorAppRatePolicy.status().equals("inactive"));
 
                 fake.accept = false;
                 VendorAppRatePolicy.update("com.test.refused", 7);
