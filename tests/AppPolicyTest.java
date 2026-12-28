@@ -40,6 +40,10 @@ public class AppPolicyTest {
   yes(copy.get(9)==null&&copy.get(21)==thermal&&copy.get(24)==fod);
   yes(director.mVotesStorage.votes.get(9)==nativePeak);
   yes(hasRate(copy.get(7),0,144f));yes(director.mVotesStorage.votes.get(7)==stockRender);
+  Config.launcherHz=165;set("launcherPackages",java.util.Collections.singleton("com.test.launcher"));scene("com.test.launcher",true);
+  yes((Boolean)get("highSurfaceEligible"));copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);
+  yes(hasRate(copy.get(7),0,165f));yes(copy.get(21)==thermal&&copy.get(24)==fod);yes(director.mVotesStorage.votes.get(7)==stockRender);
+  Config.launcherHz=0;set("launcherPackages",java.util.Collections.emptySet());
   Config.hz=120;scene("com.test.follow",true);yes(AdaptivePolicy.highAppRateAllowed("com.test.follow"));
   AdaptivePolicy.highPickerObserved("com.test.follow",true);RenderVote lowRender=new RenderVote(60.000004f);director.mVotesStorage.votes.put(7,lowRender);
   copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(hasRate(copy.get(7),0,120f));yes(director.mVotesStorage.votes.get(7)==lowRender);yes(copy.get(21)==thermal&&copy.get(24)==fod);

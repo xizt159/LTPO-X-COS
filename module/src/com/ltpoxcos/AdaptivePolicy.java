@@ -41,7 +41,7 @@ final class AdaptivePolicy {
   private static String appliedAppPolicy = "";
   private static boolean nativeFixedHeld;
   private static int physicalUserPriority = -1;
-  private static volatile boolean highAppEligible;
+  private static volatile boolean highAppEligible, highSurfaceEligible;
   private static volatile String highAppOwner = "";
   private static volatile long highPeakOverrides;
   private static volatile String highPickerOwner = "";
@@ -311,11 +311,13 @@ final class AdaptivePolicy {
                     boolean highApp = unlock == 0 && limit > 60 && highAppRateAllowed(pkg)
                         && pkg.equals(highPickerOwner)
                         && (limit > 120 || Config.explicitProfile());
-                    if (unlock > 0 || Config.explicitProfile() || raisedDefault || highApp) {
-                      if (highApp) {
+                    boolean highSurface = unlock == 0 && limit > 120 && highSurfaceEligible
+                        && !activeRequest() && !BatteryDisplayPolicy.capEnabled();
+                    if (unlock > 0 || Config.explicitProfile() || raisedDefault || highApp || highSurface) {
+                      if (highApp || highSurface) {
                         highPeakOverrides++;
                         // Only ordinary stock render ranges below the configured ceiling.
-                        if (pkg.equals(highPickerOwner) && appRenderPriority >= 0
+                        if ((highSurface || pkg.equals(highPickerOwner)) && appRenderPriority >= 0
                             && appRenderPriority < baselinePriority) {
                           Object appVote = copy.get(appRenderPriority);
                           Object range = field(appVote, "mRefreshRateVote");
@@ -333,7 +335,7 @@ final class AdaptivePolicy {
                             copy.put(appRenderPriority, renderVote.invoke(null, 0f, (float) limit));
                             highRenderOverrides++;
                             // Remove only a matching ordinary base-mode preference, not safety votes.
-                            if (Config.explicitProfile() && !VideoIdlePolicy.playingVideo()
+                            if ((highSurface || Config.explicitProfile()) && !VideoIdlePolicy.playingVideo()
                                 && appBasePriority >= 0 && appBasePriority < baselinePriority) {
                               Object base = copy.get(appBasePriority);
                               Object rate = field(base, "mAppRequestBaseModeRefreshRate");
@@ -874,7 +876,12 @@ final class AdaptivePolicy {
     if (!highEligible || !pkg.equals(highAppOwner)) highPickerOwner = "";
     highAppOwner = highEligible ? pkg : "";
     highAppEligible = highEligible;
-    policy += ":highApp=" + highEligible;
+    highSurfaceEligible = ready && Config.snapshotReady() && Config.on("refresh")
+        && interactive && panelState == WakeGate.PanelState.ON && unlock == 0
+        && next > 120 && (lockActive || shadeActive || launcherActive || animationOverrideActive)
+        && !cameraActive && !activeRequest() && !VideoIdlePolicy.playingVideo()
+        && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted();
+    policy += ":highApp=" + highEligible + ":highSurface=" + highSurfaceEligible;
     boolean vendorRateActive =
         unlock == 0 && appProfile != null
             && appProfile.fixed()
@@ -1368,6 +1375,7 @@ final class AdaptivePolicy {
         + ";animationVotes="
         + AnimationPolicy.trackedVoteStatus()
         + ";appTransitionCap=" + AnimationPolicy.appTransitionCap()
+        + ";highSurfaceEligible=" + highSurfaceEligible
         + ";highAppEligible=" + highAppEligible
         + ";highPeakOverrides=" + highPeakOverrides
         + ";highRenderOverrides=" + highRenderOverrides
