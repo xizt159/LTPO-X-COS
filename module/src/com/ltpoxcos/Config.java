@@ -227,26 +227,7 @@ final class Config {
   }
 
   static Bundle preset(String name) {
-    boolean battery = "battery".equals(name);
-    boolean balanced = "balanced".equals(name);
-    Bundle b = new Bundle();
-    b.putString("preset", battery ? "battery" : balanced ? "balanced" : "performance");
-    b.putInt("rate", battery ? 90 : balanced ? 120 : 165);
-    b.putBoolean("disable_ltpo", false);
-    b.putInt("lock_rate", battery ? 90 : 0);
-    b.putInt("launcher_rate", battery ? 90 : 0);
-    b.putInt("animation_rate", battery ? 90 : balanced ? 120 : 165);
-    b.putInt("unlock_rate", battery ? 120 : 165);
-    b.putInt("camera_rate", battery ? 90 : 0);
-    b.putInt("shade_rate", battery ? 90 : 0);
-    b.putBoolean("battery_saver_cap", true);
-    b.putBoolean("low_light", true);
-    b.putBoolean("tables", true);
-    b.putBoolean("fast_idle", true);
-    b.putBoolean("ime", true);
-    b.putBoolean("video", true);
-    b.putBoolean("gate144", !battery);
-    return b;
+    return ProfilePresets.values(name);
   }
 
   static boolean app(String pkg) {

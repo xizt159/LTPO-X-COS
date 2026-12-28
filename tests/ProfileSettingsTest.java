@@ -51,7 +51,20 @@ public final class ProfileSettingsTest {
     check(read(provider).getInt("animation_rate") == 120, "Balanced animation");
     check("balanced".equals(read(provider).getString("profile_baseline", "")), "Balanced baseline");
     check(!unsaved(read(provider)), "Balanced initially clean");
-    check(read(provider).getInt("unlock_rate") == 165, "Balanced unlock");
+    check(read(provider).getInt("unlock_rate") == 120, "Balanced unlock");
+    String[] names = {"battery", "balanced", "performance"};
+    int[] maximum = {90, 120, 165}, surface = {60, 90, 120};
+    for (int i = 0; i < names.length; i++) {
+      Bundle preview = provider.call("profile_preview", names[i], null);
+      for (String key : new String[] {"rate", "launcher_rate", "animation_rate", "unlock_rate"})
+        check(preview.getInt(key) == maximum[i], names[i] + " " + key);
+      for (String key : new String[] {"lock_rate", "shade_rate"})
+        check(preview.getInt(key) == surface[i], names[i] + " " + key);
+      check(read(provider).getInt("rate") == 120, "preview must not apply settings");
+    }
+    Binder.uid = 54321;
+    try { provider.call("profile_preview", "battery", null); throw new AssertionError("untrusted preview"); }
+    catch (SecurityException expected) {} finally { Binder.uid = 12345; }
     writeInt(provider, "rate", 90);
     check(unsaved(read(provider)), "Balanced edits tracked");
     provider.call("write", null, Config.preset("balanced"));
@@ -123,6 +136,9 @@ public final class ProfileSettingsTest {
     writeInt(provider, "animation_rate", 90);
     check(changes(provider).equals("animation_rate;dark"),
         "preset-owned and preserved changes should both be listed");
+    Bundle customPreview = provider.call("profile_preview", "custom", null);
+    check(customPreview.getInt("dark") == 100 && !customPreview.getBoolean("refresh"), "Custom preview restores saved independent settings");
+    check(read(provider).getInt("dark") == 130, "Custom preview is read only");
     provider.call("load_custom_profile", null, null);
     state = read(provider);
     check("custom".equals(state.getString("profile_baseline", "")),

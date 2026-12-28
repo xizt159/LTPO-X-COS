@@ -1,7 +1,6 @@
 package com.ltpoxcos;
 
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -11,6 +10,13 @@ import android.widget.TextView;
 final class ProfilesPanel {
   private final MainActivity ui;
   private LinearLayout profileCard;
+  private String selected;
+  private boolean expanded, showAll;
+  private static final String[] IDS = {"battery", "balanced", "performance", "custom"};
+  private static final String[] NAMES = {"Battery", "Balanced", "Performance", "Custom"};
+  private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
+  private static final String[] DESCRIPTIONS = {"Prioritize battery life", "Smooth everyday use", "Maximum responsiveness", "Your saved settings"};
+  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness", "fixed", "dark", "bright", "multiplier"};
 
   ProfilesPanel(MainActivity ui) {
     this.ui = ui;
@@ -40,6 +46,8 @@ final class ProfilesPanel {
 
   void clear() {
     profileCard = null;
+    selected = null;
+    expanded = showAll = false;
   }
 
   void refresh() {
@@ -50,93 +58,110 @@ final class ProfilesPanel {
 
   private void populate() {
     Bundle state = ui.state;
-    final String active = state.getString("preset", "custom");
+    final String active = state.getString("profile_baseline", "custom");
     final boolean unsaved = ui.hasUnsavedProfileChanges();
-    TextView explanation =
-        ScreenLayout.info(
-            ui,
-            "Battery, Balanced and Performance preserve AOD and other independent settings."
-                + " Custom restores your saved settings.",
-            ui.muted,
-            ui.accent);
+    if (selected == null) selected = active;
+    TextView explanation = ScreenLayout.info(ui,
+        "Built-in profiles preserve independent settings. Custom restores your saved settings.", ui.muted, ui.accent);
     profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
-    View divider = new View(ui);
-    divider.setBackgroundColor(ui.colors.divider);
-    LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, ui.dp(1));
-    dividerParams.setMargins(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
-    profileCard.addView(divider, dividerParams);
-    LinearLayout seg = new LinearLayout(ui);
-    seg.setOrientation(LinearLayout.HORIZONTAL);
-    seg.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8));
-    String[][] options = {
-      {"battery", "Battery"}, {"balanced", "Balanced"},
-      {"performance", "Performance"}, {"custom", "Custom"}
-    };
-    for (String[] option : options) {
-      boolean selected = active.equals(option[0]);
-      boolean dirtyCustom = "custom".equals(option[0]) && selected && unsaved;
-      TextView button =
-          ui.text(option[1], 12, dirtyCustom ? ui.accent : selected ? ui.colors.onAccent : ui.muted);
-      button.setGravity(Gravity.CENTER);
-      button.setSelected(selected);
-      button.setBackground(
-          dirtyCustom
-              ? ui.outlinedRipple(UiColors.alpha(ui.accent, 0x33), 18, ui.accent)
-              : ui.ripple(selected ? ui.accent : ui.card, 18));
-      button.setContentDescription(
-          option[1] + " profile" + (selected ? ", selected" : "")
-              + (selected && unsaved ? ", unsaved changes" : ""));
-      button.setOnClickListener(v -> ui.selectProfile(option[0]));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.dp(40), 1);
-      lp.setMargins(ui.dp(3), 0, ui.dp(3), 0);
-      seg.addView(button, lp);
+    divider(profileCard);
+    for (int row = 0; row < 2; row++) {
+      LinearLayout pair = new LinearLayout(ui);
+      for (int col = 0; col < 2; col++) {
+        final int i = row * 2 + col;
+        final String id = IDS[i];
+        boolean saved = !id.equals("custom") || state.getBoolean("custom_profile_saved", false);
+        LinearLayout tile = new LinearLayout(ui);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        tile.setBackground(ui.outlinedRipple(ui.card, 16, id.equals(selected) ? ui.accent : ui.colors.divider));
+        tile.addView(ui.text(ICONS[i], 24, ui.accent));
+        tile.addView(ui.text(NAMES[i], 16, ui.ink));
+        tile.addView(ui.text(DESCRIPTIONS[i], 12, ui.muted));
+        if (saved) tile.addView(ui.text("Up to " + (id.equals("custom") ? preview("profile_preview", id).getInt("rate") : ProfilePresets.values(id).getInt("rate")) + " Hz", 12, ui.ink));
+        String status = !saved ? "Not saved" : id.equals(active) ? "✓ Active profile" : id.equals(selected) ? "Selected profile" : "Available profile";
+        tile.addView(ui.text(status, 11, id.equals(active) || id.equals(selected) ? ui.accent : ui.muted));
+        tile.setContentDescription(NAMES[i] + ", " + status);
+        tile.setOnClickListener(v -> { selected = id; expanded = !id.equals(active) || unsaved; showAll = false; refresh(); });
+        tile.setEnabled(saved);
+        tile.setAlpha(saved ? 1f : .55f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+        lp.setMargins(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        pair.addView(tile, lp);
+      }
+      profileCard.addView(pair, new LinearLayout.LayoutParams(-1, -2));
     }
-    profileCard.addView(seg);
+    divider(profileCard);
+    Bundle target = preview("profile_preview", selected);
+    int count = 0;
+    for (String key : KEYS) if (!changeValue(state,key).equals(changeValue(target,key))) count++;
+    TextView header = ui.text("ⓘ  Profile Comparison  " + (expanded ? "⌃" : "⌄") + "\n" + count + " settings will change", 14, ui.ink);
+    header.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
+    header.setOnClickListener(v -> { expanded = !expanded; refresh(); });
+    profileCard.addView(header);
+    if (expanded) {
+      for (String key : KEYS) {
+        String before = changeValue(state,key), after = changeValue(target,key);
+        if (showAll || !before.equals(after)) detail(key, before, after);
+      }
+      action(profileCard, showAll ? "Hide unchanged settings" : "Show unchanged settings", true, () -> { showAll = !showAll; refresh(); });
+    }
+    divider(profileCard);
+    LinearLayout actions = new LinearLayout(ui);
+    boolean pending = !selected.equals(active);
+    action(actions, "Discard", pending, () -> { selected = active; expanded = showAll = false; refresh(); });
+    action(actions, "Apply Profile", pending || (unsaved && count > 0), () -> ui.selectProfile(selected));
+    profileCard.addView(actions);
     if (unsaved) {
-      showChanges(state);
-      LinearLayout saveRow = new LinearLayout(ui);
-      saveRow.setGravity(Gravity.CENTER_VERTICAL);
-      saveRow.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
-      TextView save = ui.text("Save Current", 14, ui.ink);
-      save.setGravity(Gravity.CENTER);
-      save.setBackground(ui.ripple(ui.card, 14));
-      save.setContentDescription("Save current settings as the Custom profile");
-      save.setOnClickListener(v -> ui.saveCurrentProfile());
-      TextView saveHint =
-          ui.text(
-              state.getBoolean("custom_profile_saved", false)
-                  ? "Overwrites saved Custom"
-                  : "Creates saved Custom",
-              11,
-              ui.muted);
-      saveHint.setSingleLine(true);
-      saveHint.setEllipsize(TextUtils.TruncateAt.END);
-      LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1);
-      hintParams.setMargins(0, 0, ui.dp(10), 0);
-      saveRow.addView(saveHint, hintParams);
-      saveRow.addView(save, new LinearLayout.LayoutParams(ui.dp(112), ui.dp(38)));
-      profileCard.addView(saveRow);
+      divider(profileCard);
+      TextView warning = ui.text("⚠  Unsaved Changes", 17, ui.accent);
+      warning.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(4));
+      profileCard.addView(warning);
+      Bundle changes = preview("profile_changes", null);
+      if (changes.getBoolean("baseline_missing", false)) {
+        profileCard.addView(ui.text("Save your current settings to create a Custom profile.", 13, ui.muted));
+      } else {
+        Bundle baseline = preview("profile_baseline_preview", active);
+        for (String key : changes.getString("changes", "").split(";"))
+          if (!key.isEmpty()) detail(key, changeValue(baseline,key), changeValue(state,key));
+      }
+      action(profileCard, "Save as Custom", true, ui::saveCurrentProfile);
+      action(profileCard, "Reapply Active Profile", !changes.getBoolean("baseline_missing", false), () -> ui.selectProfile(active));
     }
   }
 
-  private void showChanges(Bundle state) {
-    Bundle changes = ui.getContentResolver().call(Config.URI, "profile_changes", null, null);
-    if (changes == null) throw new IllegalStateException("Could not read profile changes");
-    String keys = changes.getString("changes", "");
-    String message;
-    if (changes.getBoolean("baseline_missing", false)) {
-      message = "Save Current to create a Custom profile for future comparisons.";
-    } else if (keys.isEmpty()) {
-      message = "Change details are unavailable for this profile.";
-    } else {
-      StringBuilder list = new StringBuilder("Unsaved changes:");
-      for (String key : keys.split(";"))
-        list.append("\n\u2022 ").append(changeLabel(key)).append(": ").append(changeValue(state, key));
-      message = list.toString();
-    }
-    TextView details = ui.text(message, 12, ui.muted);
-    details.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(8));
-    profileCard.addView(details);
+  private Bundle preview(String method, String name) {
+    Bundle b = ui.getContentResolver().call(Config.URI, method, name, null);
+    if (b == null) throw new IllegalStateException("Could not read profile comparison");
+    return b;
+  }
+
+  private void divider(LinearLayout parent) {
+    View line = new View(ui);
+    line.setBackgroundColor(ui.colors.divider);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.dp(1));
+    lp.setMargins(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+    parent.addView(line, lp);
+  }
+
+  private void detail(String key, String before, String after) {
+    TextView line = ui.text(changeLabel(key) + ":  " + before + (before.equals(after) ? "" : "  →  " + after), 13, before.equals(after) ? ui.muted : ui.ink);
+    line.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+    profileCard.addView(line);
+  }
+
+  private void action(LinearLayout parent, String label, boolean enabled, Runnable callback) {
+    TextView button = ui.text(label, 14, ui.ink);
+    button.setGravity(Gravity.CENTER);
+    button.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
+    button.setBackground(ui.outlinedRipple(ui.card, 14, ui.colors.divider));
+    button.setEnabled(enabled);
+    button.setAlpha(enabled ? 1f : .45f);
+    button.setOnClickListener(v -> callback.run());
+    LinearLayout.LayoutParams lp = parent.getOrientation() == LinearLayout.HORIZONTAL
+        ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+    parent.addView(button, lp);
   }
 
   private String changeLabel(String key) {
