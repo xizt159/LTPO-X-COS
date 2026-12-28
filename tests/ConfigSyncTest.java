@@ -60,7 +60,44 @@ public final class ConfigSyncTest {
     }
   }
 
+  private static void verifyDefaultLookup() {
+    if (Config.KEYS.length != Config.DEFAULTS.length)
+      throw new AssertionError("default definitions differ in size");
+    Bundle overrides = new Bundle();
+    for (int i = 0; i < Config.KEYS.length; i++) {
+      String key = new String(Config.KEYS[i]);
+      boolean expected = Config.DEFAULTS[i];
+      if (Config.defaultOn(key) != expected || Config.on(key) != expected)
+        throw new AssertionError("incorrect missing-value default: " + key);
+      overrides.putBoolean(key, !expected);
+    }
+    if (Config.defaultOn(null) || Config.defaultOn("unknown_setting")
+        || Config.on("unknown_setting"))
+      throw new AssertionError("unknown settings must default to false");
+    overrides.putBoolean("unknown_setting", true);
+    Config.previewProfiles(overrides);
+    for (int i = 0; i < Config.KEYS.length; i++) {
+      String key = Config.KEYS[i];
+      boolean expected = Config.DEFAULTS[i];
+      if (Config.on(key) == expected || Config.defaultOn(key) != expected)
+        throw new AssertionError("saved value did not override default: " + key);
+      overrides.putBoolean(key, expected);
+      if (Config.on(key) == expected)
+        throw new AssertionError("external bundle mutation changed snapshot: " + key);
+    }
+    if (!Config.on("unknown_setting") || Config.defaultOn("unknown_setting"))
+      throw new AssertionError("explicit unknown setting did not override fallback");
+    Config.previewProfiles(new Bundle());
+    for (int i = 0; i < Config.KEYS.length; i++) {
+      if (Config.on(Config.KEYS[i]) != Config.DEFAULTS[i])
+        throw new AssertionError("missing value did not restore default: " + Config.KEYS[i]);
+    }
+    System.out.println("PASS all " + Config.KEYS.length
+        + " indexed defaults, saved overrides, missing/unknown keys and snapshot isolation");
+  }
+
   public static void main(String[] args) throws Exception {
+    verifyDefaultLookup();
     Context context = new Context();
     Resolver resolver = new Resolver();
     context.resolver = resolver;
