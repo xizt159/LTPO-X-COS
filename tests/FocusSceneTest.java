@@ -19,6 +19,11 @@ public class FocusSceneTest {
   display.provider.mSource.mFrame=new android.graphics.Rect(0,0,0,0);
   XposedBridge.call(focus,display,0,true,0);settle();yes(get("imeBounds")==null);yes(get("lastImeBoundsStatus").equals("unavailable"));
   display.provider.shown=false;XposedBridge.call(focus,display,0,true,0);settle();yes(get("imeBounds")==null);
+  Config.shadeHz=90;window.pkg="com.android.systemui";window.mAttrs.type=2040;
+  XposedBridge.call(focus,display,0,true,0);settle();yes((Integer)get("cap")==90);yes((Integer)get("nativeShade")==1);yes((Long)get("shadeStarts")==1L);
+  Config.shadeHz=60;XposedBridge.call(focus,display,0,true,0);settle();yes((Integer)get("cap")==60);yes((Integer)get("lastShadeTarget")==60);
+  window.pkg="com.android.chrome";window.mAttrs.type=0;XposedBridge.call(focus,display,0,true,0);settle();yes((Integer)get("cap")==120);yes((Long)get("shadeEnds")==1L);
+  window.pkg="com.android.systemui";window.mAttrs.type=2000;XposedBridge.call(focus,display,0,true,0);settle();yes((Integer)get("nativeShade")==0);
   PowerManager.interactive=false;XposedBridge.call(focus,display,0,true,0);settle();yes((Integer)get("cap")==0);
   System.out.println("PASS "+checks+" native focus-event / no-surface-traversal / coalescing / split-screen / keyboard owner / screen-off assertions");
  }

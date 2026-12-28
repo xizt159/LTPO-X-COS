@@ -3,6 +3,7 @@ package com.ltpoxcos;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -59,6 +60,11 @@ final class ProfilesPanel {
             ui.muted,
             ui.accent);
     profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
+    View divider = new View(ui);
+    divider.setBackgroundColor(ui.colors.divider);
+    LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, ui.dp(1));
+    dividerParams.setMargins(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+    profileCard.addView(divider, dividerParams);
     LinearLayout seg = new LinearLayout(ui);
     seg.setOrientation(LinearLayout.HORIZONTAL);
     seg.setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8));
@@ -161,12 +167,12 @@ final class ProfilesPanel {
       case "dark_visible": return "Prevent hiding in darkness";
       case "hide_wallpaper": return "Hide AOD wallpaper";
       case "fixed_brightness": return "Fixed AOD brightness";
-      case "initial_dark": return "Customize initial brightness in darkness";
-      case "initial_bright": return "Customize initial brightness in light";
+      case "initial_dark": return "Initial brightness (dark)";
+      case "initial_bright": return "Initial brightness (light)";
       case "running_brightness": return "Adjust running brightness";
       case "fixed": return "Fixed brightness level";
-      case "dark": return "Initial brightness in darkness";
-      case "bright": return "Initial brightness in light";
+      case "dark": return "Dark brightness level";
+      case "bright": return "Light brightness level";
       case "multiplier": return "Brightness multiplier";
       default: throw new IllegalStateException("Unknown profile setting: " + key);
     }
@@ -185,7 +191,7 @@ final class ProfilesPanel {
         return state.getInt(key) == 0 ? "Automatic" : state.getInt(key) + " Hz";
       case "fixed":
       case "dark":
-      case "bright": return Integer.toString(state.getInt(key));
+      case "bright": return SliderSteps.brightnessLabel(state.getInt(key));
       case "multiplier": return state.getInt(key) + "%";
       default: return state.getBoolean(key) ? "On" : "Off";
     }

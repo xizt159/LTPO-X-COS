@@ -108,25 +108,41 @@ final class ScreenLayout {
   }
 
   static TextView info(Context context, String message, int color, int accent) {
-    TextView disclosure = new TextView(context);
+    final CharSequence full = infoText(message, accent);
+    final CharSequence collapsed = infoText("Tap to show info", accent);
+    TextView disclosure = new TextView(context) {
+      private Boolean shortHint;
+
+      @Override
+      protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        // Choose the visible text before TextView measures its height.
+        int width = View.MeasureSpec.getSize(widthMeasureSpec)
+            - getCompoundPaddingLeft() - getCompoundPaddingRight();
+        boolean fits = message.indexOf('\n') < 0
+            && (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED
+                || (width > 0 && android.text.Layout.getDesiredWidth(full, getPaint()) <= width));
+        if (!Boolean.valueOf(fits).equals(shortHint)) {
+          shortHint = fits;
+          setBackground(fits ? null : ripple(context, Color.TRANSPARENT, 12));
+          setOnClickListener(fits ? null : clicked -> {
+            boolean expanded = getText().equals(full);
+            setText(expanded ? collapsed : full);
+            setContentDescription(expanded ? "Show information" : "Hide information. " + message);
+          });
+          setClickable(!fits);
+          setFocusable(!fits);
+          setText(fits ? full : collapsed);
+          setContentDescription(fits ? null : "Show information");
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+      }
+    };
     disclosure.setTextSize(12);
     disclosure.setTextColor(color);
     disclosure.setIncludeFontPadding(false);
     disclosure.setGravity(Gravity.START);
     disclosure.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6));
-    disclosure.setBackground(ripple(context, Color.TRANSPARENT, 12));
-    disclosure.setClickable(true);
-    disclosure.setFocusable(true);
-    disclosure.setContentDescription("Show information");
-    disclosure.setText(infoText("Tap to show info", accent));
-    disclosure.setOnClickListener(
-        v -> {
-          boolean expanded = disclosure.getTag() == Boolean.TRUE;
-          disclosure.setTag(!expanded);
-          disclosure.setText(infoText(expanded ? "Tap to show info" : message, accent));
-          disclosure.setContentDescription(
-              expanded ? "Show information" : "Hide information. " + message);
-        });
+    disclosure.setText(collapsed);
     return disclosure;
   }
 

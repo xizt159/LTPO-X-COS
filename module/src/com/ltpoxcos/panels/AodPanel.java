@@ -17,7 +17,7 @@ final class AodPanel {
     LinearLayout l = ui.group("Always-On Display");
     ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
     if (ui.on("aod")) {
-      l = ui.group("AOD features");
+      l = ui.group("AOD Features");
       ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
       ui.toggle(
           l,
@@ -61,6 +61,7 @@ final class AodPanel {
           "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
               + " The lock screen wallpaper returns on wake.");
       l = ui.group("Brightness");
+      ui.info(l, "100% = native brightness value of 80.");
       ui.toggle(
           l,
           "fixed_brightness",
@@ -68,21 +69,21 @@ final class AodPanel {
           "Overrides initial brightness and multiplier; switch off to restore your previous"
               + " settings",
           "aod");
-      slider(l, "fixed", "Fixed brightness level", 80, 2, 255, "");
+      slider(l, "fixed", "Fixed brightness level", 80, 8, 240, "");
       ui.toggle(
           l,
           "initial_dark",
-          "Customize initial brightness in darkness",
-          "Independent of initial brightness in light",
+          "Initial brightness (dark)",
+          "Override the native starting level in darkness",
           "aod");
-      slider(l, "dark", "Initial brightness in darkness", 80, 1, 255, "");
+      slider(l, "dark", "Dark brightness level", 80, 8, 240, "");
       ui.toggle(
           l,
           "initial_bright",
-          "Customize initial brightness in light",
-          "Use the native value when this switch is off",
+          "Initial brightness (light)",
+          "Override the native starting level in light",
           "aod");
-      slider(l, "bright", "Initial brightness in light", 160, 1, 255, "");
+      slider(l, "bright", "Light brightness level", 160, 8, 240, "");
       ui.toggle(
           l,
           "running_brightness",
@@ -93,15 +94,20 @@ final class AodPanel {
     }
   }
 
+  private static String formatValue(int raw, String suffix) {
+    return suffix.isEmpty() ? SliderSteps.brightnessLabel(raw) : raw + suffix;
+  }
+
   private void slider(
       LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
     LinearLayout settingCard = ui.addSettingCard(group);
-    int saved = Math.max(min, Math.min(max, ui.state.getInt(key, def)));
-    int[] steps = SliderSteps.values(min, max, 10, saved);
-    TextView value = ui.text(title + ": " + saved + suffix, 14, ui.ink);
+    int stored = ui.state.getInt(key, def);
+    int saved = Math.max(min, Math.min(max, stored));
+    int[] steps = suffix.isEmpty() ? SliderSteps.brightnessValues(saved) : SliderSteps.values(min, max, 10, saved);
+    TextView value = ui.text(title + ": " + formatValue(stored, suffix), 14, ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
-    TextView defaultValue = ui.text("Default: " + def + suffix, 12, ui.muted);
+    TextView defaultValue = ui.text("Default: " + (suffix.isEmpty() ? SliderSteps.brightnessPercent(def) : formatValue(def, suffix)), 12, ui.muted);
     defaultValue.setPadding(ui.dp(12), 0, ui.dp(12), 0);
     settingCard.addView(defaultValue);
     SeekBar bar = new SeekBar(ui);
@@ -114,20 +120,25 @@ final class AodPanel {
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           private boolean tracking;
-          private int savedValue = saved;
+          private boolean changed;
+          private int savedValue = stored;
 
           public void onStartTrackingTouch(SeekBar b) {
             tracking = true;
+            changed = false;
           }
 
           public void onProgressChanged(SeekBar b, int n, boolean user) {
-            value.setText(title + ": " + steps[n] + suffix);
-            if (user && !tracking) saveValue(steps[n]);
+            value.setText(title + ": " + formatValue(steps[n], suffix));
+            if (user) {
+              changed = true;
+              if (!tracking) saveValue(steps[n]);
+            }
           }
 
           public void onStopTrackingTouch(SeekBar b) {
             tracking = false;
-            saveValue(steps[b.getProgress()]);
+            if (changed) saveValue(steps[b.getProgress()]);
           }
 
           private void saveValue(int selected) {
