@@ -67,7 +67,7 @@ files['com/ltpoxcos/MenuIndicator.java']='package com.ltpoxcos;final class MenuI
 files['android/os/Handler.java']=files['android/os/Handler.java'].replace('public boolean post(Runnable r){return true;}', 'public boolean post(Runnable r){r.run();return true;}').replace('public class Handler {','public class Handler {public boolean postDelayed(Runnable r,long delay){return true;}')
 for name,body in files.items():f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body,encoding='utf-8')
 classes.mkdir(parents=True,exist_ok=True)
-actual=[r/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Config.java','ConfigProvider.java','SettingsIntegration.java','BatteryDisplayPolicy.java','RefreshModePolicy.java','xp/XposedHelpers.java']]
+actual=[r/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Config.java','ProfilePresets.java','ConfigProvider.java','SettingsIntegration.java','BatteryDisplayPolicy.java','RefreshModePolicy.java','xp/XposedHelpers.java']]
 actual.append(r/'tests/ConfigSyncTest.java')
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.SettingsTest'],check=True)

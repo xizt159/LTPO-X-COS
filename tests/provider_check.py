@@ -128,11 +128,11 @@ files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].
 )
 files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
     'yes(b.getInt("animation_rate")==90&&!b.containsKey("animation")',
-    'yes(b.getInt("animation_rate")==90&&b.getInt("camera_rate")==90&&b.getInt("shade_rate")==90&&!b.containsKey("lock_camera_120")&&!b.containsKey("animation")',
+    'yes(b.getInt("animation_rate")==90&&b.getInt("camera_rate")==90&&b.getInt("shade_rate")==60&&!b.containsKey("lock_camera_120")&&!b.containsKey("animation")',
 )
 files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
     'b.putInt("shade_rate",90);presetWithoutCustom.call("write",null,b);yes(!read(presetWithoutCustom).getBoolean("profile_matches_preset"));b.putInt("shade_rate",120);presetWithoutCustom.call("write",null,b);yes(read(presetWithoutCustom).getBoolean("profile_matches_preset"));',
-    'b.putInt("shade_rate",120);presetWithoutCustom.call("write",null,b);yes(!read(presetWithoutCustom).getBoolean("profile_matches_preset"));b.putInt("shade_rate",90);presetWithoutCustom.call("write",null,b);yes(read(presetWithoutCustom).getBoolean("profile_matches_preset"));',
+    'b.putInt("shade_rate",120);presetWithoutCustom.call("write",null,b);yes(!read(presetWithoutCustom).getBoolean("profile_matches_preset"));b.putInt("shade_rate",60);presetWithoutCustom.call("write",null,b);yes(read(presetWithoutCustom).getBoolean("profile_matches_preset"));',
 )
 files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
     'b.putBoolean("refresh",true);customMigration.call("write",null,b);yes(read(customMigration).getBoolean("custom_profile_matches"));',
@@ -146,6 +146,6 @@ files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].
 )
 for name,body in files.items():f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body,encoding='utf-8')
 classes.mkdir(parents=True,exist_ok=True)
-subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/Config.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/BatteryDisplayPolicy.java'),str(r/'tests/ProfileSettingsTest.java')],check=True)
+subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/Config.java'),str(r/'module/src/com/ltpoxcos/ProfilePresets.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/BatteryDisplayPolicy.java'),str(r/'tests/ProfileSettingsTest.java')],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.ProviderTest'],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.ProfileSettingsTest'],check=True)

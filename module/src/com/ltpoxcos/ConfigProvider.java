@@ -207,6 +207,37 @@ public final class ConfigProvider extends ContentProvider {
     return matchesPreset(current, "battery") || matchesPreset(current, "balanced") || matchesPreset(current, "performance");
   }
 
+  /** Read-only preview of the values that applying a profile would change. */
+  private Bundle profilePreview(String name, boolean baseline) {
+    Bundle current = call("read", null, null);
+    Bundle target = new Bundle(current);
+    boolean preset = Config.isPreset(name);
+    if (!preset && (!"custom".equals(name) || !prefs.getBoolean("custom_profile_saved", false)))
+      return target;
+    Bundle expected = preset ? Config.preset(name) : null;
+    String prefix = preset ? "preset_baseline_" : "custom_profile_";
+    for (String key : CUSTOM_PROFILE_BOOLEAN_KEYS)
+      target.putBoolean(key, preset ? expected.getBoolean(key) : prefs.getBoolean(prefix + key, "battery_saver_cap".equals(key) ? prefs.getBoolean("battery_profile", false) : Config.defaultOn(key)));
+    for (String key : CUSTOM_PROFILE_INTEGER_KEYS) {
+      int value = preset ? expected.getInt(key) : prefs.getInt(prefix + key,
+          "rate".equals(key) || "unlock_rate".equals(key) ? 165 : "animation_rate".equals(key) ? 90 : 0);
+      if (!preset && "shade_rate".equals(key) && !prefs.contains(prefix + key)) continue;
+      target.putInt(key, "rate".equals(key) ? Config.validRate(value) : "unlock_rate".equals(key)
+          ? Config.validUnlockRate(value) : "animation_rate".equals(key) ? Config.validAnimationRate(value) : validSurfaceRate(value));
+    }
+    if (!preset || baseline) {
+      for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
+        String saved = prefix + key;
+        if (baseline && !preset && "app_policies".equals(key) && prefs.contains("custom_profile_match_app_policies"))
+          saved = "custom_profile_match_app_policies";
+        if (prefs.contains(saved)) target.putBoolean(key, prefs.getBoolean(saved, false));
+      }
+      for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
+        if (prefs.contains(prefix + key)) target.putInt(key, prefs.getInt(prefix + key, 0));
+    }
+    return target;
+  }
+
   private Bundle profileChanges() {
     Bundle result = new Bundle();
     Bundle current = call("read", null, null);
@@ -328,6 +359,11 @@ public final class ConfigProvider extends ContentProvider {
         b.putString(source + "_at", prefs.getString(key + "_at", ""));
       }
       return b;
+    }
+    if ("profile_preview".equals(method) || "profile_baseline_preview".equals(method)) {
+      if (Binder.getCallingUid() != android.os.Process.myUid())
+        throw new SecurityException("Profile previews are restricted to this app");
+      return profilePreview(arg, "profile_baseline_preview".equals(method));
     }
     if ("profile_changes".equals(method)) {
       if (Binder.getCallingUid() != android.os.Process.myUid())

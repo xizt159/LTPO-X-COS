@@ -40,6 +40,10 @@ public class AppPolicyTest {
   yes(copy.get(9)==null&&copy.get(21)==thermal&&copy.get(24)==fod);
   yes(director.mVotesStorage.votes.get(9)==nativePeak);
   yes(hasRate(copy.get(7),0,144f));yes(director.mVotesStorage.votes.get(7)==stockRender);
+  Config.launcherHz=165;set("launcherPackages",java.util.Collections.singleton("com.test.launcher"));scene("com.test.launcher",true);
+  yes((Boolean)get("highSurfaceEligible"));copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);
+  yes(hasRate(copy.get(7),0,165f));yes(copy.get(21)==thermal&&copy.get(24)==fod);yes(director.mVotesStorage.votes.get(7)==stockRender);
+  Config.launcherHz=0;set("launcherPackages",java.util.Collections.emptySet());
   Config.hz=120;scene("com.test.follow",true);yes(AdaptivePolicy.highAppRateAllowed("com.test.follow"));
   AdaptivePolicy.highPickerObserved("com.test.follow",true);RenderVote lowRender=new RenderVote(60.000004f);director.mVotesStorage.votes.put(7,lowRender);
   copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);yes(hasRate(copy.get(7),0,120f));yes(director.mVotesStorage.votes.get(7)==lowRender);yes(copy.get(21)==thermal&&copy.get(24)==fod);
@@ -140,6 +144,25 @@ public class AppPolicyTest {
   XposedBridge.call(animUpdate,animCore,85,null);
   yes(AnimationPolicy.appTransitionCap()==0);
   yes(AnimationPolicy.trackedVoteStatus().contains("launcher:none"));
+  // Shell lifecycle ceiling is independent of the default and launcher rates.
+  scene("com.test.launcher",true);
+  for(int rate:new int[]{60,90,120,144,165}) {
+    Config.animationHz=rate;
+    AnimationPolicy.shellRecentsEvent(true,123,SystemClock.now);
+    yes(AnimationPolicy.appTransitionCap()==rate);
+    copy=(SparseArray<?>)XposedBridge.call(votes,director.mVotesStorage,0);
+    yes(hasRate(copy.get(ceilingPriority),0,rate+.01f));
+    yes(copy.get(21)==thermal&&copy.get(24)==fod);
+    AnimationPolicy.shellRecentsEvent(false,123,SystemClock.now);
+    yes(AnimationPolicy.appTransitionCap()==0);
+  }
+  Config.animationHz=144;
+  AnimationPolicy.shellRecentsEvent(true,124,SystemClock.now);
+  SystemClock.now+=851;
+  yes(AnimationPolicy.appTransitionCap()==0);
+  SystemClock.now-=851;
+  AnimationPolicy.clearShellRecents();
+  Config.animationHz=90;
   set("launcherPackages",java.util.Collections.singleton("com.android.launcher"));
   yes(AdaptivePolicy.isLauncherSource("com.android.launcher123"));
   yes(!AdaptivePolicy.isLauncherSource("com.android.launcher123.other"));
