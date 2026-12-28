@@ -24,6 +24,28 @@ public final class StateRecomputeTest {
     return value instanceof AtomicLong ? ((AtomicLong) value).get() : (Long) value;
   }
 
+  private static String breakdown(String method, boolean... unchanged) throws Exception {
+    Method m = unchanged.length == 0
+        ? AdaptivePolicy.class.getDeclaredMethod(method)
+        : AdaptivePolicy.class.getDeclaredMethod(method, boolean.class);
+    m.setAccessible(true);
+    return (String) (unchanged.length == 0 ? m.invoke(null) : m.invoke(null, unchanged[0]));
+  }
+
+  private static long sourceCount(String breakdown, String label) {
+    for (String value : breakdown.split(";")) {
+      String[] parts = value.split("=");
+      if (parts[0].equals(label)) return Long.parseLong(parts[1]);
+    }
+    throw new AssertionError("missing source " + label);
+  }
+
+  private static long total(String breakdown) {
+    long sum = 0;
+    for (String value : breakdown.split(";")) sum += Long.parseLong(value.split("=")[1]);
+    return sum;
+  }
+
   private static void yes(boolean condition, String detail) {
     checks++;
     if (!condition) throw new AssertionError(detail);
@@ -66,6 +88,9 @@ public final class StateRecomputeTest {
     Runnable shade = Config.shadeListener;
     yes(display != null && shade != null, "notification registration");
     yes(field("cap").getInt(null) == 120, "initial rate");
+    yes(sourceCount(breakdown("recomputeSourceCounts", false), "init") == 1,
+        "initialization attributed");
+    String requestsBefore = breakdown("stateInvalidationCounts");
     long requests = count("stateRecomputeRequests");
     long coalesced = count("stateRecomputeCoalesced");
     long runs = count("stateRecomputeRuns");
@@ -79,6 +104,10 @@ public final class StateRecomputeTest {
     }
     Config.flags.put("shade_open", true);
     yes(count("stateRecomputeRequests") - requests == 30, "all three sources counted");
+    String requestBreakdown = breakdown("stateInvalidationCounts");
+    for (String origin : new String[] {"display", "oemMode", "shade"})
+      yes(sourceCount(requestBreakdown, origin) - sourceCount(requestsBefore, origin) == 10,
+          "request attributed to " + origin);
     yes(count("stateRecomputeCoalesced") - coalesced == 29, "burst coalesced");
     yes(count("stateRecomputeRuns") == runs, "no synchronous policy work");
     h.until(SystemClock.now);
@@ -103,6 +132,18 @@ public final class StateRecomputeTest {
     yes(count("stateRecomputeRuns") - runs == 1, "failed post does not wedge queue");
     field("worker").set(null, h);
 
+    long configBefore = sourceCount(breakdown("recomputeSourceCounts", false), "config");
+    Config.fire();
+    h.until(SystemClock.now);
+    String sources = breakdown("recomputeSourceCounts", false);
+    String unchanged = breakdown("recomputeSourceCounts", true);
+    yes(sourceCount(sources, "config") > configBefore, "config listener attributed");
+    yes(sourceCount(sources, "state") == count("stateRecomputeRuns"), "actual coalesced passes attributed");
+    yes(total(sources) == count("recomputeRuns"), "all runs attributed exactly once");
+    yes(total(unchanged) == count("recomputeUnchanged"), "unchanged passes attributed exactly once");
+    yes(sourceCount(unchanged, "state") > 0, "stable state pass attributed");
+    yes(total(breakdown("stateInvalidationCounts")) == count("stateRecomputeRequests"),
+        "all invalidation requests attributed");
     System.out.println("PASS " + checks + " shared state invalidation / deadline-free coalescing assertions");
   }
 }

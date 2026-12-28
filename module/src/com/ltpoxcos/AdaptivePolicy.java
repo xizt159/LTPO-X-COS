@@ -85,6 +85,48 @@ final class AdaptivePolicy {
   private static volatile String lastImeBoundsStatus = "not observed";
   private static volatile long voteReads, policyChanges, sceneReads;
   private static volatile long recomputeRuns, recomputeUnchanged;
+
+  // Worker-owned counters. Attribute a pass to the callback that actually
+  // executes it, not to the underlying (possibly coalesced) notifications.
+  private enum RecomputeSource {
+    FOCUS("focus"), STATE("state"), CONFIG("config"), POWER("power"), UNLOCK("unlock"),
+    WAKE_TIMER("wakeTimer"), IME_SCROLL("imeScroll"), IME_SETTLE("imeSettle"),
+    VIDEO("video"), IDLE_144("idle144"), CAMERA("camera"), VENDOR_RETRY("vendorRetry"),
+    INIT("init"), RECOVERY("recovery"), DIRECT("direct");
+
+    final String label;
+    long runs, unchanged;
+
+    RecomputeSource(String label) { this.label = label; }
+  }
+
+  private enum StateInvalidation {
+    DISPLAY("display"), OEM_MODE("oemMode"), SHADE("shade");
+
+    final String label;
+    final java.util.concurrent.atomic.AtomicLong requests =
+        new java.util.concurrent.atomic.AtomicLong();
+
+    StateInvalidation(String label) { this.label = label; }
+  }
+
+  private static String recomputeSourceCounts(boolean unchanged) {
+    StringBuilder out = new StringBuilder();
+    for (RecomputeSource source : RecomputeSource.values()) {
+      if (out.length() != 0) out.append(';');
+      out.append(source.label).append('=').append(unchanged ? source.unchanged : source.runs);
+    }
+    return out.toString();
+  }
+
+  private static String stateInvalidationCounts() {
+    StringBuilder out = new StringBuilder();
+    for (StateInvalidation source : StateInvalidation.values()) {
+      if (out.length() != 0) out.append(';');
+      out.append(source.label).append('=').append(source.requests.get());
+    }
+    return out.toString();
+  }
   private static volatile float resolvedPhysicalMax = -1f, resolvedRenderMax = -1f;
   private static Method physicalVote, renderVote, notifySpecs;
   private static Constructor<?> combined;
@@ -113,7 +155,7 @@ final class AdaptivePolicy {
   private static volatile long wakeTimerPosts, wakeTimerReuses, wakeTimerCancels;
   private static final Runnable wakeDeadline = () -> {
     wakeScheduledAt = 0;
-    recompute();
+    recompute(RecomputeSource.WAKE_TIMER);
   };
 
   private static void scheduleWakeDeadline(long now, long remaining) {
@@ -137,7 +179,7 @@ final class AdaptivePolicy {
   private static final Runnable vendorRateRetry =
       () -> {
         vendorRetryScheduledAt = 0;
-        recompute();
+        recompute(RecomputeSource.VENDOR_RETRY);
       };
   private static volatile String imeSource = "unknown";
   private static String lastPublishedRateStatus = "";
@@ -220,7 +262,7 @@ final class AdaptivePolicy {
   }
 
   static void systemModeChanged() {
-    scheduleStateRecompute();
+    scheduleStateRecompute(StateInvalidation.OEM_MODE);
   }
 
   static void imeScrollInteraction() {
@@ -240,7 +282,7 @@ final class AdaptivePolicy {
               worker.postDelayed(
                   AdaptivePolicy::settleIme, Math.max(1, deadline - at));
             }
-            recompute();
+            recompute(RecomputeSource.IME_SCROLL);
           }
         });
   }
@@ -259,11 +301,11 @@ final class AdaptivePolicy {
               // A failed optional adapter must never terminate system_server.
               fault = "worker-disabled-" + t.getClass().getSimpleName();
               ready = false;
-              recompute();
+              recompute(RecomputeSource.RECOVERY);
             }
           }
         };
-    UNLOCK.install(cl, worker, AdaptivePolicy::recompute);
+    UNLOCK.install(cl, worker, () -> recompute(RecomputeSource.UNLOCK));
     try {
       Class<?> d = Class.forName("com.android.server.display.mode.DisplayModeDirector", false, cl);
       Class<?> v = Class.forName("com.android.server.display.mode.Vote", false, cl);
@@ -617,17 +659,17 @@ final class AdaptivePolicy {
                   NativeReservePolicy.refresh();
                   AnimationPolicy.refresh();
                   cap = -1;
-                  recompute();
+                  recompute(RecomputeSource.CONFIG);
                 }));
-    Config.listenShade(AdaptivePolicy::scheduleStateRecompute);
+    Config.listenShade(() -> scheduleStateRecompute(StateInvalidation.SHADE));
     Config.listenLoadStatus(() -> worker.post(AdaptivePolicy::publishRateStatusIfChanged));
     Config.initForSystemServer(context);
     AnimationPolicy.registerShellRecents(context, worker);
     watchCameraActivity(context);
     loadLauncherPackages(context);
     registerDisplayListener(context);
-    Idle144Policy.start(worker, AdaptivePolicy::recompute);
-    VideoIdlePolicy.start(context, worker, AdaptivePolicy::recompute);
+    Idle144Policy.start(worker, () -> recompute(RecomputeSource.IDLE_144));
+    VideoIdlePolicy.start(context, worker, () -> recompute(RecomputeSource.VIDEO));
     android.content.IntentFilter f = new android.content.IntentFilter();
     f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
     f.addAction(android.content.Intent.ACTION_SCREEN_ON);
@@ -652,7 +694,7 @@ final class AdaptivePolicy {
                     imeBounds = null;
                   }
                   VideoIdlePolicy.screen(interactive);
-                  recompute();
+                  recompute(RecomputeSource.POWER);
                 });
           }
         },
@@ -662,8 +704,7 @@ final class AdaptivePolicy {
         Context.RECEIVER_NOT_EXPORTED);
     updateBatterySaverMode(isPowerSaveMode());
     powerRegistered = true;
-    interactive = isInteractive();
-    recompute();
+    recompute(RecomputeSource.INIT);
   }
 
   static void updateBatterySaverMode(boolean enabled) {
@@ -687,7 +728,7 @@ final class AdaptivePolicy {
 
             @Override
             public void onDisplayChanged(int displayId) {
-              if (displayId == Display.DEFAULT_DISPLAY) scheduleStateRecompute();
+              if (displayId == Display.DEFAULT_DISPLAY) scheduleStateRecompute(StateInvalidation.DISPLAY);
             }
           },
           worker);
@@ -703,13 +744,14 @@ final class AdaptivePolicy {
   private static final Runnable stateRecompute = () -> {
     STATE_RECOMPUTE_POSTED.set(false);
     stateRecomputeRuns++;
-    recompute();
+    recompute(RecomputeSource.STATE);
   };
 
-  private static void scheduleStateRecompute() {
+  private static void scheduleStateRecompute(StateInvalidation origin) {
     Handler h = worker;
     if (h == null) return;
     stateRecomputeRequests.incrementAndGet();
+    origin.requests.incrementAndGet();
     if (!STATE_RECOMPUTE_POSTED.compareAndSet(false, true)) {
       stateRecomputeCoalesced.incrementAndGet();
       return;
@@ -746,7 +788,7 @@ final class AdaptivePolicy {
     pkg = s.pkg;
     pid = s.pid;
     Config.scene(pkg, s.full);
-    interactive = isInteractive();
+    // recompute() reads the live interactive state; no extra power query here.
     sceneFull = s.full;
     long deadline = IME.deadline();
     if (deadline >= 0 && !imeHidePending) {
@@ -754,13 +796,13 @@ final class AdaptivePolicy {
       worker.postDelayed(
           AdaptivePolicy::settleIme, Math.max(1, deadline - SystemClock.elapsedRealtime()));
     }
-    recompute();
+    recompute(RecomputeSource.FOCUS);
   }
 
   private static void settleIme() {
     long now = SystemClock.elapsedRealtime();
     ime = Config.refresh("ime") && IME.value(now);
-    recompute();
+    recompute(RecomputeSource.IME_SETTLE);
     long deadline = IME.deadline();
     if (deadline >= 0) worker.postDelayed(AdaptivePolicy::settleIme, Math.max(1, deadline - now));
     else imeHidePending = false;
@@ -813,8 +855,14 @@ final class AdaptivePolicy {
     return true;
   }
 
+  // Retain the direct entry point used by the host regression harness.
   private static void recompute() {
+    recompute(RecomputeSource.DIRECT);
+  }
+
+  private static void recompute(RecomputeSource source) {
     recomputeRuns++;
+    source.runs++;
     interactive = isInteractive();
     refreshPanelState();
     VideoIdlePolicy.scene(pkg, pid, sceneFull, interactive && !ime && !rawIme);
@@ -970,6 +1018,7 @@ final class AdaptivePolicy {
     scheduleVendorRateRetry();
     if (next == cap && policy.sameAs(appliedAppPolicy)) {
       recomputeUnchanged++;
+      source.unchanged++;
       publishRateStatusIfChanged();
       return;
     }
@@ -1184,14 +1233,18 @@ final class AdaptivePolicy {
     if (active) activeCameraOwners.add(owner);
     else activeCameraOwners.remove(owner);
     Handler h = worker;
-    if (h != null) h.post(AdaptivePolicy::recompute);
+    if (h != null) h.post(() -> recompute(RecomputeSource.CAMERA));
   }
 
   static boolean cameraInUse(String packageName) {
     if (packageName == null || packageName.isEmpty()) return false;
-    String suffix = ":" + packageName;
-    for (String owner : activeCameraOwners)
-      if (owner.endsWith(suffix)) return true;
+    // Match the same UID/package delimiter without allocating a suffix
+    // string for every policy pass (including when there are no owners).
+    for (String owner : activeCameraOwners) {
+      int delimiter = owner.length() - packageName.length() - 1;
+      if (delimiter >= 0 && owner.charAt(delimiter) == ':' && owner.endsWith(packageName))
+        return true;
+    }
     return false;
   }
 
@@ -1416,6 +1469,9 @@ final class AdaptivePolicy {
         + ";coalesced=" + stateRecomputeCoalesced.get() + ";runs=" + stateRecomputeRuns
         + "},policyRecompute={runs=" + recomputeRuns + ";unchanged=" + recomputeUnchanged
         + ";changed=" + policyChanges
+        + "},recomputeSources={" + recomputeSourceCounts(false)
+        + "},unchangedBySource={" + recomputeSourceCounts(true)
+        + "},stateRequestsBySource={" + stateInvalidationCounts()
         + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="

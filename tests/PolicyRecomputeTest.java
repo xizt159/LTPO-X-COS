@@ -94,6 +94,27 @@ public final class PolicyRecomputeTest {
         "forced configuration reapply preserved");
     yes(count("recomputeRuns") == count("recomputeUnchanged") + count("policyChanges"),
         "diagnostic counters partition completed passes");
+    String camera = android.app.AppOpsManager.OPSTR_CAMERA;
+    String owner = "com.example.camera";
+    yes(!AdaptivePolicy.cameraInUse(owner), "no active camera owner");
+    AdaptivePolicy.onCameraOpActiveChanged(camera, 1000, "other." + owner, true);
+    yes(!AdaptivePolicy.cameraInUse(owner), "suffix of another package is not its owner");
+    AdaptivePolicy.onCameraOpActiveChanged(camera, 1001, owner, true);
+    AdaptivePolicy.onCameraOpActiveChanged(camera, 1002, owner, true);
+    yes(AdaptivePolicy.cameraInUse(owner), "exact owner detected");
+    AdaptivePolicy.onCameraOpActiveChanged(camera, 1001, owner, false);
+    yes(AdaptivePolicy.cameraInUse(owner), "second UID still using camera");
+    AdaptivePolicy.onCameraOpActiveChanged(camera, 1002, owner, false);
+    yes(!AdaptivePolicy.cameraInUse(owner), "no matching active owner after both stop");
+    yes(!AdaptivePolicy.cameraInUse(null) && !AdaptivePolicy.cameraInUse(""),
+        "null and empty packages rejected");
+    android.os.Handler worker = (android.os.Handler) policyField("worker").get(null);
+    worker.until(android.os.SystemClock.now);
+    Method sources = AdaptivePolicy.class.getDeclaredMethod("recomputeSourceCounts", boolean.class);
+    sources.setAccessible(true);
+    String breakdown = (String) sources.invoke(null, false);
+    yes(breakdown.contains("camera=5;"), "all camera callback passes attributed");
+    yes(breakdown.endsWith("direct=" + (runs + 55)), "direct calls independently attributed");
     System.out.println("PASS " + checks + " typed policy equality / record reuse / native notification assertions");
   }
 }
