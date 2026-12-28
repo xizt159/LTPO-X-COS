@@ -11,7 +11,7 @@ final class ProfilesPanel {
   private final MainActivity ui;
   private LinearLayout profileCard;
   private String selected;
-  private boolean expanded, showAll;
+  private boolean expanded, manualExpanded;
   private static final String[] IDS = {"battery", "balanced", "performance", "custom"};
   private static final String[] NAMES = {"Battery", "Balanced", "Performance", "Custom"};
   private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
@@ -47,7 +47,7 @@ final class ProfilesPanel {
   void clear() {
     profileCard = null;
     selected = null;
-    expanded = showAll = false;
+    expanded = manualExpanded = false;
   }
 
   void refresh() {
@@ -75,14 +75,19 @@ final class ProfilesPanel {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
         tile.setBackground(ui.outlinedRipple(ui.card, 16, id.equals(selected) ? ui.accent : ui.colors.divider));
-        tile.addView(ui.text(ICONS[i], 24, ui.accent));
-        tile.addView(ui.text(NAMES[i], 16, ui.ink));
+        LinearLayout heading = new LinearLayout(ui);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(ui.text(ICONS[i], 16, ui.accent));
+        TextView name = ui.text(NAMES[i], 16, ui.ink);
+        name.setPadding(ui.dp(8), 0, 0, 0);
+        heading.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        if (id.equals(active)) heading.addView(ui.text("✓", 16, ui.accent));
+        tile.addView(heading);
         tile.addView(ui.text(DESCRIPTIONS[i], 12, ui.muted));
         if (saved) tile.addView(ui.text("Up to " + (id.equals("custom") ? preview("profile_preview", id).getInt("rate") : ProfilePresets.values(id).getInt("rate")) + " Hz", 12, ui.ink));
-        String status = !saved ? "Not saved" : id.equals(active) ? "✓ Active profile" : id.equals(selected) ? "Selected profile" : "Available profile";
-        tile.addView(ui.text(status, 11, id.equals(active) || id.equals(selected) ? ui.accent : ui.muted));
-        tile.setContentDescription(NAMES[i] + ", " + status);
-        tile.setOnClickListener(v -> { selected = id; expanded = !id.equals(active) || unsaved; showAll = false; refresh(); });
+        else tile.addView(ui.text("Not saved", 12, ui.muted));
+        tile.setContentDescription(NAMES[i] + (id.equals(active) ? ", active" : "") + (id.equals(selected) ? ", selected" : "") + (!saved ? ", not saved" : ""));
+        tile.setOnClickListener(v -> { selected = id; expanded = manualExpanded = false; refresh(); });
         tile.setEnabled(saved);
         tile.setAlpha(saved ? 1f : .55f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
@@ -95,39 +100,53 @@ final class ProfilesPanel {
     Bundle target = preview("profile_preview", selected);
     int count = 0;
     for (String key : KEYS) if (!changeValue(state,key).equals(changeValue(target,key))) count++;
-    TextView header = ui.text("ⓘ  Profile Comparison  " + (expanded ? "⌃" : "⌄") + "\n" + count + " settings will change", 14, ui.ink);
-    header.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
-    header.setOnClickListener(v -> { expanded = !expanded; refresh(); });
-    profileCard.addView(header);
-    if (expanded) {
-      for (String key : KEYS) {
+    if (count > 0 && !selected.equals(active)) {
+      changeHeader(count, expanded, () -> { expanded = !expanded; refresh(); });
+      if (expanded) for (String key : KEYS) {
         String before = changeValue(state,key), after = changeValue(target,key);
-        if (showAll || !before.equals(after)) detail(key, before, after);
+        if (!before.equals(after)) detail(key, before, after);
       }
-      action(profileCard, showAll ? "Hide unchanged settings" : "Show unchanged settings", true, () -> { showAll = !showAll; refresh(); });
+      divider(profileCard);
     }
-    divider(profileCard);
     LinearLayout actions = new LinearLayout(ui);
     boolean pending = !selected.equals(active);
-    action(actions, "Discard", pending, () -> { selected = active; expanded = showAll = false; refresh(); });
+    action(actions, "Discard", pending, () -> { selected = active; expanded = manualExpanded = false; refresh(); });
     action(actions, "Apply Profile", pending || (unsaved && count > 0), () -> ui.selectProfile(selected));
     profileCard.addView(actions);
     if (unsaved) {
       divider(profileCard);
-      TextView warning = ui.text("⚠  Unsaved Changes", 17, ui.accent);
-      warning.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(4));
-      profileCard.addView(warning);
+      if (pending) profileCard.addView(ui.text("Current profile edits", 12, ui.muted));
       Bundle changes = preview("profile_changes", null);
-      if (changes.getBoolean("baseline_missing", false)) {
+      boolean missing = changes.getBoolean("baseline_missing", false);
+      if (missing) {
         profileCard.addView(ui.text("Save your current settings to create a Custom profile.", 13, ui.muted));
       } else {
         Bundle baseline = preview("profile_baseline_preview", active);
-        for (String key : changes.getString("changes", "").split(";"))
-          if (!key.isEmpty()) detail(key, changeValue(baseline,key), changeValue(state,key));
+        String[] keys = changes.getString("changes", "").split(";");
+        int manualCount = 0;
+        for (String key : keys) if (!key.isEmpty()) manualCount++;
+        if (manualCount > 0) {
+          changeHeader(manualCount, manualExpanded, () -> { manualExpanded = !manualExpanded; refresh(); });
+          if (manualExpanded) for (String key : keys)
+            if (!key.isEmpty()) detail(key, changeValue(baseline,key), changeValue(state,key));
+        }
       }
       action(profileCard, "Save as Custom", true, ui::saveCurrentProfile);
       action(profileCard, "Reapply Active Profile", !changes.getBoolean("baseline_missing", false), () -> ui.selectProfile(active));
     }
+  }
+
+  private void changeHeader(int count, boolean open, Runnable toggle) {
+    LinearLayout header = new LinearLayout(ui);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
+    header.addView(ui.text("⚠", 16, ui.accent));
+    TextView title = ui.text("Unsaved changes (" + count + ")", 14, ui.accent);
+    title.setPadding(ui.dp(6), 0, 0, 0);
+    header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+    header.addView(ui.text(open ? "⌃" : "⌄", 16, ui.muted));
+    header.setOnClickListener(v -> toggle.run());
+    profileCard.addView(header, new LinearLayout.LayoutParams(-1, -2));
   }
 
   private Bundle preview(String method, String name) {
