@@ -59,13 +59,16 @@ final class DiagnosticsPanel {
     return view;
   }
 
-  private final class CenteredCollapseIconSpan extends ReplacementSpan {
+  private static final class CenteredCollapseIconSpan extends ReplacementSpan {
     private final boolean expanded;
-    private final int iconSize = dp(8);
-    private final int iconGap = dp(6);
+    private final int iconSize;
+    private final int iconGap;
     private final int iconColor;
 
-    CenteredCollapseIconSpan(boolean expanded, int color) {
+    CenteredCollapseIconSpan(Context context, boolean expanded, int color) {
+      float density = context.getResources().getDisplayMetrics().density;
+      iconSize = Math.round(8 * density);
+      iconGap = Math.round(6 * density);
       this.expanded = expanded;
       this.iconColor = color;
     }
@@ -258,6 +261,10 @@ final class DiagnosticsPanel {
   }
 
   private void updateHeading(TextView heading, String title, boolean expanded) {
+    collapseHeading(context, heading, title, expanded, muted);
+  }
+
+  static void collapseHeading(Context context, TextView heading, String title, boolean expanded, int muted) {
     SpannableString label = new SpannableString(title + " ");
     int icon = label.length() - 1;
     int iconColor =
@@ -265,7 +272,7 @@ final class DiagnosticsPanel {
             Math.round(Color.alpha(muted) * 0.7f),
             Color.red(muted), Color.green(muted), Color.blue(muted));
     label.setSpan(
-        new CenteredCollapseIconSpan(expanded, iconColor), icon, label.length(),
+        new CenteredCollapseIconSpan(context, expanded, iconColor), icon, label.length(),
         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     heading.setText(label);
     heading.setContentDescription((expanded ? "Collapse " : "Expand ") + title);

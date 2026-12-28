@@ -11,7 +11,7 @@ final class ProfilesPanel {
   private final MainActivity ui;
   private LinearLayout profileCard;
   private String selected;
-  private boolean expanded, manualExpanded;
+  private boolean expanded;
   private static final String[] IDS = {"battery", "balanced", "performance", "custom"};
   private static final String[] NAMES = {"Battery", "Balanced", "Performance", "Custom"};
   private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
@@ -47,7 +47,7 @@ final class ProfilesPanel {
   void clear() {
     profileCard = null;
     selected = null;
-    expanded = manualExpanded = false;
+    expanded = false;
   }
 
   void refresh() {
@@ -87,7 +87,7 @@ final class ProfilesPanel {
         if (saved) tile.addView(ui.text("Up to " + (id.equals("custom") ? preview("profile_preview", id).getInt("rate") : ProfilePresets.values(id).getInt("rate")) + " Hz", 12, ui.ink));
         else tile.addView(ui.text("Not saved", 12, ui.muted));
         tile.setContentDescription(NAMES[i] + (id.equals(active) ? ", active" : "") + (id.equals(selected) ? ", selected" : "") + (!saved ? ", not saved" : ""));
-        tile.setOnClickListener(v -> { selected = id; expanded = manualExpanded = false; refresh(); });
+        tile.setOnClickListener(v -> { selected = id; expanded = false; refresh(); });
         tile.setEnabled(saved);
         tile.setAlpha(saved ? 1f : .55f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
@@ -97,54 +97,42 @@ final class ProfilesPanel {
       profileCard.addView(pair, new LinearLayout.LayoutParams(-1, -2));
     }
     divider(profileCard);
-    Bundle target = preview("profile_preview", selected);
+    boolean pending = !selected.equals(active);
+    Bundle changes = unsaved ? preview("profile_changes", null) : new Bundle();
+    boolean missing = changes.getBoolean("baseline_missing", false);
+    Bundle before = pending ? state : unsaved && !missing
+        ? preview("profile_baseline_preview", active) : state;
+    Bundle after = pending ? preview("profile_preview", selected) : state;
     int count = 0;
-    for (String key : KEYS) if (!changeValue(state,key).equals(changeValue(target,key))) count++;
-    if (count > 0 && !selected.equals(active)) {
+    for (String key : KEYS)
+      if (!changeValue(before, key).equals(changeValue(after, key))) count++;
+    if (count > 0) {
       changeHeader(count, expanded, () -> { expanded = !expanded; refresh(); });
       if (expanded) for (String key : KEYS) {
-        String before = changeValue(state,key), after = changeValue(target,key);
-        if (!before.equals(after)) detail(key, before, after);
+        String oldValue = changeValue(before, key), newValue = changeValue(after, key);
+        if (!oldValue.equals(newValue)) detail(key, oldValue, newValue);
       }
       divider(profileCard);
+    } else if (!pending && missing) {
+      profileCard.addView(ui.text("Save your current settings to create a Custom profile.", 13, ui.muted));
     }
     LinearLayout actions = new LinearLayout(ui);
-    boolean pending = !selected.equals(active);
-    action(actions, "Discard", pending, () -> { selected = active; expanded = manualExpanded = false; refresh(); });
-    action(actions, "Apply Profile", pending || (unsaved && count > 0), () -> ui.selectProfile(selected));
+    action(actions, pending ? "Discard" : "Revert", pending || (unsaved && !missing), () -> {
+      if (pending) { selected = active; expanded = false; refresh(); }
+      else ui.selectProfile(active);
+    });
+    action(actions, pending ? "Apply Profile" : active.equals("custom") ? "Apply" : "Save as Custom",
+        pending || unsaved, () -> {
+          if (pending) ui.selectProfile(selected);
+          else ui.saveCurrentProfile();
+        });
     profileCard.addView(actions);
-    if (unsaved) {
-      divider(profileCard);
-      if (pending) profileCard.addView(ui.text("Current profile edits", 12, ui.muted));
-      Bundle changes = preview("profile_changes", null);
-      boolean missing = changes.getBoolean("baseline_missing", false);
-      if (missing) {
-        profileCard.addView(ui.text("Save your current settings to create a Custom profile.", 13, ui.muted));
-      } else {
-        Bundle baseline = preview("profile_baseline_preview", active);
-        String[] keys = changes.getString("changes", "").split(";");
-        int manualCount = 0;
-        for (String key : keys) if (!key.isEmpty()) manualCount++;
-        if (manualCount > 0) {
-          changeHeader(manualCount, manualExpanded, () -> { manualExpanded = !manualExpanded; refresh(); });
-          if (manualExpanded) for (String key : keys)
-            if (!key.isEmpty()) detail(key, changeValue(baseline,key), changeValue(state,key));
-        }
-      }
-      action(profileCard, "Save as Custom", true, ui::saveCurrentProfile);
-      action(profileCard, "Reapply Active Profile", !changes.getBoolean("baseline_missing", false), () -> ui.selectProfile(active));
-    }
   }
 
   private void changeHeader(int count, boolean open, Runnable toggle) {
-    LinearLayout header = new LinearLayout(ui);
-    header.setGravity(Gravity.CENTER_VERTICAL);
-    header.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
-    header.addView(ui.text("⚠", 16, ui.accent));
-    TextView title = ui.text("Unsaved changes (" + count + ")", 14, ui.accent);
-    title.setPadding(ui.dp(6), 0, 0, 0);
-    header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-    header.addView(ui.text(open ? "⌃" : "⌄", 16, ui.muted));
+    TextView header = ScreenLayout.cardHeading(ui, "", ui.accent);
+    DiagnosticsPanel.collapseHeading(ui, header, "⚠  Unsaved changes (" + count + ")", open, ui.muted);
+    header.setBackground(ScreenLayout.ripple(ui, android.graphics.Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
     header.setOnClickListener(v -> toggle.run());
     profileCard.addView(header, new LinearLayout.LayoutParams(-1, -2));
   }
