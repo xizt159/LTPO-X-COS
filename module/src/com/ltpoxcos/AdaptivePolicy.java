@@ -94,6 +94,8 @@ final class AdaptivePolicy {
       new java.util.concurrent.atomic.AtomicBoolean();
   private static final java.util.concurrent.atomic.AtomicBoolean RATE_REPORT_POSTED =
       new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicBoolean DISPLAY_RECOMPUTE_POSTED =
+      new java.util.concurrent.atomic.AtomicBoolean();
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
   private static boolean userPresentPending;
@@ -622,13 +624,26 @@ final class AdaptivePolicy {
 
             @Override
             public void onDisplayChanged(int displayId) {
-              if (displayId == Display.DEFAULT_DISPLAY) worker.post(AdaptivePolicy::recompute);
+              if (displayId == Display.DEFAULT_DISPLAY) scheduleDisplayRecompute();
             }
           },
           worker);
     } catch (Throwable error) {
       fault = "display-listener-" + error.getClass().getSimpleName();
     }
+  }
+
+  // Display notifications are invalidations, not state snapshots. Read the latest
+  // state once for a burst of queued notifications, without adding a timer.
+  private static final Runnable displayRecompute = () -> {
+    DISPLAY_RECOMPUTE_POSTED.set(false);
+    recompute();
+  };
+
+  private static void scheduleDisplayRecompute() {
+    Handler h = worker;
+    if (h == null || !DISPLAY_RECOMPUTE_POSTED.compareAndSet(false, true)) return;
+    if (!h.post(displayRecompute)) DISPLAY_RECOMPUTE_POSTED.set(false);
   }
 
   private static void enqueue(Scene s) {
