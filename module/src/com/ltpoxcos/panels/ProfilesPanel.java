@@ -117,12 +117,12 @@ final class ProfilesPanel {
       profileCard.addView(ui.text("Save your current settings to create a Custom profile.", 13, ui.muted));
     }
     LinearLayout actions = new LinearLayout(ui);
-    action(actions, pending ? "Discard" : "Revert", pending || (unsaved && !missing), () -> {
+    action(actions, pending ? "Discard" : "Revert", pending || (unsaved && !missing), false, () -> {
       if (pending) { selected = active; expanded = false; refresh(); }
-      else ui.selectProfile(active);
+      else ui.revertActiveProfile();
     });
     action(actions, pending ? "Apply Profile" : active.equals("custom") ? "Apply" : "Save as Custom",
-        pending || unsaved, () -> {
+        pending || unsaved, true, () -> {
           if (pending) ui.selectProfile(selected);
           else ui.saveCurrentProfile();
         });
@@ -157,11 +157,13 @@ final class ProfilesPanel {
     profileCard.addView(line);
   }
 
-  private void action(LinearLayout parent, String label, boolean enabled, Runnable callback) {
-    TextView button = ui.text(label, 14, ui.ink);
+  private void action(LinearLayout parent, String label, boolean enabled, boolean primary, Runnable callback) {
+    boolean filled = enabled && primary;
+    TextView button = ui.text(label, 14, filled ? ui.colors.onAccent : ui.ink);
     button.setGravity(Gravity.CENTER);
     button.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
-    button.setBackground(ui.outlinedRipple(ui.card, 14, ui.colors.divider));
+    button.setBackground(filled ? ui.ripple(ui.accent, 16)
+        : ui.outlinedRipple(ui.card, 14, ui.colors.divider));
     button.setEnabled(enabled);
     button.setAlpha(enabled ? 1f : .45f);
     button.setOnClickListener(v -> callback.run());

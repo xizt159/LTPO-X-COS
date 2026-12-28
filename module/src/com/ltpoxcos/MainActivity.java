@@ -392,19 +392,17 @@ public final class MainActivity extends Activity {
       applyPreset(preset);
       return;
     }
-    boolean revert =
-        "custom".equals(preset) && "custom".equals(state.getString("profile_baseline", "custom"));
     new AlertDialog.Builder(this)
-        .setTitle("Unsaved Custom profile")
-        .setMessage(
-            revert
-                ? "Reverting restores your saved Custom profile and replaces unsaved changes."
-                    + " Use Save Current first to keep them."
-                : "Your current settings are applied, but have not been saved as your Custom profile."
-                    + " Switching profiles may replace them. Use Save Current first to keep them.")
-        .setPositiveButton(revert ? "Revert" : "Switch", (dialog, which) -> applyPreset(preset))
+        .setTitle("Unsaved changes")
+        .setMessage("Applying another profile will replace your unsaved edits."
+            + " Your saved Custom profile will remain unchanged.")
+        .setPositiveButton("Apply Profile", (dialog, which) -> applyPreset(preset))
         .setNegativeButton("Cancel", null)
         .show();
+  }
+
+  void revertActiveProfile() {
+    applyPreset(state.getString("profile_baseline", "custom"));
   }
 
   void saveCurrentProfile() {
