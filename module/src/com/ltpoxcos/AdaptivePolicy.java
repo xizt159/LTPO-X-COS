@@ -99,7 +99,31 @@ final class AdaptivePolicy {
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
   private static boolean userPresentPending;
-  private static final Runnable wakeDeadline = AdaptivePolicy::recompute;
+  // Worker-owned absolute uptime deadline; zero means no callback queued.
+  private static long wakeScheduledAt;
+  private static volatile long wakeTimerPosts, wakeTimerReuses, wakeTimerCancels;
+  private static final Runnable wakeDeadline = () -> {
+    wakeScheduledAt = 0;
+    recompute();
+  };
+
+  private static void scheduleWakeDeadline(long now, long remaining) {
+    long deadline = remaining > 0 ? now + remaining : 0;
+    if (deadline == wakeScheduledAt) {
+      if (deadline != 0) wakeTimerReuses++;
+      return;
+    }
+    if (wakeScheduledAt != 0) {
+      worker.removeCallbacks(wakeDeadline);
+      wakeTimerCancels++;
+      wakeScheduledAt = 0;
+    }
+    if (deadline != 0 && worker.postDelayed(wakeDeadline,
+        Math.max(0L, deadline - SystemClock.uptimeMillis()))) {
+      wakeScheduledAt = deadline;
+      wakeTimerPosts++;
+    }
+  }
   private static volatile long vendorRetryScheduledAt;
   private static final Runnable vendorRateRetry =
       () -> {
@@ -766,8 +790,7 @@ final class AdaptivePolicy {
         WAKE_GATE.wantsLock(panelState, interactive, keyguardLocked, now, userPresentPending);
     userPresentPending = false;
     long wakeRemaining = WAKE_GATE.remaining(now);
-    worker.removeCallbacks(wakeDeadline);
-    if (wakeRemaining > 0) worker.postDelayed(wakeDeadline, wakeRemaining);
+    scheduleWakeDeadline(now, wakeRemaining);
     boolean lockActive = lockRate > 0 && (keyguardLocked || wakeLock);
     boolean cameraActive =
         DisplayRatePolicy.cameraActive(
@@ -1349,7 +1372,8 @@ final class AdaptivePolicy {
 
   private static String diagnosticSnapshot() {
     return loadedBuildInfo() + ",processId=" + android.os.Process.myPid()
-        + ",dynamicFrame={" + OpFrameRequest.status() + "},ready="
+        + ",wakeTimer={posts=" + wakeTimerPosts + ";reuses=" + wakeTimerReuses
+        + ";cancels=" + wakeTimerCancels + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="
         + voteHook
