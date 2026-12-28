@@ -94,8 +94,13 @@ final class AdaptivePolicy {
       new java.util.concurrent.atomic.AtomicBoolean();
   private static final java.util.concurrent.atomic.AtomicBoolean RATE_REPORT_POSTED =
       new java.util.concurrent.atomic.AtomicBoolean();
-  private static final java.util.concurrent.atomic.AtomicBoolean DISPLAY_RECOMPUTE_POSTED =
+  private static final java.util.concurrent.atomic.AtomicBoolean STATE_RECOMPUTE_POSTED =
       new java.util.concurrent.atomic.AtomicBoolean();
+  private static final java.util.concurrent.atomic.AtomicLong stateRecomputeRequests =
+      new java.util.concurrent.atomic.AtomicLong();
+  private static final java.util.concurrent.atomic.AtomicLong stateRecomputeCoalesced =
+      new java.util.concurrent.atomic.AtomicLong();
+  private static volatile long stateRecomputeRuns;
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
   private static boolean userPresentPending;
@@ -180,8 +185,7 @@ final class AdaptivePolicy {
   }
 
   static void systemModeChanged() {
-    Handler h = worker;
-    if (h != null) h.post(AdaptivePolicy::recompute);
+    scheduleStateRecompute();
   }
 
   static void imeScrollInteraction() {
@@ -580,7 +584,7 @@ final class AdaptivePolicy {
                   cap = -1;
                   recompute();
                 }));
-    Config.listenShade(() -> worker.post(AdaptivePolicy::recompute));
+    Config.listenShade(AdaptivePolicy::scheduleStateRecompute);
     Config.listenLoadStatus(() -> worker.post(AdaptivePolicy::publishRateStatusIfChanged));
     Config.initForSystemServer(context);
     AnimationPolicy.registerShellRecents(context, worker);
@@ -648,7 +652,7 @@ final class AdaptivePolicy {
 
             @Override
             public void onDisplayChanged(int displayId) {
-              if (displayId == Display.DEFAULT_DISPLAY) scheduleDisplayRecompute();
+              if (displayId == Display.DEFAULT_DISPLAY) scheduleStateRecompute();
             }
           },
           worker);
@@ -657,17 +661,25 @@ final class AdaptivePolicy {
     }
   }
 
-  // Display notifications are invalidations, not state snapshots. Read the latest
-  // state once for a burst of queued notifications, without adding a timer.
-  private static final Runnable displayRecompute = () -> {
-    DISPLAY_RECOMPUTE_POSTED.set(false);
+  // Display, OEM mode and fallback shade notifications are invalidations, not
+  // state snapshots. Share one immediate worker callback for a queued burst.
+  // Clear before reading state so changes during recompute enqueue another pass.
+  // Keep lifecycle events, camera changes, configuration reapply and deadlines separate.
+  private static final Runnable stateRecompute = () -> {
+    STATE_RECOMPUTE_POSTED.set(false);
+    stateRecomputeRuns++;
     recompute();
   };
 
-  private static void scheduleDisplayRecompute() {
+  private static void scheduleStateRecompute() {
     Handler h = worker;
-    if (h == null || !DISPLAY_RECOMPUTE_POSTED.compareAndSet(false, true)) return;
-    if (!h.post(displayRecompute)) DISPLAY_RECOMPUTE_POSTED.set(false);
+    if (h == null) return;
+    stateRecomputeRequests.incrementAndGet();
+    if (!STATE_RECOMPUTE_POSTED.compareAndSet(false, true)) {
+      stateRecomputeCoalesced.incrementAndGet();
+      return;
+    }
+    if (!h.post(stateRecompute)) STATE_RECOMPUTE_POSTED.set(false);
   }
 
   private static void enqueue(Scene s) {
@@ -1373,7 +1385,9 @@ final class AdaptivePolicy {
   private static String diagnosticSnapshot() {
     return loadedBuildInfo() + ",processId=" + android.os.Process.myPid()
         + ",wakeTimer={posts=" + wakeTimerPosts + ";reuses=" + wakeTimerReuses
-        + ";cancels=" + wakeTimerCancels + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
+        + ";cancels=" + wakeTimerCancels + "},stateRecompute={requests=" + stateRecomputeRequests.get()
+        + ";coalesced=" + stateRecomputeCoalesced.get() + ";runs=" + stateRecomputeRuns
+        + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
         + ready
         + ",voteHook="
         + voteHook

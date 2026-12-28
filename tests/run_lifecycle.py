@@ -40,7 +40,7 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 files['com/ltpoxcos/RefreshModePolicy.java']='package com.ltpoxcos;final class RefreshModePolicy {static void sync(android.content.Context c,boolean enabled){}}'
 files['android/os/Handler.java']=files['android/os/Handler.java'].replace('public void until(long time)', 'public void removeCallbacks(Runnable r){for(ArrayList<Runnable> list:tasks.values())list.removeIf(x->x==r);tasks.entrySet().removeIf(e->e.getValue().isEmpty());}public void until(long time)')
 files['android/view/Display.java']='package android.view; public class Display {public static final int DEFAULT_DISPLAY=0,STATE_OFF=1,STATE_ON=2,STATE_DOZE=3,STATE_DOZE_SUSPEND=4;private int state=STATE_ON;public int getState(){return state;}public void setState(int value){state=value;}public Mode getMode(){return new Mode();}public static class Mode {private float rate;public Mode(){this(165f);}public Mode(float r){rate=r;}public float getRefreshRate(){return rate;}}}'
-files['android/hardware/display/DisplayManager.java']='package android.hardware.display; public class DisplayManager {private final android.view.Display display=new android.view.Display();public interface DisplayListener {void onDisplayAdded(int id);void onDisplayRemoved(int id);void onDisplayChanged(int id);}public void registerDisplayListener(DisplayListener listener,android.os.Handler handler){}public android.view.Display getDisplay(int i){return display;}}'
+files['android/hardware/display/DisplayManager.java']='package android.hardware.display; public class DisplayManager {private final android.view.Display display=new android.view.Display();public interface DisplayListener {void onDisplayAdded(int id);void onDisplayRemoved(int id);void onDisplayChanged(int id);}public static DisplayListener registeredListener;public void registerDisplayListener(DisplayListener listener,android.os.Handler handler){registeredListener=listener;}public android.view.Display getDisplay(int i){return display;}}'
 files['android/content/Intent.java']=files['android/content/Intent.java'].replace('public class Intent {','public class Intent {public static final String ACTION_MAIN="android.intent.action.MAIN",CATEGORY_HOME="android.intent.category.HOME";public Intent addCategory(String category){return this;}')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('static int hz=165;', 'static int hz=165,lockHz=0,cameraHz=0,shadeHz=0,launcherHz=0,animationHz=90;').replace('static int rate(){return hz;}', 'static int lockRate(){return lockHz;}static int cameraRate(){return cameraHz;}static int shadeRate(){return shadeHz;}static int launcherRate(){return launcherHz;}static int rate(){return hz;}')
 files['android/app/AppOpsManager.java']='package android.app;public class AppOpsManager {public static final String OPSTR_CAMERA="android:camera";public interface OnOpActiveChangedListener {void onOpActiveChanged(String op,int uid,String packageName,boolean active);}public static OnOpActiveChangedListener listener;public void startWatchingActive(String[] ops,java.util.concurrent.Executor executor,OnOpActiveChangedListener callback){listener=callback;}}'
@@ -96,7 +96,7 @@ files['com/ltpoxcos/LifecycleTest.java']=files['com/ltpoxcos/LifecycleTest.java'
 
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
     'static void listen(Runnable r)',
-    'static void listenShade(Runnable r){}static void listenLoadStatus(Runnable r){}static int loadCount;static String fault="none";static String loadStatus(){return "loads:"+loadCount+",fault:"+fault;}static String loadFault(){return fault;}static void listen(Runnable r)')
+    'static Runnable shadeListener;static void listenShade(Runnable r){shadeListener=r;}static void listenLoadStatus(Runnable r){}static int loadCount;static String fault="none";static String loadStatus(){return "loads:"+loadCount+",fault:"+fault;}static String loadFault(){return fault;}static void listen(Runnable r)')
 files['com/android/server/display/mode/DisplayModeDirector.java']=files['com/android/server/display/mode/DisplayModeDirector.java'].replace(
     'public Object getDesiredDisplayModeSpecs(int id){return null;}',
     'public Object desiredSpecs;public Object getDesiredDisplayModeSpecs(int id){return desiredSpecs;}')
@@ -135,6 +135,7 @@ actual.append(repo/"tests/Exp3Test.java")
 actual.append(repo/"tests/Exp4Test.java")
 actual.append(repo/"tests/AppPolicyTest.java")
 actual.append(repo/"tests/FocusSceneTest.java")
+actual.append(repo/"tests/StateRecomputeTest.java")
 actual.append(repo/"tests/SystemVersionTest.java")
 actual.append(repo/"tests/BatteryDisplayPolicyTest.java")
 out.mkdir(exist_ok=True)
@@ -155,6 +156,8 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AppPolicyTest"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.FocusSceneTest"],check=True)
+
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.StateRecomputeTest"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.SystemVersionTest"],check=True)
 
