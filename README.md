@@ -58,7 +58,7 @@ Presets retain adaptive idle. Manual edits switch to Custom; **Save Current** st
 AOD has an independent master switch and supports the following controls where available:
 
 - Full-screen and all-day AOD, wallpaper backdrop and status bar visibility.
-- Tap gestures and lift-to-show behavior.
+- Tap gestures and lift-to-show behavior. Two-stage tap wake requires the system **Double-tap to wake** setting to be disabled so the native wake gesture does not bypass AOD.
 - Fixed and initial brightness (10–300%, in 10% steps; 100% = native value 80), plus running brightness multiplier.
 - Battery-percentage-only status display.
 

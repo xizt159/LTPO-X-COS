@@ -18,7 +18,7 @@ public final class Exp3Test {
   Config.ready=true;Config.fire();
   long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
   while(!android.content.ContentResolver.reports.containsKey("aod")&&System.nanoTime()<until)Thread.sleep(20);
-  yes(android.content.ContentResolver.reports.getOrDefault("aod","").contains("aodDiagnostics=3"));
+  yes(android.content.ContentResolver.reports.getOrDefault("aod","").contains("aodDiagnostics=4"));
   AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(20,false)==0);yes(AodTapSequence.tap(160,false)==1);yes(AodTapSequence.tap(165,true)==1);yes(AodTapSequence.tap(400,true)==2);yes(AodTapSequence.tap(410,true)==0);AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(751,false)==0);yes(AodTapSequence.tap(951,false)==1);
   // Exact native AOD event times from the OxygenOS diagnostic export.
   AodTapSequence.clear();yes(AodTapSequence.tap(71744,false)==0);yes(AodTapSequence.tap(72395,false)==1);
@@ -32,21 +32,18 @@ public final class Exp3Test {
   PowerManager.interactive=false;Config.flags.put("hide_wallpaper",false);Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);call(behind,"setViewAlpha",new Class<?>[]{float.class},.2f);yes(behind.alpha==.2f);
   PanoramicStatusPolicy.install(Exp3Test.class.getClassLoader());yes(AodPolicy.featureBindingStatus().contains("panoramic-status=bound:1/1"));com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl bar=new com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl();yes(!(Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));yes(bar.calls==0);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},false));yes(bar.calls==1);Config.flags.put("panoramic",false);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));Config.flags.put("panoramic",true);com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.panoramic=false;yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.panoramic=true;
   AodTapSequence.clear();AodPolicy.install(Exp3Test.class.getClassLoader(),"com.android.systemui");yes(AodPolicy.featureBindingStatus().contains("tap-callback=bound:"));yes(AodPolicy.featureBindingStatus().contains("tap-double-click=bound:1/1"));Config.flags.put("block_tap",true);PowerManager.interactive=false;PowerManager.wakes=0;com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=false;
-  yes(AodPolicy.featureBindingStatus().contains("tap-native-double-observer=bound:1/1"));
+  yes(!AodPolicy.featureBindingStatus().contains("tap-native-double-observer"));
   com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener nativeDouble=new com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener();
   SystemClock.now=9800;
   yes((Boolean)call(nativeDouble,"onDoubleTap",new Class<?>[]{android.view.MotionEvent.class},new android.view.MotionEvent(1)));
   yes(nativeDouble.calls==1&&PowerManager.wakes==0);
-  yes(android.util.Log.last.contains("decision=native-double-tap-observed")&&android.util.Log.last.contains("showing=0"));
-  yes(AodDiagnostics.appendTapTrace("hook-status").contains("decision=native-double-tap-observed"));
   Config.flags.put("block_tap",false);
-  String previousTrace=android.util.Log.last;
   yes((Boolean)call(nativeDouble,"onDoubleTap",new Class<?>[]{android.view.MotionEvent.class},new android.view.MotionEvent(1)));
-  yes(nativeDouble.calls==2&&android.util.Log.last.equals(previousTrace));
+  yes(nativeDouble.calls==2);
   Config.flags.put("block_tap",true);
 
 
-  com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback taps=new com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback();Class<?>[] types={com.android.systemui.keyguard.OplusBlackScreenGestureEvent.class};Object event=new com.android.systemui.keyguard.OplusBlackScreenGestureEvent();SystemClock.now=10000;call(taps,"onClick",types,event);yes(taps.calls==0&&PowerManager.wakes==0);yes(android.util.Log.last.contains("decision=block")&&android.util.Log.last.contains("consumed=true"));SystemClock.now=10160;call(taps,"onClick",types,event);yes(taps.calls==1&&PowerManager.wakes==0);
+  com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback taps=new com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback();Class<?>[] types={com.android.systemui.keyguard.OplusBlackScreenGestureEvent.class};Object event=new com.android.systemui.keyguard.OplusBlackScreenGestureEvent();SystemClock.now=10000;call(taps,"onClick",types,event);yes(taps.calls==0&&PowerManager.wakes==0);SystemClock.now=10160;call(taps,"onClick",types,event);yes(taps.calls==1&&PowerManager.wakes==0);
   com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=true;SystemClock.now=10165;call(taps,"onClick",types,event);yes(PowerManager.wakes==0);SystemClock.now=10400;call(taps,"onClick",types,event);yes(PowerManager.wakes==1&&PowerManager.interactive);
   PowerManager.interactive=false;com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE.proximityNear=true;SystemClock.now=10800;call(taps,"onClick",types,event);yes(PowerManager.wakes==1);com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE.proximityNear=false;
   Config.flags.put("block_tap",false);SystemClock.now=11000;call(taps,"onClick",types,event);yes(taps.calls==2);
@@ -56,7 +53,7 @@ public final class Exp3Test {
   Class<?>[] motionTypes={android.view.MotionEvent.class};
   SystemClock.now=20000;call(taps,"onClick",types,event);yes(taps.calls==originalClicks);
   SystemClock.now=20305;yes((Boolean)call(nativeDouble,"onSingleTapConfirmed",motionTypes,new android.view.MotionEvent(1)));
-  yes(nativeDouble.calls==originalKeyguardCalls&&android.util.Log.last.contains("keyguard-confirmed-block"));
+  yes(nativeDouble.calls==originalKeyguardCalls);
   SystemClock.now=20651;call(taps,"onClick",types,event);yes(taps.calls==originalClicks+1&&PowerManager.wakes==0);
   com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=true;
   SystemClock.now=20956;yes((Boolean)call(nativeDouble,"onSingleTapConfirmed",motionTypes,new android.view.MotionEvent(1)));yes(PowerManager.wakes==0);
@@ -86,15 +83,10 @@ public final class Exp3Test {
    }
   };
   AodPolicy.install(missingTapCallbacks,"com.android.systemui");yes(AodPolicy.featureBindingStatus().contains("tap-callback=not-found"));
-  for(int i=0;i<20;i++)AodDiagnostics.record(Config.context(),"test-tap-"+i+" "+"x".repeat(300));
-  String trace=AodDiagnostics.appendTapTrace("z".repeat(4096));
-  yes(trace.length()<=4096&&trace.contains("test-tap-19 ")&&!trace.contains("test-tap-11 "));
-  yes(trace.split("test-tap-", -1).length-1==8);
-  until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
-  while(!android.content.ContentResolver.reports.getOrDefault("systemui","").contains("test-tap-19 ")&&System.nanoTime()<until)Thread.sleep(20);
+  until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+  while(!android.content.ContentResolver.reports.containsKey("systemui")&&System.nanoTime()<until)Thread.sleep(20);
   String exported=android.content.ContentResolver.reports.getOrDefault("systemui","");
-  yes(exported.contains("aodDiagnostics=3")&&exported.contains("test-tap-19 ")&&exported.length()<=4096);
-
+  yes(exported.contains("aodDiagnostics=4")&&exported.contains("tap-callback=")&&!exported.contains("tapTraceCount"));
   System.out.println("PASS "+checks+" exp3 live-SF-duplicate/opaque-backdrop/LuckyTool-path/two-stage-tap assertions");
  }
 }

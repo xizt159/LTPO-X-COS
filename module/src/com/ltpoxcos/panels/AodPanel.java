@@ -52,7 +52,7 @@ final class AodPanel {
           l,
           "block_tap",
           "Two-stage tap wake",
-          "Double-tap to reveal AOD, then tap once to open the lock screen",
+          "Double-tap to reveal AOD, then tap once to open the lock screen. Turn off the system Double-tap to wake setting.",
           "aod");
       ui.toggle(
           l,
@@ -88,7 +88,7 @@ final class AodPanel {
           l,
           "running_brightness",
           "Adjust running brightness",
-          "Scale normalized Android 17 values once, without multiplying forwarded calls twice",
+          "Adjust native AOD brightness while it is visible",
           "aod");
       slider(l, "multiplier", "Brightness multiplier", 100, 25, 300, "%");
     }

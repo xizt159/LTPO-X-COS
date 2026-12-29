@@ -10,19 +10,9 @@ final class AodPolicy {
       Collections.synchronizedMap(new WeakHashMap<>());
   private static final android.os.Handler MAIN =
       new android.os.Handler(android.os.Looper.getMainLooper());
-  private static final ThreadLocal<Initial> INITIAL = new ThreadLocal<>();
   private static volatile int hookAttempts, hooksInstalled, hookFailures;
   private static volatile String lastHookFailure = "none";
   private static final Map<String, String> FEATURE_BINDINGS = new LinkedHashMap<>();
-
-  private static final class Initial {
-    final int level;
-    final long at = android.os.SystemClock.elapsedRealtime();
-
-    Initial(int n) {
-      level = n;
-    }
-  }
 
   static void install(ClassLoader cl, String pkg) {
     if ("com.oplus.aod".equals(pkg)) {
@@ -73,58 +63,7 @@ final class AodPolicy {
                     applySupport(o);
                   }
                 }));
-    hook(
-        cl,
-        "com.oplus.systemui.aod.OplusDozeServiceExImpl",
-        "setBrightnessBeforeDozing",
-        int.class,
-        new Class<?>[0],
-        new XC_MethodHook() {
-          @Override
-          protected void afterHookedMethod(MethodHookParam p) {
-            if (p.getThrowable() == null && p.getResult() instanceof Integer) {
-              int nativeValue = (Integer) p.getResult();
-              if (Config.aod("fixed_brightness")) {
-                p.setResult(
-                    AodValues.fixedInitial(nativeValue, Config.number("fixed", 80, 2, 255)));
-                return;
-              }
-              if (!Config.aod(nativeValue < 40 ? "initial_dark" : "initial_bright")) return;
-              int n =
-                  AodValues.initial(
-                      nativeValue,
-                      Config.number("dark", 80, 1, 255),
-                      Config.number("bright", 160, 1, 255));
-              p.setResult(n);
-              INITIAL.set(new Initial(n));
-            }
-          }
-        });
-    // One terminal path only, so fallback/forwarding cannot multiply brightness twice.
-    hook(
-        cl,
-        "com.android.systemui.doze.DozeService",
-        "setDozeScreenBrightness",
-        void.class,
-        new Class<?>[] {float.class},
-        new XC_MethodHook() {
-          @Override
-          protected void beforeHookedMethod(MethodHookParam p) {
-            Initial token = INITIAL.get();
-            INITIAL.remove();
-            float value = (Float) p.args[0];
-            boolean initial =
-                token != null
-                    && android.os.SystemClock.elapsedRealtime() - token.at < 1000
-                    && Math.abs(value - (token.level - 1) / 254f) < .005f;
-            if (Config.aod("fixed_brightness")) {
-              p.args[0] = AodValues.fixed(value, Config.number("fixed", 80, 2, 255));
-              return;
-            }
-            if (!initial && Config.aod("running_brightness"))
-              p.args[0] = AodValues.scale(value, Config.number("multiplier", 100, 25, 300));
-          }
-        });
+    AodBrightnessPolicy.install(cl);
     hook(
         cl,
         "com.oplus.systemui.aod.aodclock.off.AodUpdateManager",
@@ -222,42 +161,7 @@ final class AodPolicy {
         });
     recordFeatureBinding(
         "tap-double-click", doubleTapInstalled ? "bound:1/1" : "hook-failed");
-    observeNativeDoubleTap(cl);
     logHookStatus(pkg);
-  }
-
-  // Optional diagnostic adapter. A missing declaration is not a failed required hook.
-  private static void observeNativeDoubleTap(ClassLoader cl) {
-    String status;
-    try {
-      Class<?> listener =
-          Class.forName(
-              "com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener",
-              false, cl);
-      Method method = listener.getDeclaredMethod("onDoubleTap", android.view.MotionEvent.class);
-      if (method.getReturnType() != boolean.class) {
-        status = "signature-not-found";
-      } else {
-        status =
-            XposedBridge.hookMethod(
-                        method,
-                        new XC_MethodHook() {
-                          @Override
-                          protected void beforeHookedMethod(MethodHookParam p) {
-                            AodTapPolicy.observeNativeDoubleTap(
-                                p.thisObject, (android.view.MotionEvent) p.args[0]);
-                          }
-                        })
-                    != null
-                ? "bound:1/1"
-                : "hook-failed";
-      }
-    } catch (ClassNotFoundException | NoSuchMethodException unavailable) {
-      status = "not-declared";
-    } catch (Throwable error) {
-      status = "adapter-error:" + error.getClass().getSimpleName();
-    }
-    recordFeatureBinding("tap-native-double-observer", status);
   }
 
   static String hookStatus() {
@@ -340,7 +244,7 @@ final class AodPolicy {
     }
   }
 
-  private static boolean hook(
+  static boolean hook(
       ClassLoader cl,
       String type,
       String name,
