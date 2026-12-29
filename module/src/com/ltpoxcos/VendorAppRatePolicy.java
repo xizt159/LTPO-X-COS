@@ -31,7 +31,7 @@ final class VendorAppRatePolicy {
 
   static synchronized void update(String packageName, int rateId) {
     String nextPackage =
-        AppProfiles.packageName(packageName) && rateId > 0 ? packageName : "";
+        rateId > 0 && AppProfiles.packageName(packageName) ? packageName : "";
     int nextRate = nextPackage.isEmpty() ? 0 : rateId;
     boolean changed =
         !nextPackage.equals(requestedPackage) || nextRate != requestedRate;

@@ -82,6 +82,14 @@ def main():
         [sys.executable, str(root / "tests" / "dock_touch_check.py"), str(output / "dock-touch")],
         check=True,
     )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "rate_choice_dialog_check.py"), str(output / "rate-dialog")],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "panel_sections_check.py"), str(output / "panel-sections")],
+        check=True,
+    )
 
 
 if __name__ == "__main__":

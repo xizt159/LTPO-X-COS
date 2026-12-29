@@ -14,7 +14,7 @@
 - Native notification shade detection, with accessibility retained as an optional compatibility fallback.
 - AOD fixed and initial brightness controls now use a shared 10–300% scale with 10% steps and display the native value.
 - Refined adaptive idle and passive-video handling, configuration loading and refresh-rate policy updates.
-- Refined the interface with clearer section headings, inline short hints and consistent information layouts.
+- Refined the interface with clearer section headings, inline short hints and consistent information layouts. Renamed the Diagnostics tab to Monitoring, moved Show refresh rate there, and aligned diagnostic sections and actions with the Profile card. Grouped related display and AOD settings and marked the experimental 144 Hz idle path and notification shade accessibility fallback.
 
 ### Fixed
 

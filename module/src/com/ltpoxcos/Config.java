@@ -43,6 +43,9 @@ final class Config {
     true, true, true, true, true, true, true, false, false, false, false, true, true, true,
     true, false, false, false, false, false, false, false, true, false, true, true, false
   };
+  // Bundle.getBoolean evaluates its default argument even for a saved value.
+  // Index the existing defaults once to avoid scanning KEYS on hot hook paths.
+  private static final Map<String, Boolean> DEFAULT_BY_KEY = createDefaultLookup();
   private static volatile Bundle values = new Bundle();
   private static volatile Map<String, AppProfiles.Rule> profiles = Collections.emptyMap();
   private static volatile Context context;
@@ -93,9 +96,14 @@ final class Config {
   private static final List<Runnable> loadStatusListeners = new ArrayList<>();
   private static final Object LOAD_LOCK = new Object();
 
+  private static Map<String, Boolean> createDefaultLookup() {
+    Map<String, Boolean> defaults = new HashMap<>(KEYS.length * 2);
+    for (int i = 0; i < KEYS.length; i++) defaults.putIfAbsent(KEYS[i], DEFAULTS[i]);
+    return Collections.unmodifiableMap(defaults);
+  }
+
   static boolean defaultOn(String key) {
-    for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return DEFAULTS[i];
-    return false;
+    return Boolean.TRUE.equals(DEFAULT_BY_KEY.get(key));
   }
 
   static boolean on(String key) {

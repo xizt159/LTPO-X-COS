@@ -2,7 +2,6 @@ package com.ltpoxcos;
 
 import android.graphics.Region;
 import java.lang.reflect.Method;
-import java.util.function.Supplier;
 
 /* JADX INFO: loaded from: classes.dex */
 final class ImeTouch {
