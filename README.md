@@ -62,9 +62,9 @@ AOD has an independent master switch and supports the following controls where a
 - Fixed and initial brightness (10–300%, in 10% steps; 100% = native value 80), plus running brightness multiplier.
 - Battery-percentage-only status display.
 
-### Diagnostics
+### Monitoring
 
-View rate limits, active policies, hook status and loaded build information without root. Use **Refresh** to reload stored reports or **Export** to save a timestamped TXT file. The interface supports Material You colors on Android 12 and newer.
+Use **Show refresh rate** to toggle Android’s refresh-rate overlay (requires root). In the **Diagnostics** card, view rate limits, active policies, hook status and loaded build information without root. Use **Refresh** to reload stored reports or **Export** to save a timestamped TXT file. The interface supports Material You colors on Android 12 and newer.
 
 ## Installation
 

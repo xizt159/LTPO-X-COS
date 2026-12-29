@@ -27,6 +27,8 @@ public final class MainActivity extends Activity {
   private static final ReapplyCooldown REAPPLY_COOLDOWN = new ReapplyCooldown();
   private boolean restarting;
   View reapplyButton;
+  private DisplayPanel display;
+  private AodPanel aod;
   private DiagnosticsPanel diagnostics;
   private ProfilesPanel profiles;
   private Switch refreshRateOverlaySwitch;
@@ -326,6 +328,8 @@ public final class MainActivity extends Activity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     if (b != null) pendingDiagnosticsExport = b.getString("pendingDiagnosticsExport");
+    display = new DisplayPanel(this);
+    aod = new AodPanel(this);
     diagnostics = new DiagnosticsPanel(this, b);
     profiles = new ProfilesPanel(this);
     if (b != null) {
@@ -615,7 +619,7 @@ public final class MainActivity extends Activity {
       item.setSelected(tab == i);
       item.setContentDescription(
           (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display"
-              : i == 2 ? "Diagnostics" : "Profile")
+              : i == 2 ? "Monitoring" : "Profile")
               + (tab == i ? ", selected" : ""));
       ImageView icon = new ImageView(this);
       icon.setImageDrawable(new NavigationIcon(i, tab == i ? colors.onAccent : muted));
@@ -634,7 +638,7 @@ public final class MainActivity extends Activity {
         iconFrame.addView(profileDot, dotParams);
       }
       TextView label =
-          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Diagnostics" : "Profile", 12,
+          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Monitoring" : "Profile", 12,
               tab == i ? ink : muted);
       label.setGravity(Gravity.CENTER);
       label.setSingleLine(true);
@@ -686,9 +690,9 @@ public final class MainActivity extends Activity {
     profiles.clear();
     lastSettingGroup = null;
     lastSettingCard = null;
-    if (tab == 0) new DisplayPanel(this).buildView();
-    else if (tab == 1) new AodPanel(this).buildView();
-    else if (tab == 2) diagnostics.buildView(body);
+    if (tab == 0) display.buildView();
+    else if (tab == 1) aod.buildView();
+    else if (tab == 2) diagnostics.buildView();
     else profiles.buildView();
     currentBody.removeAllViews();
     while (nextBody.getChildCount() > 0) {
@@ -744,13 +748,7 @@ public final class MainActivity extends Activity {
   }
 
   LinearLayout addSettingCard(LinearLayout group) {
-    if (group.getChildCount() > 1) {
-      View divider = new View(this);
-      divider.setBackgroundColor(dividerColor);
-      LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
-      dividerParams.setMargins(dp(8), dp(4), dp(8), dp(4));
-      group.addView(divider, dividerParams);
-    }
+    if (group.getChildCount() > 1) ScreenLayout.addDivider(group, dividerColor);
     LinearLayout settingCard = vertical();
     group.addView(settingCard, new LinearLayout.LayoutParams(-1, -2));
     lastSettingGroup = group;

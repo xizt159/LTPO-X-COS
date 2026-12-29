@@ -91,6 +91,15 @@ final class ScreenLayout {
     return heading;
   }
 
+  static void addDivider(LinearLayout parent, int color) {
+    Context context = parent.getContext();
+    View line = new View(context);
+    line.setBackgroundColor(color);
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(context, 1));
+    params.setMargins(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4));
+    parent.addView(line, params);
+  }
+
   static LinearLayout.LayoutParams cardParams(Context context, boolean last) {
     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
     params.setMargins(0, 0, 0, dp(context, last ? LAST_CARD_SPACING_DP : CARD_SPACING_DP));

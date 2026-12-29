@@ -50,7 +50,7 @@ final class DisplayPanel {
       ui.info(
           l,
           "App, surface, launcher, and animation rates can override this default."
-              + " System limits may reduce refresh. See Diagnostics for rate status."
+              + " System limits may reduce refresh. See Monitoring for rate status."
               + " Idle minimum: 1 Hz at 60/90/120 Hz; enable “144 → 120 while idle”"
               + " for 1 Hz at 144 Hz. At 165 Hz, the idle floor depends on firmware"
               + " (about 33–55 Hz).");
@@ -150,9 +150,8 @@ final class DisplayPanel {
               + " ceiling",
           "refresh");
     }
-    l = ui.group("Developer Options");
-    ui.refreshRateOverlayToggle(l);
     if (enabled) {
+      l = ui.group("Experimental");
       ui.toggle(
           l,
           "gate144",
@@ -164,7 +163,6 @@ final class DisplayPanel {
           "Switch only after static content and no input. No 120 Hz panel commands are copied into"
               + " the 144 Hz timing. Device testing is required.");
     }
-    ui.syncRefreshRateOverlayState();
   }
 
 }

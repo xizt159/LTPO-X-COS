@@ -2,7 +2,6 @@ package com.ltpoxcos;
 
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -64,7 +63,7 @@ final class ProfilesPanel {
     TextView explanation = ScreenLayout.info(ui,
         "Built-in profiles preserve independent settings. Custom restores your saved settings.", ui.muted, ui.accent);
     profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
-    divider(profileCard);
+    ScreenLayout.addDivider(profileCard, ui.colors.divider);
     for (int row = 0; row < 2; row++) {
       LinearLayout pair = new LinearLayout(ui);
       for (int col = 0; col < 2; col++) {
@@ -96,7 +95,7 @@ final class ProfilesPanel {
       }
       profileCard.addView(pair, new LinearLayout.LayoutParams(-1, -2));
     }
-    divider(profileCard);
+    ScreenLayout.addDivider(profileCard, ui.colors.divider);
     boolean pending = !selected.equals(active);
     Bundle changes = unsaved ? preview("profile_changes", null) : new Bundle();
     boolean missing = changes.getBoolean("baseline_missing", false);
@@ -112,17 +111,17 @@ final class ProfilesPanel {
         String oldValue = changeValue(before, key), newValue = changeValue(after, key);
         if (!oldValue.equals(newValue)) detail(key, oldValue, newValue);
       }
-      divider(profileCard);
+      ScreenLayout.addDivider(profileCard, ui.colors.divider);
     } else if (!pending && missing) {
       profileCard.addView(ui.text("Save your current settings to create a Custom profile.", 13, ui.muted));
     }
     LinearLayout actions = new LinearLayout(ui);
-    action(actions, pending ? "Discard" : "Revert", pending || (unsaved && !missing), false, () -> {
+    CardActionButton.add(ui, actions, pending ? "Discard" : "Revert", pending || (unsaved && !missing), false, v -> {
       if (pending) { selected = active; expanded = false; refresh(); }
       else ui.revertActiveProfile();
     });
-    action(actions, pending ? "Apply Profile" : active.equals("custom") ? "Apply" : "Save as Custom",
-        pending || unsaved, true, () -> {
+    CardActionButton.add(ui, actions, pending ? "Apply Profile" : active.equals("custom") ? "Apply" : "Save as Custom",
+        pending || unsaved, true, v -> {
           if (pending) ui.selectProfile(selected);
           else ui.saveCurrentProfile();
         });
@@ -131,7 +130,7 @@ final class ProfilesPanel {
 
   private void changeHeader(int count, boolean open, Runnable toggle) {
     TextView header = ScreenLayout.cardHeading(ui, "", ui.accent);
-    DiagnosticsPanel.collapseHeading(ui, header, "⚠  Unsaved changes (" + count + ")", open, ui.muted);
+    CollapsibleHeading.updateWarning(ui, header, "Unsaved changes (" + count + ")", open, ui.muted);
     header.setBackground(ScreenLayout.ripple(ui, android.graphics.Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
     header.setOnClickListener(v -> toggle.run());
     profileCard.addView(header, new LinearLayout.LayoutParams(-1, -2));
@@ -143,34 +142,10 @@ final class ProfilesPanel {
     return b;
   }
 
-  private void divider(LinearLayout parent) {
-    View line = new View(ui);
-    line.setBackgroundColor(ui.colors.divider);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.dp(1));
-    lp.setMargins(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
-    parent.addView(line, lp);
-  }
-
   private void detail(String key, String before, String after) {
     TextView line = ui.text(changeLabel(key) + ":  " + before + (before.equals(after) ? "" : "  →  " + after), 13, before.equals(after) ? ui.muted : ui.ink);
     line.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
     profileCard.addView(line);
-  }
-
-  private void action(LinearLayout parent, String label, boolean enabled, boolean primary, Runnable callback) {
-    boolean filled = enabled && primary;
-    TextView button = ui.text(label, 14, filled ? ui.colors.onAccent : ui.ink);
-    button.setGravity(Gravity.CENTER);
-    button.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
-    button.setBackground(filled ? ui.ripple(ui.accent, 16)
-        : ui.outlinedRipple(ui.card, 14, ui.colors.divider));
-    button.setEnabled(enabled);
-    button.setAlpha(enabled ? 1f : .45f);
-    button.setOnClickListener(v -> callback.run());
-    LinearLayout.LayoutParams lp = parent.getOrientation() == LinearLayout.HORIZONTAL
-        ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
-    parent.addView(button, lp);
   }
 
   private String changeLabel(String key) {
