@@ -9,6 +9,16 @@ public final class Exp3Test {
  static Handler main(Class<?> c)throws Exception{Field f=c.getDeclaredField("MAIN");f.setAccessible(true);return (Handler)f.get(null);}
  public static void main(String[]args)throws Exception{
   String dump=Files.readString(Path.of(args[0]));RootFrame a=RootFrame.parse(dump,"com.android.settings",12637);yes(a!=null&&a.id==1476&&a.frame==357);yes(RootFrame.parse(dump.replaceFirst("frame=357","frame=358"),"com.android.settings",12637)==null);yes(RootFrame.parse(dump.replaceFirst("\\[1476\\]","[1477]"),"com.android.settings",12637)==null);
+  // Initial status must survive package hook installation before Application.attach.
+  Config.ready=false;Config.contextAvailable=false;
+  AodDiagnostics.publishWhenReady("aod");
+  yes(!android.content.ContentResolver.reports.containsKey("aod"));
+  Config.contextAvailable=true;Config.fire();
+  yes(!android.content.ContentResolver.reports.containsKey("aod"));
+  Config.ready=true;Config.fire();
+  long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+  while(!android.content.ContentResolver.reports.containsKey("aod")&&System.nanoTime()<until)Thread.sleep(20);
+  yes(android.content.ContentResolver.reports.getOrDefault("aod","").contains("aodDiagnostics=2"));
   AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(20,false)==0);yes(AodTapSequence.tap(160,false)==1);yes(AodTapSequence.tap(165,true)==1);yes(AodTapSequence.tap(400,true)==2);yes(AodTapSequence.tap(410,true)==0);AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(600,false)==0);yes(AodTapSequence.tap(800,false)==1);
   AodBackdropPolicy.install(Exp3Test.class.getClassLoader());yes(AodPolicy.featureBindingStatus().contains("backdrop=bound:3/3"));Config.flags.put("aod",true);Config.flags.put("hide_wallpaper",true);PowerManager.interactive=false;
   com.android.systemui.scrim.ScrimView behind=new com.android.systemui.scrim.ScrimView();call(behind,"setViewAlpha",new Class<?>[]{float.class},.1f);call(behind,"setTint",new Class<?>[]{int.class},123);yes(behind.alpha==1f);yes(behind.tint==0xff000000);android.graphics.Canvas canvas=new android.graphics.Canvas();call(behind,"onDraw",new Class<?>[]{android.graphics.Canvas.class},canvas);yes(canvas.color==0xff000000&&behind.draws==0);
@@ -24,6 +34,7 @@ public final class Exp3Test {
   yes((Boolean)call(nativeDouble,"onDoubleTap",new Class<?>[]{android.view.MotionEvent.class},new android.view.MotionEvent(1)));
   yes(nativeDouble.calls==1&&PowerManager.wakes==0);
   yes(android.util.Log.last.contains("decision=native-double-tap-observed")&&android.util.Log.last.contains("showing=0"));
+  yes(AodDiagnostics.appendTapTrace("hook-status").contains("decision=native-double-tap-observed"));
   Config.flags.put("block_tap",false);
   String previousTrace=android.util.Log.last;
   yes((Boolean)call(nativeDouble,"onDoubleTap",new Class<?>[]{android.view.MotionEvent.class},new android.view.MotionEvent(1)));
@@ -49,6 +60,15 @@ public final class Exp3Test {
    }
   };
   AodPolicy.install(missingTapCallbacks,"com.android.systemui");yes(AodPolicy.featureBindingStatus().contains("tap-callback=not-found"));
+  for(int i=0;i<20;i++)AodDiagnostics.record(Config.context(),"test-tap-"+i+" "+"x".repeat(300));
+  String trace=AodDiagnostics.appendTapTrace("z".repeat(4096));
+  yes(trace.length()<=4096&&trace.contains("test-tap-19 ")&&!trace.contains("test-tap-11 "));
+  yes(trace.split("test-tap-", -1).length-1==8);
+  until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
+  while(!android.content.ContentResolver.reports.getOrDefault("systemui","").contains("test-tap-19 ")&&System.nanoTime()<until)Thread.sleep(20);
+  String exported=android.content.ContentResolver.reports.getOrDefault("systemui","");
+  yes(exported.contains("aodDiagnostics=2")&&exported.contains("test-tap-19 ")&&exported.length()<=4096);
+
   System.out.println("PASS "+checks+" exp3 live-SF-duplicate/opaque-backdrop/LuckyTool-path/two-stage-tap assertions");
  }
 }

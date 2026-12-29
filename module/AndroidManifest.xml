@@ -6,6 +6,8 @@
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
 
     <queries>
+        <package android:name="com.android.systemui" />
+        <package android:name="com.oplus.aod" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -290,7 +290,7 @@ final class AodPolicy {
     String status = hookStatus();
     android.util.Log.i("LTPO-X-COS", "aod-hook-status pkg=" + pkg + " " + status);
     String source = "com.oplus.aod".equals(pkg) ? "aod" : "systemui";
-    MAIN.post(() -> DiagnosticsReporter.publish(Config.context(), source, status));
+    AodDiagnostics.publishWhenReady(source);
   }
 
   private static synchronized void recordHook(String type, String name, String failure) {

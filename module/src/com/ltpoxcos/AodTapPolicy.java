@@ -11,7 +11,7 @@ final class AodTapPolicy {
     Context c = AodAccess.context(owner);
     if (c == null || !AodAccess.asleep(c)) return false;
     int showing = AodAccess.showing(c);
-    if (showing < 0) return traced(owner, showing, -1, "unknown-state", false);
+    if (showing < 0) return traced(c, owner, showing, -1, "unknown-state", false);
     long time = SystemClock.uptimeMillis();
     try {
       Object stamp =
@@ -27,19 +27,19 @@ final class AodTapPolicy {
     } catch (Throwable ignored) {
     }
     int action = AodTapSequence.tap(time, showing == 1);
-    if (action == AodTapSequence.BLOCK) return traced(owner, showing, time, "block", true);
+    if (action == AodTapSequence.BLOCK) return traced(c, owner, showing, time, "block", true);
     if (action == AodTapSequence.REVEAL)
-      return traced(owner, showing, time, "reveal", showing == 1);
+      return traced(c, owner, showing, time, "reveal", showing == 1);
     if (!AodAccess.pocketClear(c))
-      return traced(owner, showing, time, "pocket-block", true);
+      return traced(c, owner, showing, time, "pocket-block", true);
     try {
       Object pm = c.getSystemService(Context.POWER_SERVICE);
       XposedHelpers.callMethod(
           pm, "wakeUp", SystemClock.uptimeMillis(), 4, "LTPO-X-COS:AOD_NEXT_TAP");
     } catch (Throwable ignored) {
-      return traced(owner, showing, time, "wake-failed", false);
+      return traced(c, owner, showing, time, "wake-failed", false);
     }
-    return traced(owner, showing, time, "wake", true);
+    return traced(c, owner, showing, time, "wake", true);
   }
 
   /** Observe the separate keyguard double-tap path; never consume it or advance the sequence. */
@@ -47,23 +47,23 @@ final class AodTapPolicy {
     if (!Config.aod("block_tap")) return;
     Context c = AodAccess.context(owner);
     if (c == null || !AodAccess.asleep(c)) return;
-    traced(owner, AodAccess.showing(c), event == null ? -1 : event.getEventTime(),
+    traced(c, owner, AodAccess.showing(c), event == null ? -1 : event.getEventTime(),
         "native-double-tap-observed", false);
   }
 
   private static boolean traced(
-      Object owner, int showing, long eventTime, String decision, boolean consumed) {
-    // Tap-driven only: no timers, provider writes, event coordinates, or interactive-screen logs.
+      Context context, Object owner, int showing, long eventTime, String decision, boolean consumed) {
+    // Tap-driven only; the existing reporter coalesces writes off the gesture thread.
     try {
-      android.util.Log.i(
-          "LTPO-X-COS",
-          "aod-tap callback="
+      String line = "aod-tap callback="
               + (owner == null ? "unknown" : owner.getClass().getName())
               + " showing=" + showing
               + " uptime=" + SystemClock.uptimeMillis()
               + " event=" + eventTime
               + " decision=" + decision
-              + " consumed=" + consumed);
+              + " consumed=" + consumed;
+      AodDiagnostics.record(context, line);
+      android.util.Log.i("LTPO-X-COS", line);
     } catch (RuntimeException ignored) {
       // Diagnostics must not change the original hook decision.
     }

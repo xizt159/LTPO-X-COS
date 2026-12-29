@@ -2,6 +2,7 @@ package com.ltpoxcos;
 
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
@@ -31,6 +32,24 @@ public final class ConfigProvider extends ContentProvider {
   };
   private android.content.SharedPreferences prefs;
   private static volatile boolean shadeOpen;
+
+  private boolean canWriteDiagnostics(String source) {
+    int uid = Binder.getCallingUid();
+    if (uid == 1000) return true;
+    String pkg =
+        "systemui".equals(source) ? "com.android.systemui"
+            : "aod".equals(source) ? "com.oplus.aod" : null;
+    if (pkg == null) return false;
+    try {
+      ApplicationInfo app = getContext().getPackageManager().getApplicationInfo(pkg, 0);
+      // OEM components may have a dedicated UID. Only their installed system package may
+      // write its own report, never a regular app or another diagnostics source.
+      return app.uid == uid
+          && (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    } catch (Exception ignored) {
+      return false;
+    }
+  }
 
   @Override
   public boolean onCreate() {
@@ -371,10 +390,10 @@ public final class ConfigProvider extends ContentProvider {
       return profileChanges();
     }
     if ("diagnostics_write".equals(method)) {
-      if (Binder.getCallingUid() != 1000)
-        throw new SecurityException("Diagnostics can only be reported by system components");
       if (!"system_server".equals(arg) && !"systemui".equals(arg) && !"aod".equals(arg))
         throw new IllegalArgumentException("Unsupported diagnostics source");
+      if (!canWriteDiagnostics(arg))
+        throw new SecurityException("Diagnostics can only be reported by their system component");
       if (extras == null) throw new IllegalArgumentException("Diagnostic status is required");
       String status = extras.getString("status", null);
       if (status == null || status.isEmpty() || status.length() > 4096)
