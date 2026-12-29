@@ -210,10 +210,10 @@ files = {
                 aod.state.putBoolean("aod", true);
                 new AodPanel(aod).buildView();
                 groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness");
-                controls(aod, "Appearance", "panoramic", "battery_only", "hide_wallpaper");
+                controls(aod, "Appearance", "panoramic", "hide_wallpaper");
                 controls(aod, "Behavior", "all_day", "dark_visible", "block_tap", "block_lift");
                 controls(aod, "Brightness", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness");
-                master(aod, "aod", "panoramic", "battery_only", "hide_wallpaper", "all_day", "dark_visible",
+                master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible",
                         "block_tap", "block_lift", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness");
                 List<SeekBar> sliders = new ArrayList<>();
                 for (Object card : aod.groups.get("Brightness").children)

@@ -15,7 +15,7 @@ final class ProfilesPanel {
   private static final String[] NAMES = {"Battery", "Balanced", "Performance", "Custom"};
   private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
   private static final String[] DESCRIPTIONS = {"Prioritize battery life", "Smooth everyday use", "Maximum responsiveness", "Your saved settings"};
-  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness", "fixed", "dark", "bright", "multiplier"};
+  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness", "fixed", "dark", "bright", "multiplier"};
 
   ProfilesPanel(MainActivity ui) {
     this.ui = ui;
@@ -170,9 +170,8 @@ final class ProfilesPanel {
       case "aod": return "AOD features";
       case "panoramic": return "Full-screen AOD";
       case "all_day": return "All-day display";
-      case "block_tap": return "AOD tap behavior";
+      case "block_tap": return "Two-stage tap wake";
       case "block_lift": return "Block lift-to-show AOD";
-      case "battery_only": return "Battery percentage only on AOD";
       case "dark_visible": return "Prevent hiding in darkness";
       case "hide_wallpaper": return "Hide AOD wallpaper";
       case "fixed_brightness": return "Fixed AOD brightness";

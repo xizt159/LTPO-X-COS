@@ -37,7 +37,7 @@ public final class Exp4Test {
   Config.flags.put("fixed_brightness",false);call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},.25f);yes(Math.abs(service.sent-.4f)<.0001f);
   Config.flags.put("aod",false);call(service,"setDozeScreenBrightness",new Class<?>[]{float.class},.25f);yes(service.sent==.25f);
   Config.flags.put("aod",true);Config.flags.put("battery_only",true);Config.flags.put("panoramic",false);com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl bar=new com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl();
-  yes(!(Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},false));
+  yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},false));
   Config.flags.put("battery_only",false);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));
   yes(AodPolicy.featureBindingStatus().contains("brightness-terminal=bound:legacy-float"));
   yes(AodBrightnessPolicy.bindTerminals(ModernService.class).equals("bound:int+named-float"));
@@ -74,6 +74,6 @@ public final class Exp4Test {
   Config.flags.put("running_brightness",true);Config.flags.put("aod",false);
   call(modern,"setDozeScreenBrightness",ints,80);yes(modern.level==80);
   call(modern,"setDozeScreenBrightnessFloat",floats,.8f);yes(modern.normalized==.8f);
-  System.out.println("PASS "+checks+" exp4 motion-only gate / fixed brightness priority and sentinels / battery-only status scope assertions");
+  System.out.println("PASS "+checks+" exp4 motion-only gate / fixed brightness priority and sentinels / retired battery flag / native status scope assertions");
  }
 }

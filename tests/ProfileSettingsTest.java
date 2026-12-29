@@ -74,9 +74,17 @@ public final class ProfileSettingsTest {
     provider.call("save_custom_profile", null, null);
     check("custom".equals(read(provider).getString("profile_baseline", "")),
         "saved Custom must be the baseline for reversion");
+    // A previous installation may still contain this retired setting in all three stores.
+    provider.getContext().prefs.edit().putBoolean("battery_only", true)
+        .putBoolean("custom_profile_battery_only", false)
+        .putBoolean("preset_baseline_battery_only", false).commit();
+    check(!read(provider).containsKey("battery_only"), "retired key must not be exposed");
+    check(!unsaved(read(provider)) && changes(provider).isEmpty(), "retired key must not dirty profiles");
+    check(!provider.call("profile_preview", "custom", null).containsKey("battery_only"), "retired key absent from preview");
+    check(!provider.call("load_custom_profile", null, null).containsKey("battery_only"), "retired key absent from restored profile");
     String[] booleans = {
       "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap",
-      "block_lift", "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness",
+      "block_lift", "dark_visible", "hide_wallpaper", "fixed_brightness",
       "initial_dark", "initial_bright", "running_brightness", "fast_idle", "tables",
       "low_light", "video", "ime", "disable_ltpo", "battery_saver_cap", "gate144"
     };

@@ -1,7 +1,6 @@
 package com.ltpoxcos;
 
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -14,12 +13,13 @@ final class DiagnosticsPanel {
   private static final String[] REPORT_SOURCES = {"system_server", "systemui", "aod"};
   private static final String[] REPORT_TITLES = {"System Server", "SystemUI", "OPlus AOD"};
   private final MainActivity ui;
-  private int ink, muted, accent;
+  private int muted, accent;
   private TextView rateSummary;
   private TextView rateHeading;
   private LinearLayout rateDetails;
-  private boolean rateExpanded = true;
+  private boolean rateExpanded;
   private boolean rateUnavailable;
+  private final String[] fullReports = new String[REPORT_SOURCES.length];
   private final TextView[] reports = new TextView[REPORT_SOURCES.length];
   private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
   private final boolean[] reportCollapsible = new boolean[REPORT_SOURCES.length];
@@ -28,7 +28,7 @@ final class DiagnosticsPanel {
   DiagnosticsPanel(MainActivity ui, Bundle state) {
     this.ui = ui;
     if (state != null) {
-      rateExpanded = state.getBoolean("rateExpanded", true);
+      rateExpanded = state.getBoolean("rateExpanded", false);
       boolean[] saved = state.getBooleanArray("reportsExpanded");
       if (saved != null && saved.length == reportsExpanded.length) reportsExpanded = saved;
     }
@@ -49,7 +49,6 @@ final class DiagnosticsPanel {
 
   void buildView() {
     UiColors colors = ui.colors;
-    ink = colors.text;
     muted = colors.muted;
     accent = colors.accent;
     LinearLayout overlayCard = ui.group("Refresh Rate");
@@ -71,9 +70,7 @@ final class DiagnosticsPanel {
     TextView note =
         ScreenLayout.info(
             ui,
-            "Latest reported scene; opening LTPO-X may change the foreground scene."
-                + " Reports are limited to one every 10 seconds per component."
-                + " Resolved maximum rates are not panel measurements and can include other votes.",
+            "Reported limits, not measured panel Hz. Opening LTPO-X may change the scene.",
             muted,
             accent);
     rateDetails.addView(note, new LinearLayout.LayoutParams(-1, -2));
@@ -90,35 +87,29 @@ final class DiagnosticsPanel {
     }
     ScreenLayout.addDivider(sections, colors.divider);
     LinearLayout actions = new LinearLayout(ui);
-    CardActionButton.add(ui, actions, "Export", true, false,
-        v -> exportSnapshots()).setContentDescription("Export diagnostic snapshots");
-    TextView refresh = CardActionButton.add(ui, actions, "Refresh", true, true, v -> {
+    TextView refresh = CardActionButton.add(ui, actions, "Refresh", true, false, v -> {
       TextView button = (TextView) v;
-      CardActionButton.setState(ui, button, false, true);
-      button.postDelayed(() -> CardActionButton.setState(ui, button, true, true), 1000L);
+      CardActionButton.setState(ui, button, false, false);
+      button.postDelayed(() -> CardActionButton.setState(ui, button, true, false), 1000L);
       boolean reloaded = refresh();
       Toast.makeText(ui,
           reloaded ? "Diagnostic snapshots reloaded." : "Could not reload diagnostics.",
           Toast.LENGTH_SHORT).show();
     });
     refresh.setContentDescription("Reload diagnostic snapshots");
+    CardActionButton.add(ui, actions, "Export", true, true,
+        v -> exportSnapshots()).setContentDescription("Export full diagnostic snapshots");
     sections.addView(actions);
     refresh();
   }
 
   private void exportSnapshots() {
-    StringBuilder snapshot = new StringBuilder();
-    for (int i = 0; i < REPORT_SOURCES.length; i++)
-      snapshot.append("\n[").append(REPORT_SOURCES[i]).append("]\n")
-          .append(i == 0 ? DiagnosticExportFormat.format(reports[i].getText().toString())
-              : reports[i].getText().toString()).append('\n');
-    ui.exportDiagnostics(snapshot.toString());
+    ui.exportDiagnostics(MonitoringSummary.exportSnapshots(REPORT_SOURCES, fullReports));
   }
 
   private void addReportSection(LinearLayout sections, int index) {
     TextView heading = ScreenLayout.cardHeading(ui, "", accent);
-    TextView report = text("No status reported yet.", 13, ink);
-    report.setTypeface(Typeface.MONOSPACE);
+    TextView report = text("No status reported yet.", 13, muted);
     report.setTextIsSelectable(true);
     report.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
     reports[index] = report;
@@ -147,10 +138,11 @@ final class DiagnosticsPanel {
     if (collapsible) {
       updateHeading(heading, REPORT_TITLES[index], expanded);
     } else {
-      heading.setText(REPORT_TITLES[index]);
-      heading.setContentDescription(REPORT_TITLES[index]);
+      String title = REPORT_TITLES[index] + " (No report)";
+      heading.setText(title);
+      heading.setContentDescription(title);
     }
-    reports[index].setVisibility(!collapsible || expanded ? View.VISIBLE : View.GONE);
+    reports[index].setVisibility(collapsible && expanded ? View.VISIBLE : View.GONE);
   }
 
   private void updateRateSection() {
@@ -163,7 +155,8 @@ final class DiagnosticsPanel {
     CollapsibleHeading.update(ui, heading, title, expanded, muted);
   }
 
-  private void setReportContent(int index, String content, boolean collapsible) {
+  private void setReportContent(int index, String content, String fullContent, boolean collapsible) {
+    fullReports[index] = fullContent;
     reports[index].setText(content);
     reportCollapsible[index] = collapsible;
     updateReportSection(index);
@@ -175,69 +168,31 @@ final class DiagnosticsPanel {
           ui.getContentResolver().call(Config.URI, "diagnostics_read", null, null);
       if (snapshots == null) throw new IllegalStateException("Diagnostics are unavailable");
       String systemServerStatus = snapshots.getString("system_server_status", "");
+      rateUnavailable = !MonitoringSummary.hasRateStatus(systemServerStatus);
       rateSummary.setText(
-          rateStatusSummary(systemServerStatus)
-              + "\n\u2022 Last reported: "
-              + formatTime(snapshots.getString("system_server_at", "")));
+          MonitoringSummary.rateStatus(systemServerStatus)
+              + (rateUnavailable ? "" : "\nLast reported: "
+                  + formatTime(snapshots.getString("system_server_at", ""))));
       for (int i = 0; i < REPORT_SOURCES.length; i++) {
         String source = REPORT_SOURCES[i];
         String status = snapshots.getString(source + "_status", "");
-        setReportContent(i, reportText(snapshots, source, status), !status.isEmpty());
+        String full = reportText(snapshots, source, status);
+        String content = status.isEmpty() ? full
+            : "Last reported: " + formatTime(snapshots.getString(source + "_at", "")) + '\n'
+                + (i == 0 ? MonitoringSummary.systemServer(status) : MonitoringSummary.aodHooks(status));
+        setReportContent(i, content, full, !status.isEmpty());
       }
-      rateUnavailable = false;
       updateRateSection();
       return true;
     } catch (RuntimeException error) {
       rateUnavailable = true;
       updateRateSection();
       rateSummary.setText("Rate status unavailable.");
+      String message = "Unable to load diagnostics: " + error.getClass().getSimpleName();
       for (int i = 0; i < reports.length; i++)
-        setReportContent(i, "Unable to load diagnostics: " + error.getClass().getSimpleName(), true);
+        setReportContent(i, message, message, true);
       return false;
     }
-  }
-
-  private String rateStatusSummary(String status) {
-    return "\u2022 Requested default maximum: "
-        + DiagnosticRate.label(rateStatusField(status, "requestedDefaultMax"))
-        + "\n\u2022 App policy rate: "
-        + DiagnosticRate.label(rateStatusField(status, "effectiveAppRate"))
-        + "\n\u2022 LTPO-X policy cap: "
-        + DiagnosticRate.label(rateStatusField(status, "systemPolicyCap"))
-        + "\n\u2022 LTPO-X cap source: "
-        + rateStatusField(status, "capReason")
-        + "\n\u2022 Last resolved maximum rates (physical/render): "
-        + DiagnosticRate.label(rateStatusField(status, "resolvedPhysicalMax"))
-        + " / "
-        + DiagnosticRate.label(rateStatusField(status, "resolvedRenderMax"))
-        + "\n\u2022 Configured animation rate: "
-        + DiagnosticRate.label(rateStatusField(status, "animationRate"))
-        + "\n\u2022 Modified animation votes: "
-        + rateStatusField(status, "animationVotes")
-        + "\n\u2022 Last observed adaptive app picker (may be stale): "
-        + rateStatusField(status, "adaptivePicker")
-        + "\n\u2022 Last observed keyboard bounds (may be stale): "
-        + rateStatusField(status, "imeBounds")
-        + "\n\u2022 Configuration: "
-        + rateStatusField(status, "configStatus")
-        + "\n\u2022 Vendor app vote: "
-        + rateStatusField(status, "vendorAppRequest")
-        + "\n\u2022 Panel rate: "
-        + ("unverified".equals(rateStatusField(status, "panelRate"))
-            ? "Unverified"
-            : rateStatusField(status, "panelRate"));
-  }
-
-  private String rateStatusField(String status, String name) {
-    int blockStart = status.indexOf("rateStatus{");
-    if (blockStart < 0) return "Unknown";
-    int blockEnd = status.indexOf('}', blockStart);
-    int valueStart = status.indexOf(name + "=", blockStart);
-    if (blockEnd < 0 || valueStart < 0 || valueStart >= blockEnd) return "Unknown";
-    valueStart += name.length() + 1;
-    int valueEnd = status.indexOf(';', valueStart);
-    if (valueEnd < 0 || valueEnd > blockEnd) valueEnd = blockEnd;
-    return status.substring(valueStart, valueEnd);
   }
 
   private String reportText(Bundle snapshots, String source, String status) {

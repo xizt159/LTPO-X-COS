@@ -19,14 +19,14 @@ Adaptive refresh-rate and Always-On Display (AOD) controls designed specifically
 
 ### Display
 
-| Feature                   | Description                                                                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Default maximum           | Adaptive ceiling of 60, 90, 120, 144 or 165 Hz (185 Hz where supported).                                                                                           |
-| Surface & Animation Rates | Independent rates for the launcher, lock screen, active camera, notification shade and supported animations, including Recents.                                    |
-| Unlock boost              | Optional independent refresh-rate and performance boost during unlock.                                                                                             |
-| LTPO & Interactions       | Native adaptive idle, faster idle entry, low-brightness idle, keyboard and passive-video controls; the experimental 144 → 120 Hz idle path is marked with a badge. |
-| Battery Saver             | Optional 60 Hz ceiling while Android Battery Saver is active.                                                                                                      |
-| Per-app policies          | Individual adaptive ceilings or native system behavior.                                                                                                            |
+| Feature                   | Description                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Default maximum           | Adaptive ceiling of 60, 90, 120, 144 or 165 Hz (185 Hz where supported).                                                        |
+| Surface & Animation Rates | Independent rates for the launcher, lock screen, active camera, notification shade and supported animations, including Recents. |
+| Unlock boost              | Optional independent refresh-rate and performance boost during unlock.                                                          |
+| LTPO & Interactions       | Native adaptive idle, faster idle entry, low-brightness idle, keyboard and passive-video controls; the experimental 144 → 120 Hz idle path is marked with a badge.                              |
+| Battery Saver             | Optional 60 Hz ceiling while Android Battery Saver is active.                                                                   |
+| Per-app policies          | Individual adaptive ceilings or native system behavior.                                                                         |
 
 Explicit app and surface rates can exceed the default maximum. Thermal, biometric and other native safety restrictions remain applicable. Recents browsing follows the launcher rate; supported entry animations follow the animation rate.
 
@@ -60,7 +60,7 @@ AOD has an independent master switch and supports the following controls where a
 - Full-screen and all-day AOD, wallpaper backdrop and status bar visibility.
 - Tap gestures and lift-to-show behavior. Two-stage tap wake requires the system **Double-tap to wake** setting to be disabled so the native wake gesture does not bypass AOD.
 - Fixed and initial brightness (10–300%, in 10% steps; 100% = native value 80), plus running brightness multiplier.
-- Battery-percentage-only status display.
+- Use the system AOD settings for the native battery percentage, where available.
 
 ### Monitoring
 

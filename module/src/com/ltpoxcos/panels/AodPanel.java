@@ -21,12 +21,6 @@ final class AodPanel {
       ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
       ui.toggle(
           l,
-          "battery_only",
-          "Battery percentage only on AOD",
-          "Show only the percentage instead of the status bar; lock screen stays unchanged",
-          "aod");
-      ui.toggle(
-          l,
           "hide_wallpaper",
           "Hide AOD wallpaper",
           "Black backdrop in all AOD modes; switch off to restore native behavior",

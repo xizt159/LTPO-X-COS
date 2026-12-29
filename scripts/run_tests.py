@@ -29,6 +29,8 @@ def main():
         root / "tests/SliderStepsTest.java",
         root / "tests/ScopeRestartTest.java",
         root / "tests/DiagnosticsRateTest.java",
+        root / "module/src/com/ltpoxcos/MonitoringSummary.java",
+        root / "tests/MonitoringSummaryTest.java",
     ]
     subprocess.run(
         [
@@ -60,6 +62,7 @@ def main():
         check=True,
     )
     subprocess.run(["java", "-cp", str(output), "com.ltpoxcos.DiagnosticExportFormatTest"], check=True)
+    subprocess.run(["java", "-cp", str(output), "com.ltpoxcos.MonitoringSummaryTest"], check=True)
     shell = shutil.which("sh")
     if not shell and sys.platform == "win32" and shutil.which("git"):
         git_exec_path = Path(subprocess.check_output(
@@ -88,6 +91,10 @@ def main():
     )
     subprocess.run(
         [sys.executable, str(root / "tests" / "panel_sections_check.py"), str(output / "panel-sections")],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "monitoring_panel_check.py"), str(output / "monitoring-panel")],
         check=True,
     )
 

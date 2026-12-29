@@ -32,7 +32,6 @@ final class Config {
     "hide_wallpaper",
     "block_lift",
     "fixed_brightness",
-    "battery_only",
     "app_policies",
     "refresh_cap",
     "battery_saver_cap",
@@ -41,7 +40,7 @@ final class Config {
   };
   static final boolean[] DEFAULTS = {
     true, true, true, true, true, true, true, false, false, false, false, true, true, true,
-    true, false, false, false, false, false, false, false, true, false, true, true, false
+    true, false, false, false, false, false, false, true, false, true, true, false
   };
   // Bundle.getBoolean evaluates its default argument even for a saved value.
   // Index the existing defaults once to avoid scanning KEYS on hot hook paths.

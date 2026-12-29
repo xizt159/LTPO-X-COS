@@ -34,7 +34,6 @@ final class AodPolicy {
     AodBackdropPolicy.install(cl);
     PanoramicStatusPolicy.install(cl);
     AodLiftPolicy.install(cl);
-    AodBatteryPolicy.install(cl);
     XC_MethodHook support =
         new XC_MethodHook() {
           @Override

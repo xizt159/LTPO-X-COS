@@ -24,7 +24,7 @@ public final class ConfigProvider extends ContentProvider {
   };
   private static final String[] PRESERVED_PROFILE_BOOLEAN_KEYS = {
     "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift",
-    "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark",
+    "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark",
     "initial_bright", "running_brightness"
   };
   private static final String[] PRESERVED_PROFILE_INTEGER_KEYS = {
