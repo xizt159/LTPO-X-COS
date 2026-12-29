@@ -34,7 +34,7 @@ final class AodDiagnostics {
   }
 
   private static synchronized void publish(Context context, String source) {
-    String status = "aodDiagnostics=2," + AodPolicy.hookStatus();
+    String status = "aodDiagnostics=3," + AodPolicy.hookStatus();
     if ("systemui".equals(source)) status = appendTapTrace(status);
     DiagnosticsReporter.publish(context, source, status);
   }

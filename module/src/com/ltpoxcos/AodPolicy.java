@@ -205,6 +205,7 @@ final class AodPolicy {
                 ? "hook-failed:" + tapFailure
                 : tapClasses > 0 ? "signature-not-found:" + tapClasses + "-classes" : "not-found";
     recordFeatureBinding("tap-callback", tapStatus);
+    final boolean nativeClickBound = tapInstalled > 0 && tapInstalled == tapMatches;
     boolean doubleTapInstalled =
         hook(
         cl,
@@ -215,7 +216,8 @@ final class AodPolicy {
         new XC_MethodHook() {
           @Override
           protected void beforeHookedMethod(MethodHookParam p) {
-            if (AodTapPolicy.block(p.thisObject, p.args[0])) p.setResult(true);
+            if (AodTapPolicy.blockKeyguardConfirmed(p.thisObject, p.args[0], nativeClickBound))
+              p.setResult(true);
           }
         });
     recordFeatureBinding(

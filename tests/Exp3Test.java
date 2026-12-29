@@ -18,8 +18,12 @@ public final class Exp3Test {
   Config.ready=true;Config.fire();
   long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
   while(!android.content.ContentResolver.reports.containsKey("aod")&&System.nanoTime()<until)Thread.sleep(20);
-  yes(android.content.ContentResolver.reports.getOrDefault("aod","").contains("aodDiagnostics=2"));
-  AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(20,false)==0);yes(AodTapSequence.tap(160,false)==1);yes(AodTapSequence.tap(165,true)==1);yes(AodTapSequence.tap(400,true)==2);yes(AodTapSequence.tap(410,true)==0);AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(600,false)==0);yes(AodTapSequence.tap(800,false)==1);
+  yes(android.content.ContentResolver.reports.getOrDefault("aod","").contains("aodDiagnostics=3"));
+  AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(20,false)==0);yes(AodTapSequence.tap(160,false)==1);yes(AodTapSequence.tap(165,true)==1);yes(AodTapSequence.tap(400,true)==2);yes(AodTapSequence.tap(410,true)==0);AodTapSequence.clear();yes(AodTapSequence.tap(0,false)==0);yes(AodTapSequence.tap(751,false)==0);yes(AodTapSequence.tap(951,false)==1);
+  // Exact native AOD event times from the OxygenOS diagnostic export.
+  AodTapSequence.clear();yes(AodTapSequence.tap(71744,false)==0);yes(AodTapSequence.tap(72395,false)==1);
+  yes(AodTapSequence.tap(71744,true)==0);yes(AodTapSequence.tap(72400,true)==1);yes(AodTapSequence.tap(72600,true)==2);
+  AodTapSequence.clear();yes(AodTapSequence.tap(1000,false)==0);yes(AodTapSequence.tap(1750,false)==1);
   AodBackdropPolicy.install(Exp3Test.class.getClassLoader());yes(AodPolicy.featureBindingStatus().contains("backdrop=bound:3/3"));Config.flags.put("aod",true);Config.flags.put("hide_wallpaper",true);PowerManager.interactive=false;
   com.android.systemui.scrim.ScrimView behind=new com.android.systemui.scrim.ScrimView();call(behind,"setViewAlpha",new Class<?>[]{float.class},.1f);call(behind,"setTint",new Class<?>[]{int.class},123);yes(behind.alpha==1f);yes(behind.tint==0xff000000);android.graphics.Canvas canvas=new android.graphics.Canvas();call(behind,"onDraw",new Class<?>[]{android.graphics.Canvas.class},canvas);yes(canvas.color==0xff000000&&behind.draws==0);
   for(boolean allDay:new boolean[]{true,false}){Config.flags.put("all_day",allDay);android.graphics.Canvas c=new android.graphics.Canvas();call(behind,"onDraw",new Class<?>[]{android.graphics.Canvas.class},c);yes(c.color==0xff000000);}
@@ -46,6 +50,28 @@ public final class Exp3Test {
   com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=true;SystemClock.now=10165;call(taps,"onClick",types,event);yes(PowerManager.wakes==0);SystemClock.now=10400;call(taps,"onClick",types,event);yes(PowerManager.wakes==1&&PowerManager.interactive);
   PowerManager.interactive=false;com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE.proximityNear=true;SystemClock.now=10800;call(taps,"onClick",types,event);yes(PowerManager.wakes==1);com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE.proximityNear=false;
   Config.flags.put("block_tap",false);SystemClock.now=11000;call(taps,"onClick",types,event);yes(taps.calls==2);
+  // Keyguard's delayed single-tap confirmation must not advance native AOD gesture state.
+  AodTapSequence.clear();Config.flags.put("block_tap",true);PowerManager.interactive=false;PowerManager.wakes=0;com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=false;
+  int originalClicks=taps.calls, originalKeyguardCalls=nativeDouble.calls;
+  Class<?>[] motionTypes={android.view.MotionEvent.class};
+  SystemClock.now=20000;call(taps,"onClick",types,event);yes(taps.calls==originalClicks);
+  SystemClock.now=20305;yes((Boolean)call(nativeDouble,"onSingleTapConfirmed",motionTypes,new android.view.MotionEvent(1)));
+  yes(nativeDouble.calls==originalKeyguardCalls&&android.util.Log.last.contains("keyguard-confirmed-block"));
+  SystemClock.now=20651;call(taps,"onClick",types,event);yes(taps.calls==originalClicks+1&&PowerManager.wakes==0);
+  com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=true;
+  SystemClock.now=20956;yes((Boolean)call(nativeDouble,"onSingleTapConfirmed",motionTypes,new android.view.MotionEvent(1)));yes(PowerManager.wakes==0);
+  SystemClock.now=21100;call(taps,"onClick",types,event);yes(PowerManager.wakes==1);
+  // Awake and disabled callbacks retain native keyguard behavior.
+  yes(!(Boolean)call(nativeDouble,"onSingleTapConfirmed",motionTypes,new android.view.MotionEvent(1)));
+  Config.flags.put("block_tap",false);PowerManager.interactive=false;
+  yes(!(Boolean)call(nativeDouble,"onSingleTapConfirmed",motionTypes,new android.view.MotionEvent(1)));
+  yes(nativeDouble.calls==originalKeyguardCalls+2);
+  // No native adapter: retain the original keyguard fallback.
+  Config.flags.put("block_tap",true);AodTapSequence.clear();
+  com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=false;
+  SystemClock.now=22000;yes(AodTapPolicy.blockKeyguardConfirmed(nativeDouble,new android.view.MotionEvent(1),false));
+  SystemClock.now=22200;yes(!AodTapPolicy.blockKeyguardConfirmed(nativeDouble,new android.view.MotionEvent(1),false));
+  Config.flags.put("block_tap",false);
   ClassLoader missingPanoramic = new ClassLoader(Exp3Test.class.getClassLoader()) {
    @Override protected Class<?> loadClass(String name,boolean resolve)throws ClassNotFoundException {
     if(name.equals("com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl"))throw new ClassNotFoundException(name);
@@ -67,7 +93,7 @@ public final class Exp3Test {
   until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
   while(!android.content.ContentResolver.reports.getOrDefault("systemui","").contains("test-tap-19 ")&&System.nanoTime()<until)Thread.sleep(20);
   String exported=android.content.ContentResolver.reports.getOrDefault("systemui","");
-  yes(exported.contains("aodDiagnostics=2")&&exported.contains("test-tap-19 ")&&exported.length()<=4096);
+  yes(exported.contains("aodDiagnostics=3")&&exported.contains("test-tap-19 ")&&exported.length()<=4096);
 
   System.out.println("PASS "+checks+" exp3 live-SF-duplicate/opaque-backdrop/LuckyTool-path/two-stage-tap assertions");
  }
