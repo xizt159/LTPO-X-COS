@@ -220,7 +220,42 @@ final class AodPolicy {
         });
     recordFeatureBinding(
         "tap-double-click", doubleTapInstalled ? "bound:1/1" : "hook-failed");
+    observeNativeDoubleTap(cl);
     logHookStatus(pkg);
+  }
+
+  // Optional diagnostic adapter. A missing declaration is not a failed required hook.
+  private static void observeNativeDoubleTap(ClassLoader cl) {
+    String status;
+    try {
+      Class<?> listener =
+          Class.forName(
+              "com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener",
+              false, cl);
+      Method method = listener.getDeclaredMethod("onDoubleTap", android.view.MotionEvent.class);
+      if (method.getReturnType() != boolean.class) {
+        status = "signature-not-found";
+      } else {
+        status =
+            XposedBridge.hookMethod(
+                        method,
+                        new XC_MethodHook() {
+                          @Override
+                          protected void beforeHookedMethod(MethodHookParam p) {
+                            AodTapPolicy.observeNativeDoubleTap(
+                                p.thisObject, (android.view.MotionEvent) p.args[0]);
+                          }
+                        })
+                    != null
+                ? "bound:1/1"
+                : "hook-failed";
+      }
+    } catch (ClassNotFoundException | NoSuchMethodException unavailable) {
+      status = "not-declared";
+    } catch (Throwable error) {
+      status = "adapter-error:" + error.getClass().getSimpleName();
+    }
+    recordFeatureBinding("tap-native-double-observer", status);
   }
 
   static String hookStatus() {

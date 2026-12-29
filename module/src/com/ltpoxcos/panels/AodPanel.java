@@ -51,8 +51,8 @@ final class AodPanel {
       ui.toggle(
           l,
           "block_tap",
-          "Two taps to reveal AOD, then one tap to lock",
-          "Once AOD is visible, the next tap wakes the lock screen without dismissing it",
+          "Two-stage tap wake",
+          "Double-tap to reveal AOD, then tap once to open the lock screen",
           "aod");
       ui.toggle(
           l,

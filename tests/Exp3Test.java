@@ -18,7 +18,20 @@ public final class Exp3Test {
   PowerManager.interactive=false;Config.flags.put("hide_wallpaper",false);Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);call(behind,"setViewAlpha",new Class<?>[]{float.class},.2f);yes(behind.alpha==.2f);
   PanoramicStatusPolicy.install(Exp3Test.class.getClassLoader());yes(AodPolicy.featureBindingStatus().contains("panoramic-status=bound:1/1"));com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl bar=new com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl();yes(!(Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));yes(bar.calls==0);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},false));yes(bar.calls==1);Config.flags.put("panoramic",false);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));Config.flags.put("panoramic",true);com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.panoramic=false;yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.panoramic=true;
   AodTapSequence.clear();AodPolicy.install(Exp3Test.class.getClassLoader(),"com.android.systemui");yes(AodPolicy.featureBindingStatus().contains("tap-callback=bound:"));yes(AodPolicy.featureBindingStatus().contains("tap-double-click=bound:1/1"));Config.flags.put("block_tap",true);PowerManager.interactive=false;PowerManager.wakes=0;com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=false;
-  com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback taps=new com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback();Class<?>[] types={com.android.systemui.keyguard.OplusBlackScreenGestureEvent.class};Object event=new com.android.systemui.keyguard.OplusBlackScreenGestureEvent();SystemClock.now=10000;call(taps,"onClick",types,event);yes(taps.calls==0&&PowerManager.wakes==0);SystemClock.now=10160;call(taps,"onClick",types,event);yes(taps.calls==1&&PowerManager.wakes==0);
+  yes(AodPolicy.featureBindingStatus().contains("tap-native-double-observer=bound:1/1"));
+  com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener nativeDouble=new com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep$OnDoubleClickListener();
+  SystemClock.now=9800;
+  yes((Boolean)call(nativeDouble,"onDoubleTap",new Class<?>[]{android.view.MotionEvent.class},new android.view.MotionEvent(1)));
+  yes(nativeDouble.calls==1&&PowerManager.wakes==0);
+  yes(android.util.Log.last.contains("decision=native-double-tap-observed")&&android.util.Log.last.contains("showing=0"));
+  Config.flags.put("block_tap",false);
+  String previousTrace=android.util.Log.last;
+  yes((Boolean)call(nativeDouble,"onDoubleTap",new Class<?>[]{android.view.MotionEvent.class},new android.view.MotionEvent(1)));
+  yes(nativeDouble.calls==2&&android.util.Log.last.equals(previousTrace));
+  Config.flags.put("block_tap",true);
+
+
+  com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback taps=new com.oplus.systemui.aod.display.OplusWakeUpController$AodSingleClickWakeUpCallback();Class<?>[] types={com.android.systemui.keyguard.OplusBlackScreenGestureEvent.class};Object event=new com.android.systemui.keyguard.OplusBlackScreenGestureEvent();SystemClock.now=10000;call(taps,"onClick",types,event);yes(taps.calls==0&&PowerManager.wakes==0);yes(android.util.Log.last.contains("decision=block")&&android.util.Log.last.contains("consumed=true"));SystemClock.now=10160;call(taps,"onClick",types,event);yes(taps.calls==1&&PowerManager.wakes==0);
   com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=true;SystemClock.now=10165;call(taps,"onClick",types,event);yes(PowerManager.wakes==0);SystemClock.now=10400;call(taps,"onClick",types,event);yes(PowerManager.wakes==1&&PowerManager.interactive);
   PowerManager.interactive=false;com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE.proximityNear=true;SystemClock.now=10800;call(taps,"onClick",types,event);yes(PowerManager.wakes==1);com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE.proximityNear=false;
   Config.flags.put("block_tap",false);SystemClock.now=11000;call(taps,"onClick",types,event);yes(taps.calls==2);
