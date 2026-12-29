@@ -20,6 +20,7 @@ import android.widget.*;
 import java.io.IOException;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Scanner;
 import java.util.TreeSet;
 
 /** Rounded cards, dock navigation, and root only for explicitly requested actions. */
