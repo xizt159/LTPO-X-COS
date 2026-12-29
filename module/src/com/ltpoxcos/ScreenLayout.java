@@ -13,7 +13,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 final class ScreenLayout {
@@ -51,16 +50,6 @@ final class ScreenLayout {
     return root;
   }
 
-  static ScrollView addScroll(LinearLayout root) {
-    Context context = root.getContext();
-    ScrollView scroll = new RoundedScrollView(context);
-    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, 0, 1);
-    int inset = horizontalInset(context);
-    params.setMargins(-inset, 0, -inset, 0);
-    root.addView(scroll, params);
-    return scroll;
-  }
-
   static LinearLayout scrollContent(Context context) {
     LinearLayout content = new LinearLayout(context);
     content.setOrientation(LinearLayout.VERTICAL);
@@ -74,10 +63,7 @@ final class ScreenLayout {
     card.setOrientation(LinearLayout.VERTICAL);
     int padding = dp(context, 8);
     card.setPadding(padding, padding, padding, padding);
-    GradientDrawable background = new GradientDrawable();
-    background.setColor(color);
-    background.setCornerRadius(dp(context, CARD_RADIUS_DP));
-    card.setBackground(background);
+    card.setBackground(shape(context, color, CARD_RADIUS_DP));
     return card;
   }
 
@@ -106,14 +92,38 @@ final class ScreenLayout {
     return params;
   }
 
-  static RippleDrawable ripple(Context context, int color, int radius) {
+  static LinearLayout vertical(Context context) {
+    LinearLayout layout = new LinearLayout(context);
+    layout.setOrientation(LinearLayout.VERTICAL);
+    return layout;
+  }
+
+  static TextView text(Context context, String value, int size, int color) {
+    TextView view = new TextView(context);
+    view.setText(value);
+    view.setTextSize(size);
+    view.setTextColor(color);
+    view.setPadding(0, dp(context, 3), 0, dp(context, 3));
+    return view;
+  }
+
+  static GradientDrawable shape(Context context, int color, int radius) {
     GradientDrawable background = new GradientDrawable();
     background.setColor(color);
     background.setCornerRadius(dp(context, radius));
-    GradientDrawable mask = new GradientDrawable();
-    mask.setColor(Color.WHITE);
-    mask.setCornerRadius(dp(context, radius));
-    return new RippleDrawable(ColorStateList.valueOf(RIPPLE_COLOR), background, mask);
+    return background;
+  }
+
+  static RippleDrawable ripple(Context context, int color, int radius) {
+    return new RippleDrawable(ColorStateList.valueOf(RIPPLE_COLOR),
+        shape(context, color, radius), shape(context, Color.WHITE, radius));
+  }
+
+  static RippleDrawable outlinedRipple(Context context, int color, int radius, int strokeColor) {
+    GradientDrawable content = shape(context, color, radius);
+    content.setStroke(dp(context, 1), strokeColor);
+    return new RippleDrawable(ColorStateList.valueOf(RIPPLE_COLOR),
+        content, shape(context, Color.WHITE, radius));
   }
 
   static TextView info(Context context, String message, int color, int accent) {

@@ -17,13 +17,36 @@ final class AodPanel {
     LinearLayout l = ui.group("Always-On Display");
     ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
     if (ui.on("aod")) {
-      l = ui.group("AOD Features");
+      l = ui.group("Appearance");
       ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
+      ui.toggle(
+          l,
+          "battery_only",
+          "Battery percentage only on AOD",
+          "Show only the percentage instead of the status bar; lock screen stays unchanged",
+          "aod");
+      ui.toggle(
+          l,
+          "hide_wallpaper",
+          "Hide AOD wallpaper",
+          "Black backdrop in all AOD modes; switch off to restore native behavior",
+          "aod");
+      ui.info(
+          l,
+          "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
+              + " The lock screen wallpaper returns on wake.");
+      l = ui.group("Behavior");
       ui.toggle(
           l,
           "all_day",
           "All-day display",
           "Expose the all-day panoramic option in system settings",
+          "aod");
+      ui.toggle(
+          l,
+          "dark_visible",
+          "Prevent hiding in darkness",
+          "Keep AOD visible through the low-light hiding path",
           "aod");
       ui.toggle(
           l,
@@ -37,29 +60,6 @@ final class AodPanel {
           "Block lift-to-show AOD",
           "Prevent motion from revealing AOD; tap gestures still work",
           "aod");
-      ui.toggle(
-          l,
-          "battery_only",
-          "Battery percentage only on AOD",
-          "Show only the percentage instead of the status bar; lock screen stays unchanged",
-          "aod");
-      ui.toggle(
-          l,
-          "dark_visible",
-          "Prevent hiding in darkness",
-          "Keep AOD visible through the low-light hiding path",
-          "aod");
-      l = ui.group("Wallpaper");
-      ui.toggle(
-          l,
-          "hide_wallpaper",
-          "Hide AOD wallpaper",
-          "Black backdrop in all AOD modes; switch off to restore native behavior",
-          "aod");
-      ui.info(
-          l,
-          "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
-              + " The lock screen wallpaper returns on wake.");
       l = ui.group("Brightness");
       ui.info(l, "100% = native brightness value of 80.");
       ui.toggle(

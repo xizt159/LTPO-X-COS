@@ -1,9 +1,6 @@
 package com.ltpoxcos;
 
-import android.app.AlertDialog;
-import android.os.Bundle;
 import android.widget.LinearLayout;
-import java.util.Arrays;
 
 final class DisplayPanel {
   private final MainActivity ui;
@@ -13,7 +10,7 @@ final class DisplayPanel {
   }
 
   void buildView() {
-    LinearLayout l = ui.group("Display & Brightness");
+    LinearLayout l = ui.group("Display Adjustments");
     ui.toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
     boolean enabled = ui.on("refresh");
     l = ui.group("Refresh Rate");
@@ -29,24 +26,7 @@ final class DisplayPanel {
           "Default maximum: " + ui.state.getInt("rate", 165) + " Hz",
           "Requested rate, not measured panel refresh",
           true,
-          () -> {
-            int selected = Arrays.binarySearch(ui.hz, ui.state.getInt("rate", 165));
-            new AlertDialog.Builder(ui)
-                .setTitle("Default maximum refresh rate")
-                .setSingleChoiceItems(
-                    ui.rates,
-                    Math.max(0, selected),
-                            (d, n) -> {
-                              Bundle b = new Bundle();
-                              b.putInt("rate", ui.hz[n]);
-                              b.putString("preset", "custom");
-                              ui.write(b);
-                              d.dismiss();
-                              ui.renderPreservingScroll();
-                            })
-                .setNegativeButton("Cancel", null)
-                .show();
-          });
+          () -> RateChoiceDialog.showDefault(ui, ui.state.getInt("rate", 165), ui.hz));
       ui.info(
           l,
           "App, surface, launcher, and animation rates can override this default."
@@ -54,12 +34,6 @@ final class DisplayPanel {
               + " Idle minimum: 1 Hz at 60/90/120 Hz; enable “144 → 120 while idle”"
               + " for 1 Hz at 144 Hz. At 165 Hz, the idle floor depends on firmware"
               + " (about 33–55 Hz).");
-      ui.toggle(
-          l,
-          "disable_ltpo",
-          "Disable LTPO during interaction",
-          "Hold the selected rate; video, keyboard and thermal ceilings still apply",
-          "refresh");
       ui.toggle(
           l,
           "app_policies",
@@ -85,13 +59,13 @@ final class DisplayPanel {
           "lock_rate",
           "Lock screen rate",
           "Applies while locked and during wake and screen-off animations. Unlock boost may override it after authentication. AOD remains phone-controlled.");
+      ui.unlockRate(l);
       ui.displayRate(
           l,
           "launcher_rate",
           "Launcher rate",
           "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
       ui.animationRate(l);
-      ui.unlockRate(l);
       ui.displayRate(
           l,
           "camera_rate",
@@ -104,18 +78,11 @@ final class DisplayPanel {
           "Uses native shade detection when available; accessibility is an optional fallback.");
       ui.action(
           l,
-          "Notification shade accessibility fallback",
+          "Notification shade fallback",
           "Only needed if native detection is unavailable; never reads notifications.",
           false,
+          "ACCESSIBILITY",
           ui::openNotificationShadeAccessibility);
-      l = ui.group("Battery Saver");
-      ui.toggle(
-          l,
-          "battery_saver_cap",
-          "Battery Saver Cap",
-          "Limits the maximum to 60 Hz while Android Battery Saver is active; LTPO idle remains"
-              + " adaptive.",
-          "refresh");
       l = ui.group("LTPO & Interactions");
       ui.toggle(
           l,
@@ -131,9 +98,26 @@ final class DisplayPanel {
           "refresh");
       ui.toggle(
           l,
+          "gate144",
+          "144 → 120 while idle",
+          "Use the real 120 Hz timing for 1 Hz idle, then return to 144 Hz on interaction",
+          "refresh",
+          "EXPERIMENTAL");
+      ui.info(
+          l,
+          "Switch only after static content and no input. No 120 Hz panel commands are copied into"
+              + " the 144 Hz timing. Device testing is required.");
+      ui.toggle(
+          l,
           "fast_idle",
           "Shorter idle timeout",
           "400 ms instead of 2500 ms for the known default profile; no forced sequence",
+          "refresh");
+      ui.toggle(
+          l,
+          "disable_ltpo",
+          "Disable LTPO during interaction",
+          "Hold the selected rate; video, keyboard and thermal ceilings still apply",
           "refresh");
       ui.toggle(
           l,
@@ -149,19 +133,14 @@ final class DisplayPanel {
           "After content settles and input stops; scrolling immediately restores the interaction"
               + " ceiling",
           "refresh");
-    }
-    if (enabled) {
-      l = ui.group("Experimental");
+      l = ui.group("Battery Saver");
       ui.toggle(
           l,
-          "gate144",
-          "144 → 120 while idle",
-          "Use the real 120 Hz timing for 1 Hz idle, then return to 144 Hz on interaction",
+          "battery_saver_cap",
+          "Battery Saver Cap",
+          "Limits the maximum to 60 Hz while Android Battery Saver is active; LTPO idle remains"
+              + " adaptive.",
           "refresh");
-      ui.info(
-          l,
-          "Switch only after static content and no input. No 120 Hz panel commands are copied into"
-              + " the 144 Hz timing. Device testing is required.");
     }
   }
 
