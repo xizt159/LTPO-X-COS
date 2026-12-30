@@ -19,6 +19,18 @@ public final class Exp4Test {
  public static class FloatOnly {public float normalized;public void setDozeScreenBrightnessFloat(float v){normalized=v;}}
  public static class Missing {public int setDozeScreenBrightness(int v){return v;}}
  public static void main(String[] args)throws Exception{
+  if(args.length>0&&args[0].equals("trace-limit")){
+   for(int i=0;i<400;i++)AodTrace.record("show-state","["+i+"]");
+   String capped=AodTrace.snapshot();
+   yes(capped.contains("events=240/240")&&capped.contains("show-state=240"));
+   yes(capped.split("\n").length==29&&capped.contains("[239]")&&!capped.contains("[240]"));
+   yes(!AodTrace.collecting());
+   AodTrace.publishOnDreamStop();
+   yes(AodTrace.snapshot().contains("reports=1/8"));
+   String finished=AodTrace.snapshot();AodTrace.publishOnDreamStop();yes(finished.equals(AodTrace.snapshot()));
+   System.out.println("PASS "+checks+" AOD trace collection and final export budget assertions");
+   return;
+  }
   for(int reason:new int[]{0,3,99,-1})yes(!AodLiftPolicy.blocked(true,reason));yes(AodLiftPolicy.blocked(true,1));yes(AodLiftPolicy.blocked(true,2));yes(!AodLiftPolicy.blocked(false,1));
   AodPolicy.install(Exp4Test.class.getClassLoader(),"com.android.systemui");yes(AodPolicy.hookStatus().contains("lift=bound:1/1"));Config.flags.put("aod",true);Config.flags.put("block_lift",true);
   com.oplus.systemui.aod.display.OplusWakeUpController controller=com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE;
@@ -74,6 +86,36 @@ public final class Exp4Test {
   Config.flags.put("running_brightness",true);Config.flags.put("aod",false);
   call(modern,"setDozeScreenBrightness",ints,80);yes(modern.level==80);
   call(modern,"setDozeScreenBrightnessFloat",floats,.8f);yes(modern.normalized==.8f);
+  // Passive observers leave native calls/results untouched; terminal trace includes actual adjusted value.
+  Config.flags.put("aod",true);Config.flags.put("running_brightness",true);Config.numbers.put("multiplier",50);
+  int calls=ex.calls;call(ex,"onDreamingStarted",new Class<?>[]{boolean.class},true);yes(ex.calls==calls+1);
+  call(ex,"setDozeScreenBrightness",ints,80);yes(ex.sent==80);
+  call(modern,"setDozeScreenBrightness",ints,80);yes(modern.level==40);
+  yes(AodTrace.snapshot().contains("terminal-int 80->40 running mult=50"));
+  yes(AodTrace.snapshot().contains("dream-start [true] aod=true run=true:50"));
+  yes(AodTrace.snapshot().contains("vendor-int [80]"));
+  com.oplus.systemui.aod.aodclock.constant.AodData data=com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE;
+  call(data,"setAodIsInShow",new Class<?>[]{boolean.class},true);yes(data.mAodIsInShow);
+  yes(AodTrace.snapshot().contains("show-state [true]"));
+  Config.ready=false;String unready=AodTrace.snapshot();call(ex,"setDozeScreenBrightness",ints,100);yes(ex.sent==100&&AodTrace.snapshot().equals(unready));Config.ready=true;
+  for(int i=0;i<40;i++)call(data,"setAodIsInShow",new Class<?>[]{boolean.class},i%2==0);
+  yes(AodTrace.snapshot().split("\n").length==29);
+  yes(AodTrace.snapshot().contains("show-state=41"));
+  call(ex,"onDreamingStopped",new Class<?>[0]);
+  yes(AodTrace.snapshot().contains("reports=1/8"));
+  for(int i=0;i<7;i++)call(ex,"onDreamingStopped",new Class<?>[0]);
+  yes(AodTrace.snapshot().contains("reports=8/8"));
+  String stopped=AodTrace.snapshot();call(ex,"onDreamingStopped",new Class<?>[0]);call(modern,"setDozeScreenBrightness",ints,80);
+  yes(modern.level==40&&AodTrace.snapshot().equals(stopped));
+  yes(AodTrace.snapshot().length()<3000);
+  long reportDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
+  String report;
+  do {
+    Thread.sleep(25);
+    report=android.content.ContentResolver.reports.getOrDefault("systemui","");
+  } while(!report.contains("reports=8/8")&&System.nanoTime()<reportDeadline);
+  yes(report.contains("aodDiagnostics=4")&&report.contains("aodTrace=1")&&report.contains("reports=8/8"));
+  yes(report.length()<=4096);
   System.out.println("PASS "+checks+" exp4 motion-only gate / fixed brightness priority and sentinels / retired battery flag / native status scope assertions");
  }
 }

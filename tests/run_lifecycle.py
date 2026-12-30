@@ -117,9 +117,12 @@ files['android/os/Process.java']='package android.os; public class Process {publ
 # Shell Recents bridge: host equivalents of the Android broadcast APIs.
 files['android/content/Context.java']=files['android/content/Context.java'].replace('public class Context {','public class Context {public void sendBroadcast(Intent i){}')
 files['android/content/Intent.java']=files['android/content/Intent.java'].replace('public class Intent {','public class Intent {public Intent setPackage(String p){return this;}public Intent putExtra(String k,boolean v){return this;}public Intent putExtra(String k,long v){return this;}public boolean getBooleanExtra(String k,boolean d){return d;}public long getLongExtra(String k,long d){return d;}')
+# Temporary passive AOD trace: exact native signatures from the OxygenOS SystemUI APK.
+files['com/oplus/systemui/aod/OplusDozeServiceExImpl.java']=files['com/oplus/systemui/aod/OplusDozeServiceExImpl.java'].replace('public int setBrightnessBeforeDozing()', 'public void onDreamingStarted(boolean active){calls++;}public void onDreamingStopped(){calls++;}public void setDozeScreenBrightness(int v){calls++;sent=v;}public int setBrightnessBeforeDozing()')
+files['com/oplus/systemui/aod/aodclock/constant/AodData.java']=files['com/oplus/systemui/aod/aodclock/constant/AodData.java'].replace('public boolean isPanoramicAod()', 'public void setAodIsInShow(boolean v){mAodIsInShow=v;}public boolean isPanoramicAod()')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodTrace.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
@@ -153,6 +156,7 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp2Test"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp3Test",str(repo/"tests/fixtures/device144-duplicate-root.txt")],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","trace-limit"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AppPolicyTest"],check=True)
 

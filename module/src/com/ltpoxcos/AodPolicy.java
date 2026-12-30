@@ -63,6 +63,7 @@ final class AodPolicy {
                   }
                 }));
     AodBrightnessPolicy.install(cl);
+    AodTrace.install(cl);
     hook(
         cl,
         "com.oplus.systemui.aod.aodclock.off.AodUpdateManager",
