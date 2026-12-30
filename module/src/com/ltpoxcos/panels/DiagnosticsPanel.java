@@ -6,12 +6,10 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.text.DateFormat;
-import java.util.Date;
 
 final class DiagnosticsPanel {
   private static final String[] REPORT_SOURCES = {"system_server", "systemui", "aod"};
-  private static final String[] REPORT_TITLES = {"System Server", "SystemUI", "OPlus AOD"};
+  private static final String[] REPORT_TITLES = {MonitoringTexts.SYSTEM_SERVER, MonitoringTexts.SYSTEM_UI, MonitoringTexts.OPLUS_AOD};
   private final MainActivity ui;
   private int muted, accent;
   private TextView rateSummary;
@@ -20,6 +18,7 @@ final class DiagnosticsPanel {
   private boolean rateExpanded;
   private boolean rateUnavailable;
   private final String[] fullReports = new String[REPORT_SOURCES.length];
+  private final String[] reportedAt = new String[REPORT_SOURCES.length];
   private final TextView[] reports = new TextView[REPORT_SOURCES.length];
   private final TextView[] reportHeadings = new TextView[REPORT_SOURCES.length];
   private final boolean[] reportCollapsible = new boolean[REPORT_SOURCES.length];
@@ -51,11 +50,11 @@ final class DiagnosticsPanel {
     UiColors colors = ui.colors;
     muted = colors.muted;
     accent = colors.accent;
-    LinearLayout overlayCard = ui.group("Refresh Rate");
+    LinearLayout overlayCard = ui.group(MonitoringTexts.SECTION_REFRESH);
     ui.refreshRateOverlayToggle(overlayCard);
     ui.syncRefreshRateOverlayState();
 
-    LinearLayout sections = ui.addSettingCard(ui.group("Diagnostics"));
+    LinearLayout sections = ui.addSettingCard(ui.group(MonitoringTexts.SECTION_DIAGNOSTICS));
     rateHeading = ScreenLayout.cardHeading(ui, "", accent);
     rateHeading.setBackground(
         ScreenLayout.ripple(ui, Color.TRANSPARENT, ScreenLayout.CARD_RADIUS_DP));
@@ -70,7 +69,7 @@ final class DiagnosticsPanel {
     TextView note =
         ScreenLayout.info(
             ui,
-            "Reported limits, not measured panel Hz. Opening LTPO-X may change the scene.",
+            MonitoringTexts.RATE_INFO,
             muted,
             accent);
     rateDetails.addView(note, new LinearLayout.LayoutParams(-1, -2));
@@ -87,29 +86,30 @@ final class DiagnosticsPanel {
     }
     ScreenLayout.addDivider(sections, colors.divider);
     LinearLayout actions = new LinearLayout(ui);
-    TextView refresh = CardActionButton.add(ui, actions, "Refresh", true, false, v -> {
+    TextView refresh = CardActionButton.add(ui, actions, MonitoringTexts.REFRESH, true, false, v -> {
       TextView button = (TextView) v;
       CardActionButton.setState(ui, button, false, false);
       button.postDelayed(() -> CardActionButton.setState(ui, button, true, false), 1000L);
       boolean reloaded = refresh();
       Toast.makeText(ui,
-          reloaded ? "Diagnostic snapshots reloaded." : "Could not reload diagnostics.",
+          reloaded ? MonitoringTexts.REFRESH_SUCCESS : MonitoringTexts.REFRESH_FAILURE,
           Toast.LENGTH_SHORT).show();
     });
-    refresh.setContentDescription("Reload diagnostic snapshots");
-    CardActionButton.add(ui, actions, "Export", true, true,
-        v -> exportSnapshots()).setContentDescription("Export full diagnostic snapshots");
+    refresh.setContentDescription(MonitoringTexts.REFRESH_ACCESSIBILITY);
+    CardActionButton.add(ui, actions, MonitoringTexts.EXPORT, true, true,
+        v -> exportSnapshots()).setContentDescription(MonitoringTexts.EXPORT_ACCESSIBILITY);
     sections.addView(actions);
     refresh();
   }
 
   private void exportSnapshots() {
-    ui.exportDiagnostics(MonitoringSummary.exportSnapshots(REPORT_SOURCES, fullReports));
+    ui.exportDiagnostics(MonitoringSummary.exportSnapshots(REPORT_SOURCES, fullReports, reportedAt,
+        ui.diagnosticBuildInfo()));
   }
 
   private void addReportSection(LinearLayout sections, int index) {
     TextView heading = ScreenLayout.cardHeading(ui, "", accent);
-    TextView report = text("No status reported yet.", 13, muted);
+    TextView report = text(MonitoringTexts.NO_REPORT, 13, muted);
     report.setTextIsSelectable(true);
     report.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
     reports[index] = report;
@@ -138,7 +138,7 @@ final class DiagnosticsPanel {
     if (collapsible) {
       updateHeading(heading, REPORT_TITLES[index], expanded);
     } else {
-      String title = REPORT_TITLES[index] + " (No report)";
+      String title = REPORT_TITLES[index] + MonitoringTexts.NO_REPORT_SUFFIX;
       heading.setText(title);
       heading.setContentDescription(title);
     }
@@ -146,7 +146,7 @@ final class DiagnosticsPanel {
   }
 
   private void updateRateSection() {
-    updateHeading(rateHeading, rateUnavailable ? "Rate Status (Unavailable)" : "Rate Status",
+    updateHeading(rateHeading, rateUnavailable ? MonitoringTexts.RATE_UNAVAILABLE_TITLE : MonitoringTexts.RATE_STATUS,
         rateExpanded);
     rateDetails.setVisibility(rateExpanded ? View.VISIBLE : View.GONE);
   }
@@ -155,8 +155,9 @@ final class DiagnosticsPanel {
     CollapsibleHeading.update(ui, heading, title, expanded, muted);
   }
 
-  private void setReportContent(int index, String content, String fullContent, boolean collapsible) {
+  private void setReportContent(int index, String content, String fullContent, String timestamp, boolean collapsible) {
     fullReports[index] = fullContent;
+    reportedAt[index] = timestamp;
     reports[index].setText(content);
     reportCollapsible[index] = collapsible;
     updateReportSection(index);
@@ -171,41 +172,28 @@ final class DiagnosticsPanel {
       rateUnavailable = !MonitoringSummary.hasRateStatus(systemServerStatus);
       rateSummary.setText(
           MonitoringSummary.rateStatus(systemServerStatus)
-              + (rateUnavailable ? "" : "\nLast reported: "
-                  + formatTime(snapshots.getString("system_server_at", ""))));
+              + (rateUnavailable ? "" : MonitoringTexts.LAST_REPORTED_LINE
+                  + DiagnosticExportFormat.timestamp(snapshots.getString("system_server_at", ""))));
       for (int i = 0; i < REPORT_SOURCES.length; i++) {
         String source = REPORT_SOURCES[i];
         String status = snapshots.getString(source + "_status", "");
-        String full = reportText(snapshots, source, status);
-        String content = status.isEmpty() ? full
-            : "Last reported: " + formatTime(snapshots.getString(source + "_at", "")) + '\n'
+        String at = snapshots.getString(source + "_at", "");
+        String content = status.isEmpty() ? MonitoringTexts.NO_REPORT
+            : MonitoringTexts.LAST_REPORTED + DiagnosticExportFormat.timestamp(at) + "\n\n"
                 + (i == 0 ? MonitoringSummary.systemServer(status) : MonitoringSummary.aodHooks(status));
-        setReportContent(i, content, full, !status.isEmpty());
+        setReportContent(i, content, status, at, !status.isEmpty());
       }
       updateRateSection();
       return true;
     } catch (RuntimeException error) {
       rateUnavailable = true;
       updateRateSection();
-      rateSummary.setText("Rate status unavailable.");
-      String message = "Unable to load diagnostics: " + error.getClass().getSimpleName();
+      rateSummary.setText(MonitoringTexts.RATE_UNAVAILABLE);
+      String message = MonitoringTexts.LOAD_FAILURE + error.getClass().getSimpleName();
       for (int i = 0; i < reports.length; i++)
-        setReportContent(i, message, message, true);
+        setReportContent(i, message, message, "", true);
       return false;
     }
   }
 
-  private String reportText(Bundle snapshots, String source, String status) {
-    if (status.isEmpty()) return "No status reported yet.";
-    String reportedAt = snapshots.getString(source + "_at", "");
-    return "Last reported: " + formatTime(reportedAt) + '\n' + status;
-  }
-
-  private String formatTime(String value) {
-    try {
-      return DateFormat.getDateTimeInstance().format(new Date(Long.parseLong(value)));
-    } catch (NumberFormatException error) {
-      return "unknown";
-    }
-  }
 }

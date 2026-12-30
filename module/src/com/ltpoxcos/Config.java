@@ -61,6 +61,16 @@ final class Config {
   private static volatile String loadFault = "not-loaded";
   private static volatile String attachHookBinding = "not-installed";
   private static boolean retryPending;
+  private static volatile long retryPosts, retryCancels, retryRuns;
+  // Stable identity lets a successful provider read remove an obsolete retry.
+  private static final Runnable RETRY_LOAD = () -> {
+    synchronized (Config.class) {
+      if (!retryPending) return;
+      retryPending = false;
+      retryRuns++;
+    }
+    registerAndLoad();
+  };
 
   static String debugStatus() {
     AppProfiles.Rule r = currentProfile();
@@ -85,7 +95,8 @@ final class Config {
   static boolean snapshotReady() { return successfulLoads > 0; }
 
   static String loadStatus() {
-    return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault;
+    return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault
+        + ",retryPosts:" + retryPosts + ",retryCancels:" + retryCancels + ",retryRuns:" + retryRuns;
   }
 
   static String loadFault() {
@@ -328,6 +339,12 @@ final class Config {
           previewProfiles(next);
           successfulLoads++;
           loadFault = "none";
+          // A manual read may succeed before observer registration; keep its retry in that case.
+          if (observerRegistered && retryPending) {
+            handler.removeCallbacks(RETRY_LOAD);
+            retryPending = false;
+            retryCancels++;
+          }
         }
       }
       notifyListeners(listeners);
@@ -377,15 +394,9 @@ final class Config {
       loadFault = error.getClass().getSimpleName();
       // A provider unavailable during early boot must not leave system_server on defaults forever.
       if (handler != null && !retryPending) {
-        retryPending = true;
-        handler.postDelayed(
-            () -> {
-              synchronized (Config.class) {
-                retryPending = false;
-              }
-              registerAndLoad();
-            },
+        retryPending = handler.postDelayed(RETRY_LOAD,
             Math.min(30000L, 1000L << Math.min(5, failedLoads)));
+        if (retryPending) retryPosts++;
       }
     }
     android.util.Log.w("LTPO-X-COS", "Configuration load failed", error);

@@ -155,6 +155,8 @@ final class AdaptivePolicy {
   private static volatile long stateRecomputeRuns;
   private static final ImeLatch IME = new ImeLatch();
   private static boolean imeHidePending;
+  private static volatile long imeTimerPosts, imeTimerCancels, imeTimerRuns;
+  private static final Runnable IME_SETTLEMENT = AdaptivePolicy::settleIme;
   private static boolean userPresentPending;
   // Worker-owned absolute uptime deadline; zero means no callback queued.
   private static long wakeScheduledAt;
@@ -284,13 +286,9 @@ final class AdaptivePolicy {
           long at = SystemClock.elapsedRealtime();
           ime = Config.refresh("ime") && IME.value(at);
           if (ime && IME.scrolling(at)) {
-            long deadline = IME.deadline();
-            if (deadline >= 0 && !imeHidePending) {
-              imeHidePending = true;
-              worker.postDelayed(
-                  AdaptivePolicy::settleIme, Math.max(1, deadline - at));
-            }
             recompute(RecomputeSource.IME_SCROLL);
+          } else {
+            syncImeSettlement(at);
           }
         });
   }
@@ -700,10 +698,7 @@ final class AdaptivePolicy {
                   if (!interactive) {
                     AnimationPolicy.clearShellRecents();
                     UNLOCK.reset();
-                    IME.clear();
-                    ime = false;
-                    rawIme = false;
-                    imeBounds = null;
+                    clearIme();
                   }
                   VideoIdlePolicy.screen(interactive);
                   recompute(RecomputeSource.POWER);
@@ -836,23 +831,39 @@ final class AdaptivePolicy {
     Config.scene(pkg, s.full);
     // recompute() reads the live interactive state; no extra power query here.
     sceneFull = s.full;
-    long deadline = IME.deadline();
-    if (deadline >= 0 && !imeHidePending) {
-      imeHidePending = true;
-      worker.postDelayed(
-          AdaptivePolicy::settleIme, Math.max(1, deadline - SystemClock.elapsedRealtime()));
-    }
     sceneApplied = true;
     recompute(RecomputeSource.FOCUS);
   }
 
-  private static void settleIme() {
-    long now = SystemClock.elapsedRealtime();
-    ime = Config.refresh("ime") && IME.value(now);
-    recompute(RecomputeSource.IME_SETTLE);
+  private static void clearIme() {
+    IME.clear();
+    ime = false;
+    rawIme = false;
+    imeBounds = null;
+    syncImeSettlement(SystemClock.elapsedRealtime());
+  }
+
+  // Worker-owned, shared across focus, scroll, configuration and power callbacks.
+  // Keep the existing debounce while a deadline is valid; cancel only obsolete work.
+  private static void syncImeSettlement(long now) {
     long deadline = IME.deadline();
-    if (deadline >= 0) worker.postDelayed(AdaptivePolicy::settleIme, Math.max(1, deadline - now));
-    else imeHidePending = false;
+    if (deadline < 0) {
+      if (imeHidePending) {
+        worker.removeCallbacks(IME_SETTLEMENT);
+        imeHidePending = false;
+        imeTimerCancels++;
+      }
+    } else if (!imeHidePending) {
+      imeHidePending = worker.postDelayed(IME_SETTLEMENT, Math.max(1, deadline - now));
+      if (imeHidePending) imeTimerPosts++;
+    }
+  }
+
+  private static void settleIme() {
+    imeHidePending = false;
+    imeTimerRuns++;
+    ime = Config.refresh("ime") && IME.value(SystemClock.elapsedRealtime());
+    recompute(RecomputeSource.IME_SETTLE);
   }
 
   private static void addCeiling(SparseArray<Object> copy, int slot, float physical, float render)
@@ -912,13 +923,8 @@ final class AdaptivePolicy {
     source.runs++;
     interactive = isInteractive();
     refreshPanelState();
+    if (!interactive || !Config.refresh("ime")) clearIme();
     VideoIdlePolicy.scene(pkg, pid, sceneFull, interactive && !ime && !rawIme);
-    if (!Config.refresh("ime")) {
-      IME.clear();
-      ime = false;
-      rawIme = false;
-      imeBounds = null;
-    }
     Idle144Policy.scene(
         pkg, pid, sceneFull, interactive && !ime && !rawIme && !VideoIdlePolicy.playingVideo());
     int lockRate = Config.lockRate();
@@ -975,6 +981,7 @@ final class AdaptivePolicy {
     }
     int next = 0;
     boolean imeScrollOverride = ime && IME.scrolling(SystemClock.elapsedRealtime());
+    syncImeSettlement(SystemClock.elapsedRealtime());
     if (ready && Config.snapshotReady() && Config.on("refresh")) {
       if (interactive) {
         next =
@@ -1528,7 +1535,8 @@ final class AdaptivePolicy {
   private static String diagnosticSnapshot() {
     return loadedBuildInfo() + ",processId=" + android.os.Process.myPid()
         + ",wakeTimer={posts=" + wakeTimerPosts + ";reuses=" + wakeTimerReuses
-        + ";cancels=" + wakeTimerCancels + "},stateRecompute={requests=" + stateRecomputeRequests.get()
+        + ";cancels=" + wakeTimerCancels + "},imeTimer={posts=" + imeTimerPosts
+        + ";cancels=" + imeTimerCancels + ";runs=" + imeTimerRuns + "},stateRecompute={requests=" + stateRecomputeRequests.get()
         + ";coalesced=" + stateRecomputeCoalesced.get() + ";runs=" + stateRecomputeRuns
         + "},policyRecompute={runs=" + recomputeRuns + ";unchanged=" + recomputeUnchanged
         + ";changed=" + policyChanges

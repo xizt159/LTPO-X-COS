@@ -75,6 +75,38 @@ public class FocusSceneTest {
   for(int n=0;n<10;n++)XposedBridge.call(traversal,display);
   yes((Long)get("scenePosts")-posts==1);settle();
   yes((Long)get("sceneDispatches")-dispatched==1);
+  // Actual queue: canceled open, screen-off, disable and successful show/hide settlement.
+  Config.flags.put("ime",true);PowerManager.interactive=true;
+  Handler h=(Handler)get("worker");
+  long imeRuns=(Long)get("imeTimerRuns"), imeCancels=(Long)get("imeTimerCancels");
+  display.provider.shown=true;XposedBridge.call(focus,display,0,true,0);settle();
+  yes((Boolean)get("imeHidePending"));
+  display.provider.shown=false;XposedBridge.call(focus,display,0,true,0);settle();
+  yes(!(Boolean)get("imeHidePending") && (Long)get("imeTimerCancels")==imeCancels+1);
+  h.until(SystemClock.now+ImeLatch.SHOW_DELAY_MS+10);
+  yes((Long)get("imeTimerRuns")==imeRuns);
+  display.provider.shown=true;XposedBridge.call(focus,display,0,true,0);settle();
+  yes((Boolean)get("imeHidePending"));
+  PowerManager.interactive=false;XposedBridge.call(focus,display,0,true,0);settle();
+  yes(!(Boolean)get("imeHidePending") && !(Boolean)get("rawIme") && !(Boolean)get("ime"));
+  h.until(SystemClock.now+ImeLatch.SHOW_DELAY_MS+10);
+  yes((Long)get("imeTimerRuns")==imeRuns && (Integer)get("cap")==0);
+  PowerManager.interactive=true;XposedBridge.call(focus,display,0,true,0);settle();
+  yes((Boolean)get("imeHidePending"));
+  Config.flags.put("ime",false);XposedBridge.call(focus,display,0,true,0);settle();
+  yes(!(Boolean)get("imeHidePending"));
+  h.until(SystemClock.now+ImeLatch.SHOW_DELAY_MS+10);
+  yes((Long)get("imeTimerRuns")==imeRuns);
+  Config.flags.put("ime",true);XposedBridge.call(focus,display,0,true,0);settle();
+  h.until(SystemClock.now+ImeLatch.SHOW_DELAY_MS);
+  yes((Boolean)get("ime") && (Integer)get("cap")==60);
+  AdaptivePolicy.imeScrollInteraction();settle();
+  yes((Boolean)get("imeHidePending") && (Integer)get("cap")==120);
+  h.until(SystemClock.now+ImeLatch.SCROLL_GRACE_MS);
+  yes((Integer)get("cap")==60);
+  display.provider.shown=false;XposedBridge.call(focus,display,0,true,0);settle();
+  h.until(SystemClock.now+ImeLatch.HIDE_GRACE_MS);
+  yes(!(Boolean)get("ime") && !(Boolean)get("imeHidePending") && (Integer)get("cap")==120);
   // A rejected post must not permanently wedge the latest-only drain.
   Handler old=(Handler)get("worker");RejectOnceHandler rejected=new RejectOnceHandler();
   set("worker",rejected);long failures=(Long)get("scenePostFailures");

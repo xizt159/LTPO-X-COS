@@ -107,6 +107,7 @@ files = {
             final Map<String, String> masters = new LinkedHashMap<>();
             final Map<String, String> badges = new LinkedHashMap<>();
             final Map<String, String> summaries = new LinkedHashMap<>();
+            final Map<String, String> titles = new LinkedHashMap<>();
             final Map<String, Runnable> actions = new LinkedHashMap<>();
             String last, infoOwner;
             int compatibilityInfoCount;
@@ -131,6 +132,7 @@ files = {
                 if (masters.containsKey(key)) throw new AssertionError("Duplicate toggle " + key);
                 masters.put(key, master);
                 summaries.put(key, summary);
+                titles.put(key, title);
                 if (badge != null) badges.put(key, badge);
                 record(g, key);
             }
@@ -221,6 +223,9 @@ files = {
                 display.actions.get("Notification shade fallback").run();
                 check("accessibility".equals(display.last));
                 check(display.writes == 0);
+                check(DisplayTexts.LOW_LIGHT.equals(display.titles.get("low_light")));
+                check(DisplayTexts.KEYBOARD.equals(display.titles.get("ime")));
+                check(DisplayTexts.VIDEO.equals(display.titles.get("video")));
 
                 MainActivity disabledAod = new MainActivity();
                 disabledAod.state.putBoolean("refresh", true);
@@ -234,6 +239,7 @@ files = {
                 new AodPanel(aod).buildView();
                 groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness", "Compatibility");
                 controls(aod, "Appearance", "hide_wallpaper");
+                check(AodTexts.ENABLE.equals(aod.titles.get("aod")));
                 controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
                 controls(aod, "Compatibility", "panoramic", "all_day");
                 check(aod.compatibilityInfoCount == 1);
@@ -314,7 +320,7 @@ for name, contents in files.items():
     path.write_text(contents, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 base = repo / "module/src/com/ltpoxcos"
-actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java", "AodBrightnessSettings.java", "AodFeatureLabels.java")]
+actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java", "AodBrightnessSettings.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java")]
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")), *(str(path) for path in actual)],

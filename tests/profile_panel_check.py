@@ -111,14 +111,21 @@ files = {
               absent(card,"Unsaved changes");check(!find(card,"Apply").enabled&&!find(card,"Revert").enabled,"inactive edits do not enable actions");
               ui.state.putBoolean("panoramic",true);ui.state.putBoolean("all_day",true);ui.unsaved=true;panel.refresh();
               check(find(card,"Unsaved changes (2)")!=null,"two compatibility overrides");
-              check(find(card,AodFeatureLabels.FULL_SCREEN_SUPPORT+":  Off  →  On")!=null,"shared full-screen support label");
-              check(find(card,AodFeatureLabels.ALL_DAY_SUPPORT+":  Off  →  On")!=null,"shared all-day support label");
+              check(find(card,AodTexts.FULL_SCREEN_SUPPORT+":  Off  →  On")!=null,"shared full-screen support label");
+              check(find(card,AodTexts.ALL_DAY_SUPPORT+":  Off  →  On")!=null,"shared all-day support label");
               ui.state.putBoolean("shorten_initial_aod",true);panel.refresh();
               check(find(card,"Unsaved changes (3)")!=null,"initial AOD change counted");
-              check(find(card,AodFeatureLabels.SHORTEN_INITIAL+":  Off  →  On")!=null,"shared initial AOD label");
+              check(find(card,AodTexts.SHORTEN_INITIAL+":  Off  →  On")!=null,"shared initial AOD label");
               ui.state.putBoolean("partial_aod_light",true);panel.refresh();
               check(find(card,"Unsaved changes (4)")!=null,"partial light change counted");
-              check(find(card,AodFeatureLabels.PARTIAL_LIGHT+":  Off  →  On")!=null,"shared partial light label");
+              check(find(card,AodTexts.PARTIAL_LIGHT+":  Off  →  On")!=null,"shared partial light label");
+              ui.state.putBoolean("low_light",true);ui.state.putBoolean("ime",true);
+              ui.state.putBoolean("video",true);ui.state.putBoolean("aod",true);panel.refresh();
+              check(find(card,"Unsaved changes (8)")!=null,"all shared feature changes counted");
+              check(find(card,DisplayTexts.LOW_LIGHT+":  Off  →  On")!=null,"shared low light label");
+              check(find(card,DisplayTexts.KEYBOARD+":  Off  →  On")!=null,"shared keyboard label");
+              check(find(card,DisplayTexts.VIDEO+":  Off  →  On")!=null,"shared video label");
+              check(find(card,AodTexts.ENABLE+":  Off  →  On")!=null,"shared AOD master label");
               System.out.println("PASS mode-aware Profiles panel labels, counts, collapsed state and actions");
             }
         }""",
@@ -129,7 +136,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/ProfilesPanel.java", "AodBrightnessSettings.java", "SliderSteps.java", "AodFeatureLabels.java")]
+          ("panels/ProfilesPanel.java", "AodBrightnessSettings.java", "SliderSteps.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java", "texts/ProfileTexts.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

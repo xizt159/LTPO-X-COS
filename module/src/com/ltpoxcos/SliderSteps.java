@@ -16,7 +16,7 @@ final class SliderSteps {
 
   static String aodLabel(String key, int raw) {
     if ("multiplier".equals(key)) return raw + "%";
-    if (raw == 0 && ("dark".equals(key) || "bright".equals(key))) return "Auto";
+    if (raw == 0 && ("dark".equals(key) || "bright".equals(key))) return CommonTexts.AUTO;
     return brightnessLabel(raw);
   }
 

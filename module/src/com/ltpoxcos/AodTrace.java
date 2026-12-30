@@ -180,8 +180,7 @@ final class AodTrace {
         "workshop-int", int.class);
     AodPolicy.recordFeatureBinding("aod-trace", (bound == 16 ? "bound:" : "partial:") + bound + "/16");
     AodTransitionTrace.install(cl);
-    if ("CPH2747".equals(android.os.Build.MODEL)
-        && "CPH2747_16.0.10.601(EX01)".equals(android.os.Build.DISPLAY)) {
+    if (AodAccess.verifiedWorkshopFirmware()) {
       int followup = observe(cl, "utils.OplusOSAodManager", "setAODLightMode",
           "panel-light-mode", int.class);
       followup += observe(cl, "aodclock.off.AodClockLayout", "performLayoutUpdate",

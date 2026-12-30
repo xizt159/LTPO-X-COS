@@ -2,7 +2,6 @@ package com.ltpoxcos;
 
 import android.content.Context;
 import android.hardware.SensorEvent;
-import android.os.Build;
 import com.ltpoxcos.xp.XC_MethodHook;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -21,7 +20,7 @@ final class AodPanelLightPolicy {
   private AodPanelLightPolicy() {}
 
   static void install(ClassLoader cl) {
-    if (!"CPH2747".equals(Build.MODEL) || !"CPH2747_16.0.10.601(EX01)".equals(Build.DISPLAY)) {
+    if (!AodAccess.verifiedWorkshopFirmware()) {
       AodPolicy.recordFeatureBinding("partial-brightness", "unsupported-firmware");
       return;
     }

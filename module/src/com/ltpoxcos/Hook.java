@@ -261,22 +261,6 @@ public final class Hook implements IXposedHookLoadPackage {
     return NativeIdlePolicy.status();
   }
 
-  private static boolean writeField(Object obj, String name, Object value) {
-    if (obj == null) return false;
-    for (Class<?> c = obj.getClass(); c != null; c = c.getSuperclass()) {
-      try {
-        Field f = c.getDeclaredField(name);
-        f.setAccessible(true);
-        f.set(obj, value);
-        return true;
-      } catch (NoSuchFieldException ignored) {
-      } catch (Throwable ignored) {
-        return false;
-      }
-    }
-    return false;
-  }
-
   private static void preserveFullBrightnessDc(ClassLoader cl) {
     String binding = "dc-brightness-preserve";
     try {
@@ -522,11 +506,6 @@ public final class Hook implements IXposedHookLoadPackage {
     }
   }
 
-  private static int settingMode(Object policy) {
-    Object mode = field(field(policy, "mSettingsObserver"), "mCurrentPickMode");
-    return mode instanceof Integer ? (Integer) mode : selectedSettingMode;
-  }
-
   private static void hookVendorRateClamp(ClassLoader cl) {
     String binding = "vendor-rate-clamp";
     try {
@@ -547,32 +526,6 @@ public final class Hook implements IXposedHookLoadPackage {
               selectedSettingMode = requested;
               if (changed) AdaptivePolicy.systemModeChanged();
               // Observe mode changes, but never replace the global OEM mode mapping.
-            }
-          });
-    } catch (Throwable error) {
-      recordBinding(binding, "adapter-error:" + error.getClass().getSimpleName());
-      // Preserve system behavior if a vendor hook cannot be installed.
-    }
-  }
-
-  private static void hookDefaultRateMapping(ClassLoader cl) {
-    String binding = "default-rate-mapping";
-    try {
-      Class<?> configs =
-          XposedHelpers.findClass("com.android.server.wm.OplusRefreshRateConfigs", cl);
-      hookAll(
-          binding,
-          configs,
-          "getDefaultRateId",
-          new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam p) {
-              if (p.args == null || p.args.length != 1 || !(p.args[0] instanceof Number)) {
-                return;
-              }
-              if (Config.on("refresh")) {
-                p.setResult(Integer.valueOf(configuredRateId()));
-              }
             }
           });
     } catch (Throwable error) {

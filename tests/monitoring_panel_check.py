@@ -48,6 +48,7 @@ files = {
             LinearLayout addSettingCard(LinearLayout g){LinearLayout l=new LinearLayout(this);g.addView(l);return l;}
             int dp(int n){return n;}void refreshRateOverlayToggle(LinearLayout g){}void syncRefreshRateOverlayState(){}
             Resolver getContentResolver(){return resolver;}void exportDiagnostics(String s){exported=s;}
+            String diagnosticBuildInfo(){return "version=1.1.0,buildCommit=installed";}
             static class Resolver {Bundle data=new Bundle();int reads;Bundle call(Object uri,String method,String arg,Bundle extras){reads++;return data;}}
         }
         final class ScreenLayout {
@@ -70,6 +71,7 @@ files = {
                 MainActivity ui=new MainActivity();Bundle snapshots=ui.resolver.data;
                 String raw="version=1.1.0,buildCommit=123456789abc,ready=true,voteHook=true,sceneHook=true,focusHook=true,rateStatus{requestedDefaultMax=120;adaptivePicker=raw-only}";
                 snapshots.putString("system_server_status",raw);
+                snapshots.putString("system_server_at","0");
                 snapshots.putString("systemui_status","exactHooks=8/8,failures=0,lastFailure=none,features=brightness-terminal=bound:int+named-float");
                 DiagnosticsPanel panel=new DiagnosticsPanel(ui,null);panel.buildView();
                 LinearLayout card=card(ui);View heading=card.children.get(0),details=card.children.get(1);
@@ -80,7 +82,7 @@ files = {
                 TextView refresh=(TextView)actions.children.get(0),export=(TextView)actions.children.get(1);
                 check(refresh.text.equals("Refresh")&&!refresh.primary&&export.text.equals("Export")&&export.primary,"secondary Refresh and primary Export");
                 int reads=ui.resolver.reads;refresh.click();check(ui.resolver.reads==reads+1&&!refresh.primary,"Refresh works and stays secondary");
-                export.click();check(ui.exported.contains("adaptivePicker=raw-only")&&ui.exported.contains("123456789abc")&&ui.exported.contains("brightness-terminal=bound:int+named-float"),"full export independent of summaries");
+                export.click();check(ui.exported.contains("Last reported: 1970-01-01T00:00:00Z\\n\\n")&&ui.exported.contains("adaptivePicker=raw-only")&&ui.exported.contains("123456789abc")&&ui.exported.contains("brightness-terminal=bound:int+named-float"),"full export independent of summaries");
                 heading.click();check(details.visibility==View.VISIBLE,"expand rate details");
                 Bundle saved=new Bundle();panel.saveState(saved);
                 MainActivity restored=new MainActivity();restored.resolver.data=snapshots;
@@ -98,7 +100,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/DiagnosticsPanel.java", "MonitoringSummary.java", "DiagnosticRate.java", "DiagnosticExportFormat.java")]
+          ("panels/DiagnosticsPanel.java", "MonitoringSummary.java", "DiagnosticRate.java", "DiagnosticExportFormat.java", "texts/MonitoringTexts.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

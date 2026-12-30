@@ -14,71 +14,71 @@ final class AodPanel {
   }
 
   void buildView() {
-    LinearLayout l = ui.group("Always-On Display");
-    ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
+    LinearLayout l = ui.group(AodTexts.SECTION_MASTER);
+    ui.toggle(l, "aod", AodTexts.ENABLE, AodTexts.ENABLE_DESC, null);
     if (ui.on("aod")) {
-      l = ui.group("Appearance");
+      l = ui.group(AodTexts.SECTION_APPEARANCE);
       ui.toggle(
           l,
           "hide_wallpaper",
-          AodFeatureLabels.HIDE_WALLPAPER,
-          "Use a black AOD backdrop instead of the full-screen wallpaper",
+          AodTexts.HIDE_WALLPAPER,
+          AodTexts.HIDE_WALLPAPER_DESC,
           "aod");
       ui.info(
           l,
-          "Wallpaper-derived clock colors may remain. The lock screen wallpaper returns on wake.");
-      l = ui.group("Behavior");
+          AodTexts.WALLPAPER_INFO);
+      l = ui.group(AodTexts.SECTION_BEHAVIOR);
       ui.toggle(
           l,
           "dark_visible",
-          "Prevent hiding in darkness",
-          "Keep AOD visible through the low-light hiding path",
+          AodTexts.DARK_VISIBLE,
+          AodTexts.DARK_VISIBLE_DESC,
           "aod");
       ui.toggle(
           l,
           "block_tap",
-          "Two-stage tap wake",
-          "Double-tap to reveal AOD, then tap once to open the lock screen. Turn off the system Double-tap to wake setting.",
+          AodTexts.TWO_STAGE_TAP,
+          AodTexts.TWO_STAGE_TAP_DESC,
           "aod");
       ui.toggle(
           l,
           "block_lift",
-          "Block lift-to-show AOD",
-          "Prevent motion from revealing AOD; tap gestures still work",
+          AodTexts.BLOCK_LIFT,
+          AodTexts.BLOCK_LIFT_DESC,
           "aod");
-      ui.toggle(l, "shorten_initial_aod", AodFeatureLabels.SHORTEN_INITIAL,
-          "Try a shorter transition after power-button lock in partial, power-saving AOD on supported firmware.",
-          "aod", "EXPERIMENTAL");
-      l = ui.group("Brightness");
+      ui.toggle(l, "shorten_initial_aod", AodTexts.SHORTEN_INITIAL,
+          AodTexts.SHORTEN_INITIAL_DESC,
+          "aod", CommonTexts.EXPERIMENTAL);
+      l = ui.group(AodTexts.SECTION_BRIGHTNESS);
       int mode = AodBrightnessSettings.mode(ui.state);
-      ui.action(l, "Brightness mode: " + AodBrightnessSettings.label(mode),
-          "Choose native, adaptive or constant AOD brightness", true,
-          () -> ChoiceDialog.show(ui, "Brightness mode",
-              new String[] {"System default", "Adaptive", "Fixed"}, mode, selected -> {
+      ui.action(l, AodTexts.BRIGHTNESS_MODE + ": " + AodBrightnessSettings.label(mode),
+          AodTexts.BRIGHTNESS_MODE_DESC, true,
+          () -> ChoiceDialog.show(ui, AodTexts.BRIGHTNESS_MODE,
+              new String[] {AodTexts.MODE_SYSTEM, AodTexts.MODE_ADAPTIVE, AodTexts.MODE_FIXED}, mode, selected -> {
                 if (selected != mode) ui.write(AodBrightnessSettings.select(selected));
               }));
       if (mode == AodBrightnessSettings.FIXED) {
-        ui.info(l, "Fixed brightness overrides both initial and adaptive brightness. 100% = level 80. Partial AOD may not visibly respond on some firmware.");
+        ui.info(l, AodTexts.FIXED_INFO);
         slider(l, "fixed", null, false);
       } else if (mode == AodBrightnessSettings.ADAPTIVE) {
-        ui.info(l, "Running brightness scales the native level. Initial brightness overrides the starting level only. Partial AOD may not visibly respond on some firmware.");
+        ui.info(l, AodTexts.ADAPTIVE_INFO);
         slider(l, "multiplier", "running_brightness", true);
         slider(l, "dark", "initial_dark", false);
         slider(l, "bright", "initial_bright", false);
       }
       if (mode == AodBrightnessSettings.ADAPTIVE || mode == AodBrightnessSettings.FIXED) {
-        ui.toggle(l, "partial_aod_light", AodFeatureLabels.PARTIAL_LIGHT,
-            "Use native dark/light levels in partial AOD on supported firmware. Not a continuous adjustment.",
-            "aod", "EXPERIMENTAL");
+        ui.toggle(l, "partial_aod_light", AodTexts.PARTIAL_LIGHT,
+            AodTexts.PARTIAL_LIGHT_DESC,
+            "aod", CommonTexts.EXPERIMENTAL);
       }
-      l = ui.group("Compatibility");
-      ui.info(l, "These overrides may have no visible effect if the firmware already supports the feature.");
-      ui.toggle(l, "panoramic", AodFeatureLabels.FULL_SCREEN_SUPPORT,
-          "Request panoramic AOD capability; choose the actual style in system settings",
-          "aod", "EXPERIMENTAL");
-      ui.toggle(l, "all_day", AodFeatureLabels.ALL_DAY_SUPPORT,
-          "Expose the native all-day option where supported; does not select it",
-          "aod", "EXPERIMENTAL");
+      l = ui.group(AodTexts.SECTION_COMPATIBILITY);
+      ui.info(l, AodTexts.COMPATIBILITY_INFO);
+      ui.toggle(l, "panoramic", AodTexts.FULL_SCREEN_SUPPORT,
+          AodTexts.FULL_SCREEN_SUPPORT_DESC,
+          "aod", CommonTexts.EXPERIMENTAL);
+      ui.toggle(l, "all_day", AodTexts.ALL_DAY_SUPPORT,
+          AodTexts.ALL_DAY_SUPPORT_DESC,
+          "aod", CommonTexts.EXPERIMENTAL);
     }
   }
 
@@ -98,8 +98,8 @@ final class AodPanel {
         flag != null && current == neutral ? ui.muted : ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
-    TextView defaultValue = ui.text(flag == null ? "Reference: 100% = level 80"
-        : "Default: " + (auto ? "Auto" : "100%"), 12, ui.muted);
+    TextView defaultValue = ui.text(flag == null ? AodTexts.SLIDER_REFERENCE
+        : AodTexts.SLIDER_DEFAULT + (auto ? CommonTexts.AUTO : "100%"), 12, ui.muted);
     defaultValue.setPadding(ui.dp(12), 0, ui.dp(12), 0);
     settingCard.addView(defaultValue);
     SeekBar bar = new SeekBar(ui);

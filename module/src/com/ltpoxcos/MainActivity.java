@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
     intent.putExtra(Intent.EXTRA_TITLE, "LTPO-X-diagnostics-" +
         new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date()) + ".txt");
     try { startActivityForResult(intent, EXPORT_DIAGNOSTICS); }
-    catch (RuntimeException e) { Toast.makeText(this, "File picker unavailable", Toast.LENGTH_SHORT).show(); }
+    catch (RuntimeException e) { Toast.makeText(this, MonitoringTexts.PICKER_FAILURE, Toast.LENGTH_SHORT).show(); }
   }
 
   @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -98,8 +98,9 @@ public final class MainActivity extends Activity {
       boolean success = false;
       try {
         if (snapshot == null) throw new IOException("No diagnostic snapshot");
-        String report = "LTPO-X " + version() + "\n" + Build.MODEL + "\n" + Build.DISPLAY
-            + "\n" + systemVersion() + "\n" + new Date() + "\n" + snapshot;
+        String report = "LTPO-X\n" + Build.MODEL + "\n" + Build.DISPLAY
+            + "\n" + systemVersion() + "\n" + MonitoringTexts.EXPORTED_PREFIX
+            + DiagnosticExportFormat.timestamp(System.currentTimeMillis()) + "\n" + snapshot;
         try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
           if (out == null) throw new IOException("Cannot open destination");
           out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -107,8 +108,23 @@ public final class MainActivity extends Activity {
         success = true;
       } catch (Exception ignored) {}
       final boolean saved = success;
-      runOnUiThread(() -> Toast.makeText(this, saved ? "Diagnostics exported" : "Could not export diagnostics", Toast.LENGTH_SHORT).show());
+      runOnUiThread(() -> Toast.makeText(this, saved ? MonitoringTexts.EXPORT_SUCCESS : MonitoringTexts.EXPORT_FAILURE, Toast.LENGTH_SHORT).show());
     }, "LTPO-DiagnosticsExport").start();
+  }
+
+  String diagnosticBuildInfo() {
+    try {
+      return (String) Class.forName("com.ltpoxcos.GeneratedBuildInfo", false,
+          MainActivity.class.getClassLoader()).getField("VALUE").get(null);
+    } catch (ReflectiveOperationException error) {
+      try {
+        android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+        return "version=" + info.versionName + ",versionCode=" + info.getLongVersionCode()
+            + ",buildMetadata=unavailable";
+      } catch (Exception unavailable) {
+        return "buildMetadata=unavailable";
+      }
+    }
   }
 
   private String version() {
@@ -244,13 +260,13 @@ public final class MainActivity extends Activity {
                   + title
                   + " directly; opened Display settings instead.\n\n"
                   + failure)
-          .setPositiveButton("OK", null)
+          .setPositiveButton(CommonTexts.OK, null)
           .show();
     } catch (ActivityNotFoundException e) {
       new AlertDialog.Builder(this)
           .setTitle(title)
           .setMessage("Could not open Display settings.\n\n" + e.getMessage())
-          .setPositiveButton("OK", null)
+          .setPositiveButton(CommonTexts.OK, null)
           .show();
     }
   }
@@ -303,14 +319,14 @@ public final class MainActivity extends Activity {
                                                       + " Restart the processes manually or reboot."
                                                   : "Restart request failed or timed out. Restart"
                                                       + " the processes manually or reboot.")
-                                  .setPositiveButton("OK", null)
+                                  .setPositiveButton(CommonTexts.OK, null)
                                   .show();
                             });
                       },
                       "RestartScopes")
                   .start();
             })
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(CommonTexts.CANCEL, null)
         .show();
   }
 
@@ -370,7 +386,7 @@ public final class MainActivity extends Activity {
   private void applyPreset(String preset) {
     if ("custom".equals(preset)) {
       if (!state.getBoolean("custom_profile_saved", false)) {
-        Toast.makeText(this, "Save a Custom profile first.", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, ProfileTexts.SAVE_FIRST, Toast.LENGTH_LONG).show();
         return;
       }
       state =
@@ -397,11 +413,10 @@ public final class MainActivity extends Activity {
       return;
     }
     new AlertDialog.Builder(this)
-        .setTitle("Unsaved changes")
-        .setMessage("Applying another profile will replace your unsaved edits."
-            + " Your saved Custom profile will remain unchanged.")
-        .setPositiveButton("Apply Profile", (dialog, which) -> applyPreset(preset))
-        .setNegativeButton("Cancel", null)
+        .setTitle(ProfileTexts.UNSAVED)
+        .setMessage(ProfileTexts.CONFIRM_REPLACE)
+        .setPositiveButton(ProfileTexts.APPLY_PROFILE, (dialog, which) -> applyPreset(preset))
+        .setNegativeButton(CommonTexts.CANCEL, null)
         .show();
   }
 
@@ -412,7 +427,7 @@ public final class MainActivity extends Activity {
   void saveCurrentProfile() {
     state = getContentResolver().call(Config.URI, "save_custom_profile", null, null);
     if (state == null) throw new IllegalStateException("Could not save custom profile");
-    Toast.makeText(this, "Custom profile saved.", Toast.LENGTH_SHORT).show();
+    Toast.makeText(this, ProfileTexts.SAVED, Toast.LENGTH_SHORT).show();
     renderPreservingScroll();
   }
 
@@ -424,11 +439,11 @@ public final class MainActivity extends Activity {
     try {
       Config.requestReapply(this);
       requested = true;
-      Toast.makeText(this, "Reapply requested; the resulting rate is not verified.", Toast.LENGTH_LONG)
+      Toast.makeText(this, ProfileTexts.REAPPLY_SUCCESS, Toast.LENGTH_LONG)
           .show();
     } catch (RuntimeException error) {
       android.util.Log.e("LTPO-X-COS", "Unable to request settings reapply", error);
-      Toast.makeText(this, "Could not request settings reapply.", Toast.LENGTH_LONG).show();
+      Toast.makeText(this, ProfileTexts.REAPPLY_FAILURE, Toast.LENGTH_LONG).show();
     } finally {
       REAPPLY_COOLDOWN.finish(SystemClock.elapsedRealtime(), requested);
       updateReapplyButton();
@@ -566,9 +581,9 @@ public final class MainActivity extends Activity {
       item.setBackground(ripple(Color.TRANSPARENT, 18));
       item.setSelected(tab == i);
       item.setContentDescription(
-          (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display"
-              : i == 2 ? "Monitoring" : "Profile")
-              + (tab == i ? ", selected" : ""));
+          (i == 0 ? DisplayTexts.TAB_ACCESSIBILITY : i == 1 ? AodTexts.TAB_ACCESSIBILITY
+              : i == 2 ? MonitoringTexts.TAB : ProfileTexts.SECTION_PROFILE)
+              + (tab == i ? CommonTexts.SELECTED_SUFFIX : ""));
       ImageView icon = new ImageView(this);
       icon.setImageDrawable(new NavigationIcon(i, tab == i ? colors.onAccent : muted));
       icon.setPadding(dp(16), dp(4), dp(16), dp(4));
@@ -586,7 +601,7 @@ public final class MainActivity extends Activity {
         iconFrame.addView(profileDot, dotParams);
       }
       TextView label =
-          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Monitoring" : "Profile", 12,
+          text(i == 0 ? DisplayTexts.TAB : i == 1 ? AodTexts.TAB : i == 2 ? MonitoringTexts.TAB : ProfileTexts.SECTION_PROFILE, 12,
               tab == i ? ink : muted);
       label.setGravity(Gravity.CENTER);
       label.setSingleLine(true);
@@ -611,7 +626,7 @@ public final class MainActivity extends Activity {
     boolean unsaved = hasUnsavedProfileChanges();
     profileDot.setVisibility(unsaved ? View.VISIBLE : View.INVISIBLE);
     profileTab.setContentDescription(
-        "Profile" + (tab == 3 ? ", selected" : "") + (unsaved ? ", unsaved changes" : ""));
+        ProfileTexts.SECTION_PROFILE + (tab == 3 ? CommonTexts.SELECTED_SUFFIX : "") + (unsaved ? ProfileTexts.UNSAVED_SUFFIX : ""));
   }
 
   private void renderContent() {
@@ -746,7 +761,7 @@ public final class MainActivity extends Activity {
   void displayRate(
       LinearLayout group, String key, String title, String summary, String requirement) {
     int current = state.getInt(key, 0);
-    String currentLabel = current == 0 ? "Automatic" : current + " Hz";
+    String currentLabel = current == 0 ? CommonTexts.AUTOMATIC : current + " Hz";
     action(
         group,
         title + ": " + currentLabel,
@@ -758,26 +773,24 @@ public final class MainActivity extends Activity {
 
   void animationRate(LinearLayout group) {
     int current = state.getInt("animation_rate", 90);
-    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    String currentLabel = current == 0 ? CommonTexts.OFF : current + " Hz";
     action(
         group,
-        "Animation rate: " + currentLabel,
-        "Off leaves supported launcher and transition animations to native policy. Otherwise sets"
-            + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
+        DisplayTexts.ANIMATION + ": " + currentLabel,
+        DisplayTexts.ANIMATION_DESC,
         true,
-        () -> RateChoiceDialog.showBoost(this, "animation_rate", "Animation rate", current));
+        () -> RateChoiceDialog.showBoost(this, "animation_rate", DisplayTexts.ANIMATION, current));
   }
 
   void unlockRate(LinearLayout group) {
     int current = state.getInt("unlock_rate", 165);
-    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    String currentLabel = current == 0 ? CommonTexts.OFF : current + " Hz";
     action(
         group,
-        "Unlock boost: " + currentLabel,
-        "Temporary refresh-rate and performance boost after unlock. Off disables both;"
-            + " Battery Saver and thermal limits still apply.",
+        DisplayTexts.UNLOCK + ": " + currentLabel,
+        DisplayTexts.UNLOCK_DESC,
         true,
-        () -> RateChoiceDialog.showBoost(this, "unlock_rate", "Unlock boost", current));
+        () -> RateChoiceDialog.showBoost(this, "unlock_rate", DisplayTexts.UNLOCK, current));
   }
 
   private void selectDisplayRate(String key, String title) {
@@ -788,7 +801,7 @@ public final class MainActivity extends Activity {
     try {
       startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
     } catch (ActivityNotFoundException error) {
-      Toast.makeText(this, "Accessibility settings are unavailable.", Toast.LENGTH_LONG).show();
+      Toast.makeText(this, DisplayTexts.ACCESSIBILITY_UNAVAILABLE, Toast.LENGTH_LONG).show();
     }
   }
 
@@ -811,7 +824,7 @@ public final class MainActivity extends Activity {
   void refreshRateOverlayToggle(LinearLayout group) {
     Switch overlay = new Switch(this);
     refreshRateOverlaySwitch = overlay;
-    overlay.setContentDescription("Show refresh rate");
+    overlay.setContentDescription(MonitoringTexts.SHOW_RATE);
     overlay.setChecked(
         refreshRateOverlayUpdating ? refreshRateOverlayRequested : refreshRateOverlayEnabled);
     overlay.setEnabled(
@@ -820,8 +833,8 @@ public final class MainActivity extends Activity {
         (button, enabled) -> {
           if (!refreshRateOverlaySyncing) setRefreshRateOverlay(overlay, enabled);
         });
-    FeatureRow.addToggle(this, group, "Show refresh rate",
-        "Green indicator in the top-left corner.", "ROOT", overlay);
+    FeatureRow.addToggle(this, group, MonitoringTexts.SHOW_RATE,
+        MonitoringTexts.SHOW_RATE_DESC, CommonTexts.ROOT, overlay);
   }
 
   void syncRefreshRateOverlayState() {
@@ -864,12 +877,11 @@ public final class MainActivity extends Activity {
                     current.setEnabled(true);
                     if (error != null) {
                       new AlertDialog.Builder(this)
-                          .setTitle("Show refresh rate")
+                          .setTitle(MonitoringTexts.SHOW_RATE)
                           .setMessage(
-                              "Could not read the refresh-rate overlay state. Grant root access,"
-                                  + " then try again.\n\n"
+                              MonitoringTexts.OVERLAY_READ_FAILURE
                                   + error)
-                          .setPositiveButton("OK", null)
+                          .setPositiveButton(CommonTexts.OK, null)
                           .show();
                     }
                   });
@@ -908,12 +920,11 @@ public final class MainActivity extends Activity {
                     current.setEnabled(true);
                     if (error != null) {
                       new AlertDialog.Builder(this)
-                          .setTitle("Show refresh rate")
+                          .setTitle(MonitoringTexts.SHOW_RATE)
                           .setMessage(
-                              "Could not change the setting. Make sure root access is granted, then"
-                                  + " try again.\n\n"
+                              MonitoringTexts.OVERLAY_WRITE_FAILURE
                                   + error)
-                          .setPositiveButton("OK", null)
+                          .setPositiveButton(CommonTexts.OK, null)
                           .show();
                     }
                   });

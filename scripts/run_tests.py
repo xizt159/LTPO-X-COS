@@ -30,6 +30,8 @@ def main():
         root / "tests/ScopeRestartTest.java",
         root / "tests/DiagnosticsRateTest.java",
         root / "module/src/com/ltpoxcos/MonitoringSummary.java",
+        root / "module/src/com/ltpoxcos/texts/MonitoringTexts.java",
+        root / "module/src/com/ltpoxcos/texts/CommonTexts.java",
         root / "tests/MonitoringSummaryTest.java",
     ]
     subprocess.run(

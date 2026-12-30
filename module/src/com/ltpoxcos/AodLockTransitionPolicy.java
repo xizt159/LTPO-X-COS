@@ -1,14 +1,12 @@
 package com.ltpoxcos;
 
 import android.content.Context;
-import android.os.Build;
 import com.ltpoxcos.xp.XC_MethodHook;
 import static com.ltpoxcos.AodAccess.field;
 
 /** Opt-in, firmware-specific adjustment of the native Workshop transition client duration. */
 final class AodLockTransitionPolicy {
   private static final String DISPLAY = "com.oplus.systemui.aod.display.AODDisplayUtil";
-  private static final String BUILD = "CPH2747_16.0.10.601(EX01)";
   private static final String REASON = "PROCESS_TYPE_WORKSHOP_DIMMING";
   private static final int OBSERVED_DURATION = 2200;
   // Retain a substantial delay and all native mask callbacks. Not a complete skip.
@@ -17,7 +15,7 @@ final class AodLockTransitionPolicy {
   private AodLockTransitionPolicy() {}
 
   static void install(ClassLoader cl) {
-    if (!"CPH2747".equals(Build.MODEL) || !BUILD.equals(Build.DISPLAY)) {
+    if (!AodAccess.verifiedWorkshopFirmware()) {
       AodPolicy.recordFeatureBinding("initial-aod", "unsupported-firmware");
       return;
     }

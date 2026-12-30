@@ -10,136 +10,127 @@ final class DisplayPanel {
   }
 
   void buildView() {
-    LinearLayout l = ui.group("Display Adjustments");
-    ui.toggle(l, "refresh", "Enable display adjustments", "Independent of AOD features", null);
+    LinearLayout l = ui.group(DisplayTexts.SECTION_MASTER);
+    ui.toggle(l, "refresh", DisplayTexts.ENABLE, DisplayTexts.ENABLE_DESC, null);
     boolean enabled = ui.on("refresh");
-    l = ui.group("Refresh Rate");
+    l = ui.group(DisplayTexts.SECTION_REFRESH);
     ui.action(
         l,
-        "Open display settings",
-        "Open system refresh-rate controls",
+        DisplayTexts.OPEN_SETTINGS,
+        DisplayTexts.OPEN_SETTINGS_DESC,
         false,
         ui::openRefreshRateSettings);
     if (enabled) {
       ui.action(
           l,
-          "Default maximum: " + ui.state.getInt("rate", 165) + " Hz",
-          "Requested rate, not measured panel refresh",
+          DisplayTexts.DEFAULT_MAX + ": " + ui.state.getInt("rate", 165) + " Hz",
+          DisplayTexts.DEFAULT_MAX_DESC,
           true,
           () -> RateChoiceDialog.showDefault(ui, ui.state.getInt("rate", 165), ui.hz));
       ui.info(
           l,
-          "App, surface, launcher, and animation rates can override this default."
-              + " System limits may reduce refresh. See Monitoring for rate status."
-              + " Idle minimum: 1 Hz at 60/90/120 Hz; enable “144 → 120 while idle”"
-              + " for 1 Hz at 144 Hz. At 165 Hz, the idle floor depends on firmware"
-              + " (about 33–55 Hz).");
+          DisplayTexts.REFRESH_INFO);
       ui.toggle(
           l,
           "app_policies",
-          "Enable per-app refresh policies",
-          "Choose an adaptive ceiling per app in the native Supported apps page",
+          DisplayTexts.PER_APP,
+          DisplayTexts.PER_APP_DESC,
           "refresh");
       ui.info(
           l,
-          "Per-app rates are adaptive ceilings. System preserves native application policy.");
+          DisplayTexts.PER_APP_INFO);
       ui.action(
           l,
-          "Supported apps",
-          "Per-app refresh controls in system settings",
+          DisplayTexts.SUPPORTED_APPS,
+          DisplayTexts.SUPPORTED_APPS_DESC,
           false,
           ui::openSupportedApps);
-      l = ui.group("Surface & Animation Rates");
+      l = ui.group(DisplayTexts.SECTION_SURFACES);
       ui.info(
           l,
-          "Automatic follows the app/default rate. Surface and launcher selections apply only in"
-              + " their active scene; Battery Saver and thermal limits still apply.");
+          DisplayTexts.SURFACES_INFO);
       ui.displayRate(
           l,
           "lock_rate",
-          "Lock screen rate",
-          "Applies while locked and during wake and screen-off animations. Unlock boost may override it after authentication. AOD remains phone-controlled.");
+          DisplayTexts.LOCK,
+          DisplayTexts.LOCK_DESC);
       ui.unlockRate(l);
       ui.displayRate(
           l,
           "launcher_rate",
-          "Launcher rate",
-          "Applies only while a detected home launcher is foreground; can exceed the default maximum.");
+          DisplayTexts.LAUNCHER,
+          DisplayTexts.LAUNCHER_DESC);
       ui.animationRate(l);
       ui.displayRate(
           l,
           "camera_rate",
-          "Camera rate",
-          "Caps camera controls when detected; the preview remains camera-controlled and may use a different rate.");
+          DisplayTexts.CAMERA,
+          DisplayTexts.CAMERA_DESC);
       ui.displayRate(
           l,
           "shade_rate",
-          "Notification shade rate",
-          "Uses native shade detection when available; accessibility is an optional fallback.");
+          DisplayTexts.SHADE,
+          DisplayTexts.SHADE_DESC);
       ui.action(
           l,
-          "Notification shade fallback",
-          "Only needed if native detection is unavailable; never reads notifications.",
+          DisplayTexts.SHADE_FALLBACK,
+          DisplayTexts.SHADE_FALLBACK_DESC,
           false,
-          "ACCESSIBILITY",
+          CommonTexts.ACCESSIBILITY,
           ui::openNotificationShadeAccessibility);
-      l = ui.group("LTPO & Interactions");
+      l = ui.group(DisplayTexts.SECTION_LTPO);
       ui.toggle(
           l,
           "low_light",
-          "Allow idle at low brightness",
-          "Retain DC eligibility and the guarded native idle path",
+          DisplayTexts.LOW_LIGHT,
+          DisplayTexts.LOW_LIGHT_DESC,
           "refresh");
       ui.toggle(
           l,
           "tables",
-          "1 Hz idle tables",
-          "Adapt known 60/90/120/165 Hz tables; hardware confirmation is required",
+          DisplayTexts.IDLE_TABLES,
+          DisplayTexts.IDLE_TABLES_DESC,
           "refresh");
       ui.toggle(
           l,
           "gate144",
-          "144 → 120 while idle",
-          "Use the real 120 Hz timing for 1 Hz idle, then return to 144 Hz on interaction",
+          DisplayTexts.IDLE_144,
+          DisplayTexts.IDLE_144_DESC,
           "refresh",
-          "EXPERIMENTAL");
+          CommonTexts.EXPERIMENTAL);
       ui.info(
           l,
-          "Switch only after static content and no input. No 120 Hz panel commands are copied into"
-              + " the 144 Hz timing. Device testing is required.");
+          DisplayTexts.IDLE_144_INFO);
       ui.toggle(
           l,
           "fast_idle",
-          "Shorter idle timeout",
-          "400 ms instead of 2500 ms for the known default profile; no forced sequence",
+          DisplayTexts.FAST_IDLE,
+          DisplayTexts.FAST_IDLE_DESC,
           "refresh");
       ui.toggle(
           l,
           "disable_ltpo",
-          "Disable LTPO during interaction",
-          "Hold the selected rate; video, keyboard and thermal ceilings still apply",
+          DisplayTexts.DISABLE_LTPO,
+          DisplayTexts.DISABLE_LTPO_DESC,
           "refresh");
       ui.toggle(
           l,
           "ime",
-          "Keyboard: 60 Hz ceiling",
-          "Starts after 300 ms. Typing stays capped; page scrolling restores the normal rate"
-              + " when keyboard bounds are available.",
+          DisplayTexts.KEYBOARD,
+          DisplayTexts.KEYBOARD_DESC,
           "refresh");
       ui.toggle(
           l,
           "video",
-          "Video: 30–60 Hz while watching",
-          "After content settles and input stops; scrolling immediately restores the interaction"
-              + " ceiling",
+          DisplayTexts.VIDEO,
+          DisplayTexts.VIDEO_DESC,
           "refresh");
-      l = ui.group("Battery Saver");
+      l = ui.group(DisplayTexts.SECTION_BATTERY);
       ui.toggle(
           l,
           "battery_saver_cap",
-          "Battery Saver Cap",
-          "Limits the maximum to 60 Hz while Android Battery Saver is active; LTPO idle remains"
-              + " adaptive.",
+          DisplayTexts.BATTERY_CAP,
+          DisplayTexts.BATTERY_CAP_DESC,
           "refresh");
     }
   }

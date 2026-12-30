@@ -26,7 +26,7 @@ final class AodBrightnessSettings {
   }
 
   static String label(int mode) {
-    return mode == FIXED ? "Fixed" : mode == ADAPTIVE ? "Adaptive" : "System default";
+    return mode == FIXED ? AodTexts.MODE_FIXED : mode == ADAPTIVE ? AodTexts.MODE_ADAPTIVE : AodTexts.MODE_SYSTEM;
   }
 
   static boolean enabled(Bundle state, String key) {
@@ -55,10 +55,10 @@ final class AodBrightnessSettings {
 
   static String sliderTitle(String key) {
     switch (key) {
-      case "fixed": return "Fixed brightness";
-      case "multiplier": return "Running brightness";
-      case "dark": return "Initial brightness (dark)";
-      case "bright": return "Initial brightness (light)";
+      case "fixed": return AodTexts.FIXED_BRIGHTNESS;
+      case "multiplier": return AodTexts.RUNNING_BRIGHTNESS;
+      case "dark": return AodTexts.INITIAL_DARK;
+      case "bright": return AodTexts.INITIAL_LIGHT;
       default: throw new IllegalArgumentException("Unknown brightness slider: " + key);
     }
   }

@@ -29,7 +29,7 @@ final class MonitoringSummary {
 
   private static String value(Map<String, String> fields, String key) {
     String value = fields.get(key);
-    return value == null || value.isEmpty() ? "Unknown" : value;
+    return value == null || value.isEmpty() ? MonitoringTexts.UNKNOWN : value;
   }
 
   private static String rate(Map<String, String> fields, String key) {
@@ -38,16 +38,16 @@ final class MonitoringSummary {
 
   static String rateStatus(String status) {
     Map<String, String> fields = rates(status);
-    if (!fields.containsKey("requestedDefaultMax")) return "No rate status reported yet.";
-    return "Default max: " + rate(fields, "requestedDefaultMax")
-        + "\nApp policy: " + rate(fields, "effectiveAppRate")
-        + "\nPolicy cap: " + rate(fields, "systemPolicyCap")
-        + "\nCap source: " + value(fields, "capReason")
-        + "\nResolved max (physical / render): " + rate(fields, "resolvedPhysicalMax")
+    if (!fields.containsKey("requestedDefaultMax")) return MonitoringTexts.NO_RATE_REPORT;
+    return MonitoringTexts.DEFAULT_MAX_PREFIX + rate(fields, "requestedDefaultMax")
+        + MonitoringTexts.APP_POLICY_LINE + rate(fields, "effectiveAppRate")
+        + MonitoringTexts.POLICY_CAP_LINE + rate(fields, "systemPolicyCap")
+        + MonitoringTexts.CAP_SOURCE_LINE + value(fields, "capReason")
+        + MonitoringTexts.RESOLVED_MAX_LINE + rate(fields, "resolvedPhysicalMax")
         + " / " + rate(fields, "resolvedRenderMax")
-        + "\nAnimation: " + rate(fields, "animationRate")
-        + "\nPanel rate: " + ("unverified".equals(value(fields, "panelRate"))
-            ? "Unverified" : value(fields, "panelRate"));
+        + MonitoringTexts.ANIMATION_LINE + rate(fields, "animationRate")
+        + MonitoringTexts.PANEL_RATE_LINE + ("unverified".equals(value(fields, "panelRate"))
+            ? MonitoringTexts.UNVERIFIED : value(fields, "panelRate"));
   }
 
   static String systemServer(String status) {
@@ -55,29 +55,28 @@ final class MonitoringSummary {
     if (!fields.containsKey("ready")) return DiagnosticExportFormat.format(status);
     String commit = value(fields, "buildCommit");
     if (commit.length() > 8) commit = commit.substring(0, 8);
-    return "Version: " + value(fields, "version") + " (" + commit + ")"
-        + "\nPolicy: " + ("true".equals(value(fields, "ready")) ? "Ready"
-            : "false".equals(value(fields, "ready")) ? "Not ready" : "Unknown")
-        + "\nHooks (vote / scene / focus): " + hook(fields, "voteHook") + " / "
+    return MonitoringTexts.VERSION_PREFIX + value(fields, "version") + " (" + commit + MonitoringTexts.POLICY_LINE + ("true".equals(value(fields, "ready")) ? MonitoringTexts.READY
+            : "false".equals(value(fields, "ready")) ? MonitoringTexts.NOT_READY : MonitoringTexts.UNKNOWN)
+        + MonitoringTexts.HOOKS_LINE + hook(fields, "voteHook") + " / "
         + hook(fields, "sceneHook") + " / " + hook(fields, "focusHook")
-        + "\nRate map: " + value(fields, "rateMap")
-        + "\nConfiguration: " + value(rates(status), "configStatus");
+        + MonitoringTexts.RATE_MAP_LINE + value(fields, "rateMap")
+        + MonitoringTexts.CONFIG_LINE + value(rates(status), "configStatus");
   }
 
   private static String hook(Map<String, String> fields, String key) {
     String state = value(fields, key);
-    return "true".equals(state) ? "Bound" : "false".equals(state) ? "Missing" : "Unknown";
+    return "true".equals(state) ? MonitoringTexts.BOUND : "false".equals(state) ? MonitoringTexts.MISSING : MonitoringTexts.UNKNOWN;
   }
 
   static String aodHooks(String status) {
     // All binding fields are comma-separated; the legacy features field is a list of name=value.
     Map<String, String> fields = fields(status, "[,\n]");
     if (!fields.containsKey("exactHooks")) return DiagnosticExportFormat.format(status);
-    StringBuilder result = new StringBuilder("Exact hooks: ").append(value(fields, "exactHooks"))
-        .append("\nFailures: ").append(value(fields, "failures"));
+    StringBuilder result = new StringBuilder(MonitoringTexts.EXACT_HOOKS_PREFIX).append(value(fields, "exactHooks"))
+        .append(MonitoringTexts.FAILURES_LINE).append(value(fields, "failures"));
     String failure = value(fields, "lastFailure");
-    if (!"none".equals(failure) && !"Unknown".equals(failure))
-      result.append("\nLast failure: ").append(failure);
+    if (!"none".equals(failure) && !MonitoringTexts.UNKNOWN.equals(failure))
+      result.append(MonitoringTexts.LAST_FAILURE_LINE).append(failure);
     int featureStart = status.indexOf(",features=");
     if (featureStart >= 0) {
       String raw = status.substring(featureStart + ",features=".length());
@@ -89,12 +88,30 @@ final class MonitoringSummary {
     return result.toString();
   }
 
-  static String exportSnapshots(String[] sources, String[] fullReports) {
+  static String exportSnapshots(String[] sources, String[] fullReports, String[] reportedAt,
+      String installedBuild) {
+    DiagnosticExportFormat.BuildFields installed = new DiagnosticExportFormat.BuildFields(installedBuild);
+    DiagnosticExportFormat.BuildFields loaded = new DiagnosticExportFormat.BuildFields("");
     StringBuilder snapshot = new StringBuilder();
-    for (int i = 0; i < sources.length; i++)
+    for (int i = 0; i < sources.length; i++) {
+      String raw = fullReports[i] == null ? "" : fullReports[i];
+      if ("system_server".equals(sources[i])) {
+        loaded = new DiagnosticExportFormat.BuildFields(raw);
+        raw = loaded.payload;
+      }
       snapshot.append("\n[").append(sources[i]).append("]\n")
-          .append(i == 0 ? DiagnosticExportFormat.format(fullReports[i]) : fullReports[i])
+          .append(MonitoringTexts.LAST_REPORTED)
+          .append(DiagnosticExportFormat.timestamp(reportedAt[i] == null ? "" : reportedAt[i]))
+          .append("\n\n")
+          .append(raw.isEmpty() ? MonitoringTexts.NO_REPORT
+              : "system_server".equals(sources[i]) ? DiagnosticExportFormat.format(raw)
+              : DiagnosticExportFormat.formatAodReport(raw))
           .append('\n');
-    return snapshot.toString();
+    }
+    String header = "\n" + MonitoringTexts.INSTALLED_BUILD + "\n" + installed.lines()
+        + "\n\n" + MonitoringTexts.REPORTED_BUILD
+        + (loaded.matches(installed) ? " " + MonitoringTexts.BUILD_MATCH
+            : loaded.values.isEmpty() ? " " + MonitoringTexts.BUILD_UNAVAILABLE : "\n" + loaded.lines());
+    return header + "\n" + snapshot;
   }
 }

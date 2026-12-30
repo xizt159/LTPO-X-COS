@@ -13,17 +13,17 @@ final class RateChoiceDialog {
   }
 
   static void showDefault(MainActivity ui, int current, int[] rates) {
-    show(ui, "rate", "Default maximum refresh rate", current, rates, null, 0);
+    show(ui, "rate", DisplayTexts.DEFAULT_RATE_DIALOG, current, rates, null, 0);
   }
 
   static void showAutomatic(MainActivity ui, String key, String title, int current, int[] rates) {
-    show(ui, key, title, current, rates, "Automatic", 0);
+    show(ui, key, title, current, rates, CommonTexts.AUTOMATIC, 0);
   }
 
   static void showBoost(MainActivity ui, String key, String title, int current) {
     // The animation/unlock selectors intentionally retain their five fixed choices.
     // An unrecognized nonzero rate previously selected the first nonzero choice.
-    show(ui, key, title, current, STANDARD_RATES, "Off", current == 0 ? 0 : 1);
+    show(ui, key, title, current, STANDARD_RATES, CommonTexts.OFF, current == 0 ? 0 : 1);
   }
 
   private static void show(MainActivity ui, String key, String title, int current,

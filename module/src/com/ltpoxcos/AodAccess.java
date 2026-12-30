@@ -6,6 +6,12 @@ import java.lang.reflect.*;
 
 /** Reads native AOD state without rewriting its style or user-selected mode. */
 final class AodAccess {
+  /** Exact firmware gate shared by the experimental native adapters and follow-up trace. */
+  static boolean verifiedWorkshopFirmware() {
+    return "CPH2747".equals(android.os.Build.MODEL)
+        && "CPH2747_16.0.10.601(EX01)".equals(android.os.Build.DISPLAY);
+  }
+
   static Context context(Object owner) {
     if (owner instanceof android.view.View) return ((android.view.View) owner).getContext();
     for (Class<?> c = owner == null ? null : owner.getClass(); c != null; c = c.getSuperclass())

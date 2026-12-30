@@ -6,7 +6,8 @@ public final class MonitoringSummaryTest {
   }
 
   public static void main(String[] args) {
-    String raw = "version=1.1.0,buildCommit=123456789abc,processId=101,policyRecompute={runs=99;changed=1},"
+    String build = "version=1.1.0,versionCode=1001000,buildCommit=123456789abc,buildTime=2026-12-30T19:19:06+00:00,sourceHash=abcdef";
+    String raw = build + ",processId=101,policyRecompute={runs=99;changed=1},"
         + "ready=true,voteHook=true,sceneHook=false,focusHook=true,rateMap=ready:highRateId=7,"
         + "rateStatus{requestedDefaultMax=165;effectiveAppRate=120;systemPolicyCap=none;capReason=surface: lock=90;"
         + "resolvedPhysicalMax=119.999;resolvedRenderMax=60;animationRate=90;animationVotes=launcher:none;"
@@ -32,10 +33,36 @@ public final class MonitoringSummaryTest {
     check(hooks.contains("Exact hooks: 8/9") && hooks.contains("Failures: 1") && hooks.contains("NoSuchMethodException"), "failure visible");
     check(hooks.contains("brightness-terminal: bound:int+named-float") && hooks.contains("tap-callback: bound:3/3"), "feature bindings");
     String[] sources = {"system_server", "systemui", "aod"};
-    String[] full = {"Last reported: unknown\n" + raw, "Last reported: unknown\n" + aod, "No status reported yet."};
-    String export = MonitoringSummary.exportSnapshots(sources, full);
-    check(export.equals("\n[system_server]\n" + DiagnosticExportFormat.format(full[0]) + "\n\n[systemui]\n" + full[1] + "\n\n[aod]\n" + full[2] + "\n"), "original export format");
-    check(export.contains("123456789abc") && export.contains("policyRecompute") && export.contains("adaptivePicker") && export.contains(aod), "full forensic details");
-    System.out.println("PASS compact Monitoring summaries and unchanged complete diagnostic export");
+    String trace = "\naodTrace=1,events=2/240,counts={one=1, two=1}\ncapture=0/3 aod=true run=false:100\nfollowup (same relative ms):\n123ms hide-alarm [] fromAwake=0";
+    String[] full = {raw, aod + trace, ""};
+    String[] times = {"1798658463000", "1798658462000", ""};
+    String export = MonitoringSummary.exportSnapshots(sources, full, times, build);
+    int bodyStart = export.indexOf("[system_server]");
+    String header = export.substring(0, bodyStart);
+    String body = export.substring(bodyStart);
+    check(header.contains("Installed APK build:\n  version=1.1.0\n  versionCode=1001000")
+        && header.contains("buildCommit=123456789abc") && header.contains("buildTime=2026-12-30T19:19:06Z")
+        && header.contains("sourceHash=abcdef") && header.contains("System server reported build: matches installed APK"), "build metadata in header");
+    check(!header.contains("processId") && body.contains("processId=101")
+        && !body.contains("buildCommit=") && !body.contains("sourceHash="), "process-local PID and no redundant build fields");
+    check(body.contains("[system_server]\nLast reported: " + DiagnosticExportFormat.timestamp(times[0]) + "\n\nprocessId=101")
+        && body.contains("[systemui]\nLast reported: " + DiagnosticExportFormat.timestamp(times[1]) + "\n\naodDiagnostics=4")
+        && body.contains("[aod]\nLast reported: unknown\n\nNo status reported yet."), "uniform report timestamp and blank line");
+    check(body.contains("policyRecompute") && body.contains("adaptivePicker") && body.contains("exactHooks=8/9\nfailures=1\nlastFailure=example:NoSuchMethodException") && body.contains("features={\n  brightness-terminal=bound:int+named-float\n  tap-callback=bound:3/3\n}") && body.contains("\n\naodTrace=1\nevents=2/240\n\ncounts={\n  one=1\n  two=1\n}\n\ncapture=0/3\naod=true\nrun=false:100\n\nfollowup (same relative ms):\n123ms hide-alarm [] fromAwake=0"), "full forensic details and consistent trace layout");
+    String stale = MonitoringSummary.exportSnapshots(sources, full, times, build.replace("sourceHash=abcdef", "sourceHash=123456"));
+    check(stale.contains("sourceHash=123456") && stale.contains("System server reported build:\n  version=1.1.0")
+        && stale.contains("sourceHash=abcdef") && !stale.contains("matches installed APK"), "stale system server snapshot distinguished");
+    String missing = MonitoringSummary.exportSnapshots(sources, new String[]{"", aod, ""}, times, build);
+    check(missing.contains("System server reported build: unavailable") && !missing.contains("matches installed APK"), "missing snapshot not mislabeled");
+    String partial = MonitoringSummary.exportSnapshots(sources, new String[]{"version=1.0,processId=99,ready=true", aod, ""}, times, build);
+    check(partial.contains("System server reported build:\n  version=1.0") && partial.contains("processId=99\nready=true"), "partial legacy metadata retained");
+    check(DiagnosticExportFormat.timestamp(0L).equals("1970-01-01T00:00:00Z")
+        && DiagnosticExportFormat.timestamp("invalid").equals("unknown"), "UTC timestamp and invalid fallback");
+    String nativeAod = "aodDiagnostics=4,exactHooks=1/1,failures=0,lastFailure=none,supportFields=not-observed,features=not-started";
+    check(DiagnosticExportFormat.formatAodReport(nativeAod).equals(
+        "aodDiagnostics=4\nexactHooks=1/1\nfailures=0\nlastFailure=none\nsupportFields=not-observed\nfeatures=not-started"), "native AOD no features");
+    check(DiagnosticExportFormat.formatAodReport("No status reported yet.").equals("No status reported yet."), "missing report");
+    check(DiagnosticExportFormat.formatAodReport("aodDiagnostics=4,exactHooks=1/2,features=unrecognized,value").endsWith("features=unrecognized,value"), "unknown feature payload preserved");
+    System.out.println("PASS compact Monitoring summaries and complete formatted diagnostic export");
   }
 }
