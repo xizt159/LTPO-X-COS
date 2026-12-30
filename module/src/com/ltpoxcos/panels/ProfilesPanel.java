@@ -15,7 +15,7 @@ final class ProfilesPanel {
   private static final String[] NAMES = {"Battery", "Balanced", "Performance", "Custom"};
   private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
   private static final String[] DESCRIPTIONS = {"Prioritize battery life", "Smooth everyday use", "Maximum responsiveness", "Your saved settings"};
-  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness", "fixed", "dark", "bright", "multiplier"};
+  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", AodBrightnessSettings.MODE, "fixed", "multiplier", "dark", "bright"};
 
   ProfilesPanel(MainActivity ui) {
     this.ui = ui;
@@ -61,7 +61,7 @@ final class ProfilesPanel {
     final boolean unsaved = ui.hasUnsavedProfileChanges();
     if (selected == null) selected = active;
     TextView explanation = ScreenLayout.info(ui,
-        "Built-in profiles preserve independent settings. Custom restores your saved settings.", ui.muted, ui.accent);
+        "Built-in profiles preserve independent settings. Custom restores saved settings; inactive brightness values stay remembered.", ui.muted, ui.accent);
     profileCard.addView(explanation, new LinearLayout.LayoutParams(-1, -2));
     ScreenLayout.addDivider(profileCard, ui.colors.divider);
     for (int row = 0; row < 2; row++) {
@@ -104,12 +104,12 @@ final class ProfilesPanel {
     Bundle after = pending ? preview("profile_preview", selected) : state;
     int count = 0;
     for (String key : KEYS)
-      if (!changeValue(before, key).equals(changeValue(after, key))) count++;
+      if (changed(before, after, key)) count++;
     if (count > 0) {
       changeHeader(count, expanded, () -> { expanded = !expanded; refresh(); });
       if (expanded) for (String key : KEYS) {
         String oldValue = changeValue(before, key), newValue = changeValue(after, key);
-        if (!oldValue.equals(newValue)) detail(key, oldValue, newValue);
+        if (changed(before, after, key)) detail(key, oldValue, newValue);
       }
       ScreenLayout.addDivider(profileCard, ui.colors.divider);
     } else if (!pending && missing) {
@@ -148,6 +148,12 @@ final class ProfilesPanel {
     profileCard.addView(line);
   }
 
+  private boolean changed(Bundle before, Bundle after, String key) {
+    if (AodBrightnessSettings.isStoredKey(key))
+      return AodBrightnessSettings.profileChanged(before, after, key);
+    return !changeValue(before, key).equals(changeValue(after, key));
+  }
+
   private String changeLabel(String key) {
     switch (key) {
       case "refresh": return "Display adjustments";
@@ -174,14 +180,11 @@ final class ProfilesPanel {
       case "block_lift": return "Block lift-to-show AOD";
       case "dark_visible": return "Prevent hiding in darkness";
       case "hide_wallpaper": return "Hide AOD wallpaper";
-      case "fixed_brightness": return "Fixed AOD brightness";
-      case "initial_dark": return "Initial brightness (dark)";
-      case "initial_bright": return "Initial brightness (light)";
-      case "running_brightness": return "Adjust running brightness";
-      case "fixed": return "Fixed brightness level";
-      case "dark": return "Dark brightness level";
-      case "bright": return "Light brightness level";
-      case "multiplier": return "Brightness multiplier";
+      case AodBrightnessSettings.MODE: return "Brightness mode";
+      case "fixed":
+      case "dark":
+      case "bright":
+      case "multiplier": return AodBrightnessSettings.sliderTitle(key);
       default: throw new IllegalStateException("Unknown profile setting: " + key);
     }
   }
@@ -197,10 +200,11 @@ final class ProfilesPanel {
       case "shade_rate":
       case "launcher_rate":
         return state.getInt(key) == 0 ? "Automatic" : state.getInt(key) + " Hz";
+      case AodBrightnessSettings.MODE: return AodBrightnessSettings.label(AodBrightnessSettings.mode(state));
       case "fixed":
       case "dark":
-      case "bright": return SliderSteps.brightnessLabel(state.getInt(key));
-      case "multiplier": return state.getInt(key) + "%";
+      case "bright":
+      case "multiplier": return SliderSteps.aodLabel(key, AodBrightnessSettings.profileValue(state, key));
       default: return state.getBoolean(key) ? "On" : "Off";
     }
   }

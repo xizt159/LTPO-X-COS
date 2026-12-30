@@ -40,6 +40,7 @@ files = {
             public String text;
             public TextView(String text) { this.text = text; }
             public void setText(String value) { text = value; }
+            public void setTextColor(int color) {}
             public void setPadding(int l, int t, int r, int b) {}
         }
     """,
@@ -49,6 +50,7 @@ files = {
             public String title;
             public int max, progress;
             public boolean enabled;
+            public void setContentDescription(CharSequence title) { this.title = title.toString(); }
             private OnSeekBarChangeListener listener;
             public SeekBar(Object context) {}
             public void setPadding(int l, int t, int r, int b) {}
@@ -77,6 +79,17 @@ files = {
         package com.ltpoxcos;
         final class RateChoiceDialog {
             static void showDefault(MainActivity ui, int current, int[] rates) { ui.last = "default"; }
+        }
+    """,
+    "com/ltpoxcos/ChoiceDialog.java": """
+        package com.ltpoxcos;
+        final class ChoiceDialog {
+            static java.util.function.IntConsumer listener;
+            static int selected;
+            static void show(MainActivity ui, String title, String[] choices, int current, java.util.function.IntConsumer callback) {
+                if (!title.equals("Brightness mode") || choices.length != 3) throw new AssertionError("mode choices");
+                selected = current; listener = callback;
+            }
         }
     """,
     "com/ltpoxcos/MainActivity.java": """
@@ -212,25 +225,59 @@ files = {
                 groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness");
                 controls(aod, "Appearance", "panoramic", "hide_wallpaper");
                 controls(aod, "Behavior", "all_day", "dark_visible", "block_tap", "block_lift");
-                controls(aod, "Brightness", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness");
-                master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible",
-                        "block_tap", "block_lift", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness");
+                controls(aod, "Brightness", "Brightness mode: System default");
+                master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift");
+                check(aod.groups.get("Brightness").children.isEmpty() && aod.writes == 0);
+                aod.actions.get("Brightness mode: System default").run();
+                check(ChoiceDialog.selected == 0);
+                ChoiceDialog.listener.accept(0);
+                check(aod.writes == 0);
+                ChoiceDialog.listener.accept(1);
+                check(aod.written.getInt(AodBrightnessSettings.MODE, -1) == 1 && aod.writes == 1);
+
+                MainActivity adaptive = new MainActivity();
+                adaptive.state.putBoolean("aod", true);
+                adaptive.state.putInt(AodBrightnessSettings.MODE, 1);
+                adaptive.state.putInt("multiplier", 170);
+                adaptive.state.putInt("dark", 80);
+                new AodPanel(adaptive).buildView();
+                controls(adaptive, "Brightness", "Brightness mode: Adaptive");
                 List<SeekBar> sliders = new ArrayList<>();
-                for (Object card : aod.groups.get("Brightness").children)
+                for (Object card : adaptive.groups.get("Brightness").children)
                     for (Object child : ((LinearLayout) card).children)
                         if (child instanceof SeekBar) sliders.add((SeekBar) child);
-                check(sliders.size() == 4 && aod.writes == 0);
-                String[] names = {"Fixed brightness level", "Dark brightness level",
-                        "Light brightness level", "Brightness multiplier"};
-                String[] keys = {"fixed", "dark", "bright", "multiplier"};
-                for (int i = 0; i < sliders.size(); i++) {
-                    SeekBar slider = sliders.get(i);
-                    check(slider.enabled && names[i].equals(slider.title) && slider.progress > 0);
-                    slider.slide(0);
-                    check(aod.written.getInt(keys[i], -1) == (i == 3 ? 25 : 8));
-                    check("custom".equals(aod.written.getString("preset")));
-                    check(aod.writes == i + 1);
-                }
+                check(sliders.size() == 3 && adaptive.writes == 0);
+                SeekBar running = sliders.get(0), dark = sliders.get(1), bright = sliders.get(2);
+                check(running.enabled && running.title.equals("Running brightness: 100%"));
+                check(dark.progress == 0 && bright.progress == 0);
+                int neutral = running.progress;
+                running.slide(0);
+                check(adaptive.written.getInt("multiplier", -1) == 25 && adaptive.written.getBoolean("running_brightness"));
+                running.slide(neutral);
+                check(!adaptive.written.getBoolean("running_brightness") && adaptive.written.getInt("multiplier", -1) == 100);
+                dark.slide(1);
+                check(adaptive.written.getInt("dark", -1) == 8 && adaptive.written.getBoolean("initial_dark"));
+                dark.slide(0);
+                check(!adaptive.written.getBoolean("initial_dark") && adaptive.written.getInt("dark", -1) == -1);
+                bright.slide(1);
+                check(adaptive.written.getInt("bright", -1) == 8 && adaptive.written.getBoolean("initial_bright"));
+                check(adaptive.written.getInt(AodBrightnessSettings.MODE, -1) == 1);
+                check("custom".equals(adaptive.written.getString("preset")));
+
+                MainActivity fixed = new MainActivity();
+                fixed.state.putBoolean("aod", true);
+                fixed.state.putBoolean("fixed_brightness", true);
+                fixed.state.putInt("fixed", 255);
+                new AodPanel(fixed).buildView();
+                controls(fixed, "Brightness", "Brightness mode: Fixed");
+                sliders.clear();
+                for (Object card : fixed.groups.get("Brightness").children)
+                    for (Object child : ((LinearLayout) card).children)
+                        if (child instanceof SeekBar) sliders.add((SeekBar) child);
+                check(sliders.size() == 1 && fixed.writes == 0);
+                check(sliders.get(0).title.equals("Fixed brightness: 318.75% (255)"));
+                sliders.get(0).slide(0);
+                check(fixed.written.getInt("fixed", -1) == 8 && fixed.written.getInt(AodBrightnessSettings.MODE, -1) == 2);
                 System.out.println("PASS " + checks + " Display/AOD grouping, master switches, badges, routes and slider checks");
             }
         }
@@ -242,7 +289,7 @@ for name, contents in files.items():
     path.write_text(contents, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 base = repo / "module/src/com/ltpoxcos"
-actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java")]
+actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java", "AodBrightnessSettings.java")]
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")), *(str(path) for path in actual)],

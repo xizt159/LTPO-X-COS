@@ -147,7 +147,7 @@ classes.mkdir(parents=True, exist_ok=True)
 actual = repo / "module/src/com/ltpoxcos/components/RateChoiceDialog.java"
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
-     *(str(path) for path in src.rglob("*.java")), str(actual)],
+     *(str(path) for path in src.rglob("*.java")), str(actual), str(actual.with_name("ChoiceDialog.java"))],
     check=True,
 )
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.RateChoiceDialogTest"], check=True)

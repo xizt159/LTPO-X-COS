@@ -114,7 +114,17 @@ final class Config {
   }
 
   static boolean aod(String key) {
-    return on("aod") && on(key);
+    Bundle snapshot = values;
+    if (!snapshot.getBoolean("aod", defaultOn("aod"))) return false;
+    switch (key) {
+      case "fixed_brightness":
+      case "running_brightness":
+      case "initial_dark":
+      case "initial_bright":
+        return AodBrightnessSettings.enabled(snapshot, key);
+      default:
+        return snapshot.getBoolean(key, defaultOn(key));
+    }
   }
 
   private static volatile String foreground = "";

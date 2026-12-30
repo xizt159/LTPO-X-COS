@@ -157,6 +157,6 @@ files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].
 )
 for name,body in files.items():f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body,encoding='utf-8')
 classes.mkdir(parents=True,exist_ok=True)
-subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/Config.java'),str(r/'module/src/com/ltpoxcos/ProfilePresets.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/BatteryDisplayPolicy.java'),str(r/'tests/ProfileSettingsTest.java')],check=True)
+subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/Config.java'),str(r/'module/src/com/ltpoxcos/AodBrightnessSettings.java'),str(r/'module/src/com/ltpoxcos/ProfilePresets.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/BatteryDisplayPolicy.java'),str(r/'tests/ProfileSettingsTest.java')],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.ProviderTest'],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.ProfileSettingsTest'],check=True)

@@ -1,6 +1,5 @@
 package com.ltpoxcos;
 
-import android.app.AlertDialog;
 import android.os.Bundle;
 
 /** Consistent refresh-rate selector, preserving each setting's supported choices and fallback. */
@@ -37,17 +36,11 @@ final class RateChoiceDialog {
       choices[i + offset] = rates[i] + " Hz";
       if (rates[i] == current) selected = i + offset;
     }
-    new AlertDialog.Builder(ui)
-        .setTitle(title)
-        .setSingleChoiceItems(choices, selected, (dialog, index) -> {
-          Bundle update = new Bundle();
-          update.putInt(key, offset != 0 && index == 0 ? 0 : rates[index - offset]);
-          update.putString("preset", "custom");
-          ui.write(update);
-          dialog.dismiss();
-          ui.renderPreservingScroll();
-        })
-        .setNegativeButton("Cancel", null)
-        .show();
+    ChoiceDialog.show(ui, title, choices, selected, index -> {
+      Bundle update = new Bundle();
+      update.putInt(key, offset != 0 && index == 0 ? 0 : rates[index - offset]);
+      update.putString("preset", "custom");
+      ui.write(update);
+    });
   }
 }

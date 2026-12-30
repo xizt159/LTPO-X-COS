@@ -34,7 +34,176 @@ public final class ProfileSettingsTest {
     return provider.call("profile_changes", null, null).getString("changes", "");
   }
 
+  private static void verifyBrightnessModes() {
+    // All legacy flag combinations preserve the original fixed priority.
+    String[] keys = {"fixed_brightness", "running_brightness", "initial_dark", "initial_bright"};
+    for (int mask = 0; mask < 16; mask++) {
+      Bundle legacy = new Bundle();
+      legacy.putBoolean("aod", true);
+      for (int i = 0; i < keys.length; i++) legacy.putBoolean(keys[i], (mask & (1 << i)) != 0);
+      Config.previewProfiles(legacy);
+      boolean fixed = (mask & 1) != 0;
+      check(Config.aod(keys[0]) == fixed, "legacy fixed " + mask);
+      for (int i = 1; i < keys.length; i++)
+        check(Config.aod(keys[i]) == (!fixed && (mask & (1 << i)) != 0),
+            "legacy adaptive " + mask + "/" + i);
+    }
+    ConfigProvider p = new ConfigProvider();
+    p.getContext().prefs.edit().putBoolean("aod", true)
+        .putBoolean("running_brightness", true).putInt("multiplier", 170)
+        .putBoolean("initial_dark", true).putInt("dark", 48).commit();
+    check(p.onCreate(), "brightness provider initialization");
+    check(read(p).getInt(AodBrightnessSettings.MODE) == AodBrightnessSettings.ADAPTIVE,
+        "legacy live adaptive mode");
+    check(!unsaved(read(p)), "legacy migration must not dirty matching profile");
+    p.call("save_custom_profile", null, null);
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.FIXED));
+    Config.previewProfiles(read(p));
+    check(Config.aod("fixed_brightness") && !Config.aod("running_brightness")
+        && !Config.aod("initial_dark"), "fixed masks adaptive without erasing");
+    check(read(p).getBoolean("running_brightness") && read(p).getInt("multiplier") == 170
+        && read(p).getBoolean("initial_dark") && read(p).getInt("dark") == 48, "stored adaptive retained");
+    check(changes(p).equals(AodBrightnessSettings.MODE), "mode is the only changed preference");
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.SYSTEM));
+    Config.previewProfiles(read(p));
+    for (String key : keys) check(!Config.aod(key), "native mode disables " + key);
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.ADAPTIVE));
+    Config.previewProfiles(read(p));
+    check(Config.aod("running_brightness") && Config.aod("initial_dark") && !Config.aod("fixed_brightness"),
+        "adaptive returns to prior settings");
+    check(!unsaved(read(p)), "round trip returns to saved profile");
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.SYSTEM));
+    check(p.call("profile_preview", "custom", null).getInt(AodBrightnessSettings.MODE) == 1, "saved preview mode");
+    p.call("load_custom_profile", null, null);
+    check(read(p).getInt(AodBrightnessSettings.MODE) == 1 && !unsaved(read(p)), "restore saved mode");
+    p.call("write", null, Config.preset("balanced"));
+    check(read(p).getInt(AodBrightnessSettings.MODE) == 1 && !unsaved(read(p)), "built-in preserves mode");
+    writeBoolean(p, "aod", false);
+    Config.previewProfiles(read(p));
+    for (String key : keys) check(!Config.aod(key), "master disables " + key);
+    writeBoolean(p, "aod", true);
+    Bundle bad = new Bundle();
+    bad.putInt(AodBrightnessSettings.MODE, 99);
+    p.call("write", null, bad);
+    check(read(p).getInt(AodBrightnessSettings.MODE) == 0, "invalid mode fails closed");
+
+    // Distinct saved legacy profile and live mode are migrated from their own flag values.
+    ConfigProvider old = new ConfigProvider();
+    old.getContext().prefs.edit().putBoolean("custom_profile_saved", true)
+        .putBoolean("fixed_brightness", false).putBoolean("initial_dark", true)
+        .putBoolean("custom_profile_fixed_brightness", true)
+        .putBoolean("custom_profile_initial_dark", false)
+        .putBoolean("preset_baseline_fixed_brightness", false)
+        .putBoolean("preset_baseline_initial_dark", false)
+        .putBoolean("preset_baseline_running_brightness", false)
+        .putBoolean("preset_baseline_initial_bright", false).commit();
+    check(old.onCreate(), "old separate profile init");
+    check(read(old).getInt(AodBrightnessSettings.MODE) == 1, "old live adaptive");
+    check(old.call("profile_preview", "custom", null).getInt(AodBrightnessSettings.MODE) == 2, "old saved fixed");
+    check(old.call("profile_baseline_preview", "balanced", null).getInt(AodBrightnessSettings.MODE) == 0,
+        "old preset native");
+    System.out.println("PASS legacy brightness combinations, mode gating, profile migration and mode restoration");
+    Config.previewProfiles(new Bundle());
+  }
+
+  private static void verifyActiveBrightnessComparison() {
+    ConfigProvider p = new ConfigProvider();
+    check(p.onCreate(), "brightness comparison initialization");
+    writeBoolean(p, "aod", true);
+    p.call("save_custom_profile", null, null);
+    check(!unsaved(read(p)), "native mode initially clean");
+
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.ADAPTIVE));
+    check(changes(p).equals(AodBrightnessSettings.MODE), "mode alone changes");
+    // Match the AOD panel's atomic slider update. Only one visible setting changes.
+    Bundle slider = new Bundle();
+    slider.putInt("multiplier", 25);
+    slider.putBoolean("running_brightness", true);
+    slider.putInt(AodBrightnessSettings.MODE, AodBrightnessSettings.ADAPTIVE);
+    p.call("write", null, slider);
+    check(changes(p).equals(AodBrightnessSettings.MODE + ";multiplier"),
+        "one running brightness row, plus mode");
+    writeInt(p, "dark", 96);
+    check(!changes(p).contains("dark"), "Auto initial brightness ignores remembered level");
+    writeBoolean(p, "initial_dark", true);
+    check(changes(p).equals(AodBrightnessSettings.MODE + ";multiplier;dark"),
+        "Auto to absolute is one initial brightness change");
+    Bundle before = p.call("profile_baseline_preview", "custom", null);
+    Bundle after = read(p);
+    check(AodBrightnessSettings.profileValue(before, "dark") == 0
+        && AodBrightnessSettings.profileValue(after, "dark") == 96
+        && AodBrightnessSettings.profileChanged(before, after, "dark"), "Auto comparison uses visible value");
+    check(AodBrightnessSettings.sliderTitle("multiplier").equals("Running brightness")
+        && AodBrightnessSettings.sliderTitle("dark").equals("Initial brightness (dark)"),
+        "comparison shares the slider title");
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.FIXED));
+    writeInt(p, "fixed", 120);
+    check(changes(p).equals(AodBrightnessSettings.MODE + ";fixed"),
+        "Fixed mode hides all adaptive differences");
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.SYSTEM));
+    check(!unsaved(read(p)) && changes(p).isEmpty(), "native ignores all inactive slider edits");
+    check(read(p).getInt("multiplier") == 25 && read(p).getInt("dark") == 96
+        && read(p).getInt("fixed") == 120, "inactive edits remain remembered");
+    writeBoolean(p, "fixed_brightness", true);
+    check(!unsaved(read(p)), "legacy fixed flag never creates an independent change");
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.ADAPTIVE));
+    Bundle nativePreview = p.call("profile_preview", "custom", null);
+    check(nativePreview.getInt(AodBrightnessSettings.MODE) == 0
+        && nativePreview.getInt("multiplier") == 25 && nativePreview.getInt("fixed") == 120,
+        "native profile preview preserves dormant controls");
+    p.call("load_custom_profile", null, null);
+    check(!unsaved(read(p)) && read(p).getInt("multiplier") == 25
+        && read(p).getInt("fixed") == 120 && read(p).getBoolean("initial_dark"),
+        "applying native profile preserves dormant controls");
+
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.ADAPTIVE));
+    writeBoolean(p, "initial_dark", false);
+    p.call("save_custom_profile", null, null);
+    writeInt(p, "dark", 144);
+    writeInt(p, "fixed", 160);
+    check(!unsaved(read(p)), "Auto and inactive Fixed values do not dirty Adaptive");
+    writeInt(p, "multiplier", 100);
+    check(changes(p).equals("multiplier"), "multiplier changed to native");
+    writeBoolean(p, "running_brightness", false);
+    check(changes(p).equals("multiplier"), "legacy toggle is never a separate row");
+    writeBoolean(p, "initial_dark", true);
+    check(changes(p).equals("multiplier;dark"), "only active sliders are listed");
+    Bundle adaptivePreview = p.call("profile_preview", "custom", null);
+    check(adaptivePreview.getInt("multiplier") == 25 && !adaptivePreview.getBoolean("initial_dark")
+        && adaptivePreview.getInt("dark") == 144 && adaptivePreview.getInt("fixed") == 160,
+        "adaptive preview restores active slider and Auto, preserves hidden values");
+    p.call("load_custom_profile", null, null);
+    check(!unsaved(read(p)) && read(p).getInt("multiplier") == 25
+        && !read(p).getBoolean("initial_dark") && read(p).getInt("dark") == 144
+        && read(p).getInt("fixed") == 160, "adaptive restore matches preview");
+    writeInt(p, "multiplier", 100);
+    p.call("save_custom_profile", null, null);
+    writeBoolean(p, "running_brightness", false);
+    check(!unsaved(read(p)) && changes(p).isEmpty(), "enabled 100% and disabled multiplier are equivalent");
+
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.FIXED));
+    p.call("save_custom_profile", null, null);
+    p.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.ADAPTIVE));
+    writeInt(p, "multiplier", 190);
+    writeBoolean(p, "running_brightness", true);
+    writeInt(p, "fixed", 200);
+    Bundle fixedPreview = p.call("profile_preview", "custom", null);
+    check(fixedPreview.getInt("fixed") == 160 && fixedPreview.getInt("multiplier") == 190,
+        "fixed preview restores only fixed slider");
+    p.call("load_custom_profile", null, null);
+    check(read(p).getInt("fixed") == 160 && read(p).getInt("multiplier") == 190
+        && !unsaved(read(p)), "fixed restore preserves adaptive edits");
+    p.call("write", null, Config.preset("balanced"));
+    writeInt(p, "multiplier", 210);
+    check(!unsaved(read(p)), "built-in baseline ignores inactive mode changes");
+    writeInt(p, "fixed", 180);
+    check(changes(p).equals("fixed"), "built-in baseline tracks active mode change");
+    System.out.println("PASS mode-aware profile comparison, Auto, identity multiplier and active-only restore");
+  }
+
   public static void main(String[] args) {
+    verifyBrightnessModes();
+    verifyActiveBrightnessComparison();
     ConfigProvider unlockLegacy = new ConfigProvider();
     unlockLegacy.getContext().prefs.edit().putInt("rate", 144).putString("app_profiles", "com.test.one=f165;com.test.two=v90").commit();
     check(unlockLegacy.onCreate(), "unlockLegacy initialization");
@@ -84,8 +253,7 @@ public final class ProfileSettingsTest {
     check(!provider.call("load_custom_profile", null, null).containsKey("battery_only"), "retired key absent from restored profile");
     String[] booleans = {
       "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap",
-      "block_lift", "dark_visible", "hide_wallpaper", "fixed_brightness",
-      "initial_dark", "initial_bright", "running_brightness", "fast_idle", "tables",
+      "block_lift", "dark_visible", "hide_wallpaper", "fast_idle", "tables",
       "low_light", "video", "ime", "disable_ltpo", "battery_saver_cap", "gate144"
     };
     for (String key : booleans) {
@@ -107,15 +275,6 @@ public final class ProfileSettingsTest {
       check(!unsaved(read(provider)) && changes(provider).isEmpty(),
           key + " should disappear after reverting");
     }
-    for (String key : new String[] {"fixed", "dark", "bright", "multiplier"}) {
-      int original = read(provider).getInt(key);
-      writeInt(provider, key, original + 10);
-      check(unsaved(read(provider)), key + " should be unsaved");
-      check(changes(provider).equals(key), key + " should be the only listed change");
-      writeInt(provider, key, original);
-      check(!unsaved(read(provider)), key + " should be clean after reverting");
-      check(changes(provider).isEmpty(), key + " should disappear after reverting");
-    }
     writeInt(provider, "animation_rate", 120);
     provider.call("save_custom_profile", null, null);
     writeInt(provider, "animation_rate", 90);
@@ -125,6 +284,8 @@ public final class ProfileSettingsTest {
 
     writeBoolean(provider, "refresh", false);
     writeBoolean(provider, "aod", true);
+    provider.call("write", null, AodBrightnessSettings.select(AodBrightnessSettings.ADAPTIVE));
+    writeBoolean(provider, "initial_dark", true);
     writeInt(provider, "dark", 100);
     writeBoolean(provider, "app_policies", false);
     provider.call("save_custom_profile", null, null);
@@ -209,6 +370,7 @@ public final class ProfileSettingsTest {
         .putBoolean("custom_profile_saved", true)
         .putString("preset", "custom")
         .putBoolean("aod", true)
+        .putBoolean("initial_dark", true)
         .putInt("dark", 130)
         .commit();
     check(legacy.onCreate(), "legacy initialization");

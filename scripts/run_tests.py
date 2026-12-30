@@ -98,6 +98,11 @@ def main():
         check=True,
     )
 
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "profile_panel_check.py"), str(output / "profile-panel")],
+        check=True,
+    )
+
 
 if __name__ == "__main__":
     main()
