@@ -116,6 +116,9 @@ files = {
               ui.state.putBoolean("shorten_initial_aod",true);panel.refresh();
               check(find(card,"Unsaved changes (3)")!=null,"initial AOD change counted");
               check(find(card,AodFeatureLabels.SHORTEN_INITIAL+":  Off  →  On")!=null,"shared initial AOD label");
+              ui.state.putBoolean("partial_aod_light",true);panel.refresh();
+              check(find(card,"Unsaved changes (4)")!=null,"partial light change counted");
+              check(find(card,AodFeatureLabels.PARTIAL_LIGHT+":  Off  →  On")!=null,"shared partial light label");
               System.out.println("PASS mode-aware Profiles panel labels, counts, collapsed state and actions");
             }
         }""",

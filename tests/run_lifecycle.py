@@ -108,7 +108,7 @@ files['android/view/ViewConfiguration.java']='package android.view;public class 
 files['android/graphics/Rect.java']='package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public boolean isEmpty(){return left>=right||top>=bottom;}}'
 files['android/util/Log.java']=files['android/util/Log.java'].replace('public static int i(', 'public static int w(String a,String b,Throwable t){return 0;}public static int i(')
 files['com/android/server/wm/DisplayContent.java']=files['com/android/server/wm/DisplayContent.java'].replace('public Object mCurrentFocus,mInputMethodWindow;', 'public Object mCurrentFocus,mInputMethodWindow;public final ImeProvider provider=new ImeProvider();public Controller getInsetsStateController(){return new Controller();}public class Controller {public ImeProvider getImeSourceProvider(){return provider;}}public static class ImeProvider {public boolean shown;public final ImeSource mSource=new ImeSource();public boolean isImeShowing(){return shown;}}public static class ImeSource {public android.graphics.Rect mFrame=new android.graphics.Rect(0,200,1000,1000);}')
-files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('\"battery_only\"','\"battery_only\",\"shorten_initial_aod\"')
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('\"battery_only\"','\"battery_only\",\"shorten_initial_aod\",\"partial_aod_light\"')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('class Config {','class Config { static boolean ready=true,contextAvailable=true;static boolean snapshotReady(){return ready;}')
 files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace('public Object[] args;', 'private Object extra; public void setExtra(Object o){extra=o;} public Object getExtra(){return extra;} public Object[] args;').replace('MethodHookParam p){}','MethodHookParam p) throws Throwable {}')
 files['com/ltpoxcos/xp/XposedBridge.java']=files['com/ltpoxcos/xp/XposedBridge.java'].replace('if(cb!=null)cb.beforeHookedMethod(p);','if(cb!=null)try{cb.beforeHookedMethod(p);}catch(Throwable e){throw new RuntimeException(e); }').replace('if(cb!=null)cb.afterHookedMethod(p);','if(cb!=null)try{cb.afterHookedMethod(p);}catch(Throwable e){throw new RuntimeException(e); }')
@@ -162,9 +162,35 @@ public class AodOptionsManager {
  public boolean isCurrentAodEnableTimeOpen(){return timed;}
 }"""
 files['com/oplus/systemui/aod/aodclock/constant/AodData.java']=files['com/oplus/systemui/aod/aodclock/constant/AodData.java'].replace('public boolean mAodIsInShow,', 'public AodOptionsManager mAodOptionsMgr=new AodOptionsManager();public boolean mAodIsInShow,')
+# Targeted follow-up observer fixtures, without emulating panel or alarm behavior.
+files['com/oplus/systemui/aod/utils/OplusOSAodManager.java'] = """package com.oplus.systemui.aod.utils;
+public class OplusOSAodManager {public int calls,mode;public void setAODLightMode(int v){calls++;mode=v;}}"""
+files['android/hardware/SensorEvent.java'] = "package android.hardware; public class SensorEvent {}"
+files['com/oplus/systemui/aod/sensor/backlight/OplusAODLightController.java'] = """package com.oplus.systemui.aod.sensor.backlight;
+public class OplusAODLightController {
+ public boolean isFullScreenWithMultiLightSensor;
+ public android.content.Context getContext(){return new android.content.Context();}
+}"""
+files['com/oplus/systemui/aod/sensor/backlight/OplusWorkShopAODLightController.java'] = """package com.oplus.systemui.aod.sensor.backlight;
+public class OplusWorkShopAODLightController extends OplusAODLightController {
+ public static int levelOfDark=34,levelOfLight=72;
+ public boolean isDarkEnv=true,fail;
+ public int repeat=1,nativeMode=1;
+ public final com.oplus.systemui.aod.utils.OplusOSAodManager manager=new com.oplus.systemui.aod.utils.OplusOSAodManager();
+ public void onAodLightSensorChanged(android.hardware.SensorEvent event){
+  if(fail)throw new IllegalStateException("native sensor error");
+  for(int i=0;i<repeat;i++)try{
+   com.ltpoxcos.xp.XposedBridge.call(manager.getClass().getDeclaredMethod("setAODLightMode",int.class),manager,nativeMode);
+  }catch(Exception e){throw new AssertionError(e);}
+ }
+}"""
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('static int number(String key,int def,int min,int max){return def;}','static Map<String,Integer> numbers=new HashMap<>();static int number(String key,int def,int min,int max){return Math.max(min,Math.min(max,numbers.getOrDefault(key,def)));}')
+files['com/oplus/systemui/aod/aodclock/off/AodClockLayout.java'] = """package com.oplus.systemui.aod.aodclock.off;
+public class AodClockLayout {public boolean mFirstShowFromSleep,mFirstShowFromHide;public int layoutCalls;public void performLayoutUpdate(boolean v){layoutCalls++;}}"""
+files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java']=files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java'].replace('public class AodUpdateManager{','public class AodUpdateManager{public boolean mShowClockFromAwake;public void setHideAlarm(){calls++;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodTrace.java','AodTransitionTrace.java','AodLockTransitionPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodTrace.java','AodTransitionTrace.java','AodLockTransitionPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodPanelLightPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
@@ -201,6 +227,8 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","trace-limit"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","transition-trace"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","initial-aod"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","aod-followup"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","partial-light"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AppPolicyTest"],check=True)
 

@@ -13,9 +13,16 @@ final class AodTrace {
   private static final int MAX_RECENT = 28;
   private static final int MAX_REPORTS = 8;
   private static final int MAX_TRANSITIONS = 18;
+  // Only for the verified investigation firmware; at most three additional captures
+  // after real relevant settings changes, never after ordinary config reloads.
+  private static final int MAX_REARMS = 3;
+  private static int rearms;
+  private static volatile String captureConfig;
+  private static volatile String pendingConfig;
   private static final String VENDOR = "com.oplus.systemui.aod.";
   private static final ArrayDeque<String> recent = new ArrayDeque<>();
   private static final ArrayDeque<String> transitions = new ArrayDeque<>();
+  private static final ArrayDeque<String> followup = new ArrayDeque<>();
   private static final Map<String, Integer> counts = new LinkedHashMap<>();
   private static volatile int events;
   private static int reports;
@@ -29,14 +36,18 @@ final class AodTrace {
   }
 
   static void record(String name, String detail) {
-    record(name, detail, false);
+    record(name, detail, recent, MAX_RECENT);
+  }
+
+  static void recordFollowup(String name, String detail) {
+    record(name, detail, followup, 10);
   }
 
   static void recordTransition(String name, String detail) {
-    record(name, detail, true);
+    record(name, detail, transitions, MAX_TRANSITIONS);
   }
 
-  private static void record(String name, String detail, boolean transition) {
+  private static void record(String name, String detail, ArrayDeque<String> buffer, int limit) {
     if (!collecting()) return;
     try {
       synchronized (AodTrace.class) {
@@ -45,8 +56,7 @@ final class AodTrace {
         if (first < 0) first = now;
         String line = (now - first) + "ms " + name + " " + detail;
         if (line.length() > 80) line = line.substring(0, 80);
-        ArrayDeque<String> buffer = transition ? transitions : recent;
-        if (buffer.size() == (transition ? MAX_TRANSITIONS : MAX_RECENT)) buffer.removeFirst();
+        if (buffer.size() == limit) buffer.removeFirst();
         buffer.addLast(line);
         counts.put(name, counts.getOrDefault(name, 0) + 1);
         events++;
@@ -64,10 +74,50 @@ final class AodTrace {
         + ":" + Config.number("fixed", 80, 2, 255);
   }
 
+  private static void relevantConfigChanged() {
+    if (!Config.snapshotReady()) return;
+    String next = config() + " partial-light=" + Config.aod("partial_aod_light") + " shorten=" + Config.aod("shorten_initial_aod")
+        + " dark=" + Config.aod("initial_dark") + ":" + Config.number("dark", 80, 1, 255)
+        + " bright=" + Config.aod("initial_bright") + ":" + Config.number("bright", 160, 1, 255);
+    synchronized (AodTrace.class) {
+      if (captureConfig == null) {
+        captureConfig = next;
+      }
+      pendingConfig = next;
+    }
+  }
+
+  // Coalesce slider drags/config writes into a single new capture on the next native lock.
+  private static void beginCaptureIfChanged() {
+    if (!Config.snapshotReady()) return;
+    synchronized (AodTrace.class) {
+      String next = pendingConfig;
+      if (next == null || next.equals(captureConfig)) return;
+      if (rearms >= MAX_REARMS) {
+        enabled = false; // Do not mix a fresh setting into an exhausted capture.
+        return;
+      }
+      captureConfig = next;
+      rearms++;
+      recent.clear();
+      transitions.clear();
+      followup.clear();
+      counts.clear();
+      events = 0;
+      reports = 0;
+      first = -1;
+      enabled = true;
+    }
+  }
+
   static String snapshot() {
     synchronized (AodTrace.class) {
       String header = "aodTrace=1,events=" + events + "/" + MAX_EVENTS
           + ",reports=" + reports + "/" + MAX_REPORTS + ",counts=" + counts;
+      if (captureConfig != null)
+        header += "\ncapture=" + rearms + "/" + MAX_REARMS + " " + captureConfig;
+      if (!followup.isEmpty())
+        header += "\nfollowup (same relative ms):\n" + String.join("\n", followup);
       if (!transitions.isEmpty())
         header += "\ntransitionTrace (same relative ms):\n" + String.join("\n", transitions);
       // Keep native phase evidence and the newest regular events inside the export budget.
@@ -90,12 +140,14 @@ final class AodTrace {
     try {
       Context context = Config.context();
       if (context == null || !Config.snapshotReady()) return;
+      String status = AodPolicy.hookStatus();
+      String report;
       synchronized (AodTrace.class) {
         if (!enabled || events == 0) return;
         reports++;
         if (reports >= MAX_REPORTS || events >= MAX_EVENTS) enabled = false;
+        report = "aodDiagnostics=4," + status + "\n" + snapshot();
       }
-      String report = "aodDiagnostics=4," + AodPolicy.hookStatus() + "\n" + snapshot();
       // ConfigProvider accepts at most 4096 characters.
       DiagnosticsReporter.publish(context, "systemui",
           report.length() <= 4096 ? report : report.substring(0, 4096));
@@ -128,6 +180,28 @@ final class AodTrace {
         "workshop-int", int.class);
     AodPolicy.recordFeatureBinding("aod-trace", (bound == 16 ? "bound:" : "partial:") + bound + "/16");
     AodTransitionTrace.install(cl);
+    if ("CPH2747".equals(android.os.Build.MODEL)
+        && "CPH2747_16.0.10.601(EX01)".equals(android.os.Build.DISPLAY)) {
+      int followup = observe(cl, "utils.OplusOSAodManager", "setAODLightMode",
+          "panel-light-mode", int.class);
+      followup += observe(cl, "aodclock.off.AodClockLayout", "performLayoutUpdate",
+          "layout-timer", boolean.class);
+      AodPolicy.recordFeatureBinding("aod-followup", (followup == 2 ? "bound:" : "partial:")
+          + followup + "/2");
+      Config.listen(AodTrace::relevantConfigChanged);
+      relevantConfigChanged();
+    }
+  }
+
+  private static String flag(Object owner, String name) {
+    try {
+      java.lang.reflect.Field field = owner.getClass().getDeclaredField(name);
+      if (field.getType() != boolean.class) return "?";
+      field.setAccessible(true);
+      return field.getBoolean(owner) ? "1" : "0";
+    } catch (Throwable unavailable) {
+      return "?";
+    }
   }
 
   private static int observe(ClassLoader cl, String owner, String method, String name,
@@ -140,11 +214,25 @@ final class AodTrace {
       return com.ltpoxcos.xp.XposedBridge.hookMethod(target, new XC_MethodHook() {
         @Override
         protected void beforeHookedMethod(MethodHookParam p) {
+          if (("sleep-reason".equals(name) || "dream-start".equals(name)) && captureConfig != null)
+            beginCaptureIfChanged();
           if (!collecting()) return;
           try {
             String detail = java.util.Arrays.toString(p.args);
             if ("dream-start".equals(name)) detail += " " + config();
-            record(name, detail);
+            if ("layout-timer".equals(name)) {
+              String sleep = flag(p.thisObject, "mFirstShowFromSleep");
+              String hidden = flag(p.thisObject, "mFirstShowFromHide");
+              // Only record first-show context; no recurring ordinary layout samples.
+              if (!"1".equals(sleep) && !"1".equals(hidden)) return;
+              detail += " firstSleep=" + sleep + " firstHide=" + hidden;
+            }
+            if ("hide-alarm".equals(name) && captureConfig != null)
+              detail += " fromAwake=" + flag(p.thisObject, "mShowClockFromAwake");
+            if (captureConfig != null && ("panel-light-mode".equals(name)
+                || "layout-timer".equals(name) || "hide-alarm".equals(name)))
+              recordFollowup(name, detail);
+            else record(name, detail);
           } catch (RuntimeException ignored) {
           }
         }

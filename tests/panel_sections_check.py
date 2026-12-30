@@ -13,6 +13,7 @@ files = {
         import java.util.HashMap;
         public final class Bundle {
             private final HashMap<String, Object> values = new HashMap<>();
+            public boolean containsKey(String k) { return values.containsKey(k); }
             public void putInt(String k, int v) { values.put(k, v); }
             public int getInt(String k, int def) { return (int) values.getOrDefault(k, def); }
             public void putString(String k, String v) { values.put(k, v); }
@@ -105,6 +106,7 @@ files = {
             final Map<String, List<String>> controls = new LinkedHashMap<>();
             final Map<String, String> masters = new LinkedHashMap<>();
             final Map<String, String> badges = new LinkedHashMap<>();
+            final Map<String, String> summaries = new LinkedHashMap<>();
             final Map<String, Runnable> actions = new LinkedHashMap<>();
             String last, infoOwner;
             int compatibilityInfoCount;
@@ -128,6 +130,7 @@ files = {
             void toggle(LinearLayout g, String key, String title, String summary, String master, String badge) {
                 if (masters.containsKey(key)) throw new AssertionError("Duplicate toggle " + key);
                 masters.put(key, master);
+                summaries.put(key, summary);
                 if (badge != null) badges.put(key, badge);
                 record(g, key);
             }
@@ -227,6 +230,7 @@ files = {
 
                 MainActivity aod = new MainActivity();
                 aod.state.putBoolean("aod", true);
+                aod.state.putBoolean("partial_aod_light", true);
                 new AodPanel(aod).buildView();
                 groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness", "Compatibility");
                 controls(aod, "Appearance", "hide_wallpaper");
@@ -237,6 +241,9 @@ files = {
                 check("EXPERIMENTAL".equals(aod.badges.get("all_day")));
                 controls(aod, "Brightness", "Brightness mode: System default");
                 master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
+                check(!aod.badges.containsKey("partial_aod_light"));
+                check(aod.state.getBoolean("partial_aod_light"));
+                check(!aod.summaries.get("shorten_initial_aod").contains("OnePlus"));
                 check("EXPERIMENTAL".equals(aod.badges.get("shorten_initial_aod")));
                 check(aod.groups.get("Brightness").children.isEmpty() && aod.writes == 0);
                 aod.actions.get("Brightness mode: System default").run();
@@ -245,6 +252,7 @@ files = {
                 check(aod.writes == 0);
                 ChoiceDialog.listener.accept(1);
                 check(aod.written.getInt(AodBrightnessSettings.MODE, -1) == 1 && aod.writes == 1);
+                check(!aod.written.containsKey("partial_aod_light"));
 
                 MainActivity adaptive = new MainActivity();
                 adaptive.state.putBoolean("aod", true);
@@ -252,7 +260,10 @@ files = {
                 adaptive.state.putInt("multiplier", 170);
                 adaptive.state.putInt("dark", 80);
                 new AodPanel(adaptive).buildView();
-                controls(adaptive, "Brightness", "Brightness mode: Adaptive");
+                controls(adaptive, "Brightness", "Brightness mode: Adaptive", "partial_aod_light");
+                check("EXPERIMENTAL".equals(adaptive.badges.get("partial_aod_light")));
+                check(!adaptive.summaries.get("partial_aod_light").contains("OnePlus"));
+                check("aod".equals(adaptive.masters.get("partial_aod_light")));
                 List<SeekBar> sliders = new ArrayList<>();
                 for (Object card : adaptive.groups.get("Brightness").children)
                     for (Object child : ((LinearLayout) card).children)
@@ -280,7 +291,10 @@ files = {
                 fixed.state.putBoolean("fixed_brightness", true);
                 fixed.state.putInt("fixed", 255);
                 new AodPanel(fixed).buildView();
-                controls(fixed, "Brightness", "Brightness mode: Fixed");
+                controls(fixed, "Brightness", "Brightness mode: Fixed", "partial_aod_light");
+                check("EXPERIMENTAL".equals(fixed.badges.get("partial_aod_light")));
+                check("aod".equals(fixed.masters.get("partial_aod_light")));
+                check(!fixed.summaries.get("partial_aod_light").contains("OnePlus"));
                 sliders.clear();
                 for (Object card : fixed.groups.get("Brightness").children)
                     for (Object child : ((LinearLayout) card).children)

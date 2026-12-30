@@ -82,4 +82,47 @@ final class AodAccess {
       return false;
     }
   }
+
+  /** Null only for the verified native partial, power-saving mode. */
+  static String partialPowerSaving(Context context) {
+    try {
+      Object data = data(context);
+      if (data == null) return "no-data";
+      Class<?> optionsType = Class.forName(
+          "com.oplus.systemui.aod.aodclock.constant.AodOptionsManager", false,
+          data.getClass().getClassLoader());
+      Object options = field(data, "mAodOptionsMgr", optionsType).get(data);
+      if (options == null) return "no-options";
+      if (!predicate(options, "isCurrentAodSwitchEnable")) return "aod-disabled";
+      if (predicate(options, "isCurrentFullScreen")) return "full-screen";
+      if (!predicate(options, "isCurrentEnergySavingOpen")
+          || predicate(options, "isCurrentAodEnableImmediateOpen")
+          || predicate(options, "isCurrentAodEnableTimeOpen")) return "mode";
+      return null;
+    } catch (Throwable unavailable) {
+      return "unavailable";
+    }
+  }
+
+  static Field field(Object owner, String name, Class<?> type) throws Exception {
+    for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
+      Field f;
+      try {
+        f = c.getDeclaredField(name);
+      } catch (NoSuchFieldException absent) {
+        continue;
+      }
+      if (f.getType() != type) throw new NoSuchFieldException(name);
+      f.setAccessible(true);
+      return f;
+    }
+    throw new NoSuchFieldException(name);
+  }
+
+  static boolean predicate(Object owner, String name) throws Exception {
+    Method method = owner.getClass().getDeclaredMethod(name);
+    if (method.getReturnType() != boolean.class) throw new NoSuchMethodException(name);
+    method.setAccessible(true);
+    return (Boolean) method.invoke(owner);
+  }
 }

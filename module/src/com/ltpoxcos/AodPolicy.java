@@ -65,6 +65,7 @@ final class AodPolicy {
                 }));
     AodBrightnessPolicy.install(cl);
     AodTrace.install(cl);
+    AodPanelLightPolicy.install(cl);
     AodLockTransitionPolicy.install(cl);
     hook(
         cl,

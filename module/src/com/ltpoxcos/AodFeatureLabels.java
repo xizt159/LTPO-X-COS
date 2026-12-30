@@ -8,5 +8,7 @@ final class AodFeatureLabels {
 
   static final String SHORTEN_INITIAL = "Shorten initial AOD";
 
+  static final String PARTIAL_LIGHT = "Partial AOD brightness";
+
   private AodFeatureLabels() {}
 }

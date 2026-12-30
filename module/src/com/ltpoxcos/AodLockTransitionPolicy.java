@@ -3,8 +3,7 @@ package com.ltpoxcos;
 import android.content.Context;
 import android.os.Build;
 import com.ltpoxcos.xp.XC_MethodHook;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import static com.ltpoxcos.AodAccess.field;
 
 /** Opt-in, firmware-specific adjustment of the native Workshop transition client duration. */
 final class AodLockTransitionPolicy {
@@ -71,44 +70,11 @@ final class AodLockTransitionPolicy {
         return "window-shown";
       Context context = (Context) field(display, "mContext", Context.class).get(display);
       if (context == null) return "no-context";
-      Object data = AodAccess.data(context);
-      if (data == null) return "no-data";
-      Class<?> optionsType = Class.forName(
-          "com.oplus.systemui.aod.aodclock.constant.AodOptionsManager", false,
-          display.getClass().getClassLoader());
-      Object options = field(data, "mAodOptionsMgr", optionsType).get(data);
-      if (options == null) return "no-options";
-      if (!predicate(options, "isCurrentAodSwitchEnable")) return "aod-disabled";
-      if (predicate(options, "isCurrentFullScreen")) return "full-screen";
-      if (!predicate(options, "isCurrentEnergySavingOpen")
-          || predicate(options, "isCurrentAodEnableImmediateOpen")
-          || predicate(options, "isCurrentAodEnableTimeOpen")) return "mode";
-      return null;
+      return AodAccess.partialPowerSaving(context);
     } catch (Throwable unavailable) {
       // Missing or changed vendor fields/methods must leave the native request untouched.
       return "unavailable";
     }
   }
 
-  private static Field field(Object owner, String name, Class<?> type) throws Exception {
-    for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
-      Field f;
-      try {
-        f = c.getDeclaredField(name);
-      } catch (NoSuchFieldException absent) {
-        continue;
-      }
-      if (f.getType() != type) throw new NoSuchFieldException(name);
-      f.setAccessible(true);
-      return f;
-    }
-    throw new NoSuchFieldException(name);
-  }
-
-  private static boolean predicate(Object owner, String name) throws Exception {
-    Method method = owner.getClass().getDeclaredMethod(name);
-    if (method.getReturnType() != boolean.class) throw new NoSuchMethodException(name);
-    method.setAccessible(true);
-    return (Boolean) method.invoke(owner);
-  }
 }

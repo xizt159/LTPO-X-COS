@@ -19,6 +19,103 @@ public final class Exp4Test {
  public static class FloatOnly {public float normalized;public void setDozeScreenBrightnessFloat(float v){normalized=v;}}
  public static class Missing {public int setDozeScreenBrightness(int v){return v;}}
  public static void main(String[] args)throws Exception{
+  if(args.length>0&&args[0].equals("partial-light")){
+   ClassLoader cl=Exp4Test.class.getClassLoader();
+   AodPanelLightPolicy.install(cl);
+   yes(AodPolicy.featureBindingStatus().contains("partial-brightness=unsupported-firmware"));
+   android.os.Build.MODEL="CPH2747";android.os.Build.DISPLAY="CPH2747_16.0.10.601(EX01)";
+   AodPanelLightPolicy.install(cl);
+   yes(AodPolicy.featureBindingStatus().contains("partial-brightness=bound:2/2"));
+   com.oplus.systemui.aod.sensor.backlight.OplusWorkShopAODLightController sensor=
+       new com.oplus.systemui.aod.sensor.backlight.OplusWorkShopAODLightController();
+   com.oplus.systemui.aod.aodclock.constant.AodData data=com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE;
+   com.oplus.systemui.aod.aodclock.constant.AodOptionsManager opts=data.mAodOptionsMgr;
+   android.os.PowerManager.interactive=false;data.mAodIsInShow=true;
+   Config.flags.put("aod",true);Config.flags.put("running_brightness",true);
+   Config.numbers.put("multiplier",150);
+   Class<?>[] sig={android.hardware.SensorEvent.class};
+   android.hardware.SensorEvent event=new android.hardware.SensorEvent();
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==1);
+   Config.flags.put("partial_aod_light",true);
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);
+   yes(AodTrace.snapshot().contains("partial-light-adjust 1->0 levels=34/72 target=51"));
+   call(sensor.manager,"setAODLightMode",new Class<?>[]{int.class},1);yes(sensor.manager.mode==1);
+   Config.numbers.put("multiplier",50);
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==1);
+   sensor.nativeMode=0;sensor.isDarkEnv=false;
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==1);
+   Config.numbers.put("multiplier",100);
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);
+   Config.flags.put("fixed_brightness",true);Config.numbers.put("fixed",20);
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==1);
+   opts.full=true;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);opts.full=false;
+   opts.energy=false;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);opts.energy=true;
+   opts.timed=true;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);opts.timed=false;
+   sensor.isFullScreenWithMultiLightSensor=true;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);sensor.isFullScreenWithMultiLightSensor=false;
+   data.mAodIsInShow=false;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);data.mAodIsInShow=true;
+   android.os.PowerManager.interactive=true;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);android.os.PowerManager.interactive=false;
+   Config.ready=false;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);Config.ready=true;
+   sensor.isDarkEnv=true;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);sensor.isDarkEnv=false;
+   sensor.levelOfDark=90;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);sensor.levelOfDark=34;
+   sensor.repeat=2;call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);sensor.repeat=1;
+   sensor.fail=true;try{call(sensor,"onAodLightSensorChanged",sig,event);yes(false);}catch(java.lang.reflect.InvocationTargetException expected){}
+   call(sensor.manager,"setAODLightMode",new Class<?>[]{int.class},0);yes(sensor.manager.mode==0);
+   sensor.fail=false;Config.flags.put("fixed_brightness",false);Config.flags.put("running_brightness",false);
+   call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);
+   yes(AodPanelLightPolicy.chooseMode(0,20,80,40)==0);
+   yes(AodPanelLightPolicy.chooseMode(1,20,80,40)==1);
+   yes(AodPanelLightPolicy.chooseMode(2,34,72,100)==2);
+   System.out.println("PASS "+checks+" partial AOD native light mode scope and guard assertions");return;
+  }
+  if(args.length>0&&args[0].equals("aod-followup")){
+   android.os.Build.MODEL="CPH2747";android.os.Build.DISPLAY="CPH2747_16.0.10.601(EX01)";
+   Config.flags.put("aod",true);
+   AodTrace.install(Exp4Test.class.getClassLoader());
+   yes(AodPolicy.featureBindingStatus().contains("aod-followup=bound:2/2"));
+   com.oplus.systemui.aod.utils.OplusOSAodManager light=new com.oplus.systemui.aod.utils.OplusOSAodManager();
+   call(light,"setAODLightMode",new Class<?>[]{int.class},1);
+   yes(light.calls==1&&light.mode==1&&AodTrace.snapshot().contains("panel-light-mode [1]"));
+   com.oplus.systemui.aod.aodclock.off.AodClockLayout layout=new com.oplus.systemui.aod.aodclock.off.AodClockLayout();
+   String before=AodTrace.snapshot();
+   call(layout,"performLayoutUpdate",new Class<?>[]{boolean.class},true);
+   yes(layout.layoutCalls==1&&before.equals(AodTrace.snapshot()));
+   layout.mFirstShowFromSleep=true;
+   call(layout,"performLayoutUpdate",new Class<?>[]{boolean.class},false);
+   yes(layout.layoutCalls==2&&AodTrace.snapshot().contains("firstSleep=1 firstHide=0"));
+   com.oplus.systemui.aod.aodclock.off.AodUpdateManager update=new com.oplus.systemui.aod.aodclock.off.AodUpdateManager();
+   update.mShowClockFromAwake=true;
+   call(update,"setHideAlarm",new Class<?>[0]);
+   yes(update.calls==1&&AodTrace.snapshot().contains("hide-alarm [] fromAwake=1"));
+   com.oplus.systemui.aod.display.AODDisplayUtil display=new com.oplus.systemui.aod.display.AODDisplayUtil();
+   for(int i=0;i<300;i++)AodTrace.record("phase","x");
+   AodTrace.publishOnDreamStop();
+   yes(!AodTrace.collecting());
+   String capped=AodTrace.snapshot();
+   for(Runnable r:Config.listeners)r.run();
+   yes(capped.equals(AodTrace.snapshot()));
+   Config.flags.put("shorten_initial_aod",true);
+   for(Runnable r:Config.listeners)r.run();
+   yes(!AodTrace.collecting()&&capped.equals(AodTrace.snapshot()));
+   Config.flags.put("fixed_brightness",true);
+   for(Runnable r:Config.listeners)r.run();
+   Config.flags.put("fixed_brightness",false);
+   for(Runnable r:Config.listeners)r.run();
+   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
+   yes(AodTrace.collecting()&&AodTrace.snapshot().contains("capture=1/3")&&AodTrace.snapshot().contains("events=1/240"));
+   Config.flags.put("fixed_brightness",true);
+   for(Runnable r:Config.listeners)r.run();
+   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
+   yes(AodTrace.snapshot().contains("capture=2/3"));
+   Config.flags.put("fixed_brightness",false);
+   for(Runnable r:Config.listeners)r.run();
+   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
+   yes(AodTrace.snapshot().contains("capture=3/3"));
+   Config.flags.put("shorten_initial_aod",false);
+   for(Runnable r:Config.listeners)r.run();
+   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
+   yes(!AodTrace.collecting()&&AodTrace.snapshot().contains("capture=3/3"));
+   System.out.println("PASS "+checks+" AOD follow-up observer and bounded rearm assertions");return;
+  }
   if(args.length>0&&args[0].equals("initial-aod")){
    ClassLoader cl=Exp4Test.class.getClassLoader();
    AodLockTransitionPolicy.install(cl);

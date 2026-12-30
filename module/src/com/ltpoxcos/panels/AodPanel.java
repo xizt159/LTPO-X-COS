@@ -47,7 +47,7 @@ final class AodPanel {
           "Prevent motion from revealing AOD; tap gestures still work",
           "aod");
       ui.toggle(l, "shorten_initial_aod", AodFeatureLabels.SHORTEN_INITIAL,
-          "Try a shorter transition after power-button lock in partial, power-saving AOD. Currently limited to the tested OnePlus 15 firmware.",
+          "Try a shorter transition after power-button lock in partial, power-saving AOD on supported firmware.",
           "aod", "EXPERIMENTAL");
       l = ui.group("Brightness");
       int mode = AodBrightnessSettings.mode(ui.state);
@@ -65,6 +65,11 @@ final class AodPanel {
         slider(l, "multiplier", "running_brightness", true);
         slider(l, "dark", "initial_dark", false);
         slider(l, "bright", "initial_bright", false);
+      }
+      if (mode == AodBrightnessSettings.ADAPTIVE || mode == AodBrightnessSettings.FIXED) {
+        ui.toggle(l, "partial_aod_light", AodFeatureLabels.PARTIAL_LIGHT,
+            "Use native dark/light levels in partial AOD on supported firmware. Not a continuous adjustment.",
+            "aod", "EXPERIMENTAL");
       }
       l = ui.group("Compatibility");
       ui.info(l, "These overrides may have no visible effect if the firmware already supports the feature.");
