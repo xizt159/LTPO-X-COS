@@ -230,13 +230,14 @@ files = {
                 new AodPanel(aod).buildView();
                 groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness", "Compatibility");
                 controls(aod, "Appearance", "hide_wallpaper");
-                controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift");
+                controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
                 controls(aod, "Compatibility", "panoramic", "all_day");
                 check(aod.compatibilityInfoCount == 1);
                 check("EXPERIMENTAL".equals(aod.badges.get("panoramic")));
                 check("EXPERIMENTAL".equals(aod.badges.get("all_day")));
                 controls(aod, "Brightness", "Brightness mode: System default");
-                master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift");
+                master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
+                check("EXPERIMENTAL".equals(aod.badges.get("shorten_initial_aod")));
                 check(aod.groups.get("Brightness").children.isEmpty() && aod.writes == 0);
                 aod.actions.get("Brightness mode: System default").run();
                 check(ChoiceDialog.selected == 0);

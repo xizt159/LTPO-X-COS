@@ -19,6 +19,96 @@ public final class Exp4Test {
  public static class FloatOnly {public float normalized;public void setDozeScreenBrightnessFloat(float v){normalized=v;}}
  public static class Missing {public int setDozeScreenBrightness(int v){return v;}}
  public static void main(String[] args)throws Exception{
+  if(args.length>0&&args[0].equals("initial-aod")){
+   ClassLoader cl=Exp4Test.class.getClassLoader();
+   AodLockTransitionPolicy.install(cl);
+   yes(AodPolicy.featureBindingStatus().contains("initial-aod=unsupported-firmware"));
+   android.os.Build.MODEL="CPH2747";android.os.Build.DISPLAY="CPH2747_16.0.10.601(EX01)";
+   AodLockTransitionPolicy.install(cl);
+   yes(AodPolicy.featureBindingStatus().contains("initial-aod=bound:1/1"));
+   com.oplus.systemui.aod.display.AODDisplayUtil d=new com.oplus.systemui.aod.display.AODDisplayUtil();
+   d.mAODProcessType=2001;d.mDozeWithOffPolicy=0;
+   com.oplus.systemui.aod.aodclock.constant.AodData data=com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE;
+   com.oplus.systemui.aod.aodclock.constant.AodOptionsManager opts=data.mAodOptionsMgr;
+   Config.flags.put("aod",true);
+   Class<?>[] sig={int.class,String.class,boolean.class};String reason="PROCESS_TYPE_WORKSHOP_DIMMING";
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);
+   yes(AodTrace.snapshot().contains("initial-aod native:off"));
+   Config.flags.put("shorten_initial_aod",true);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==1800&&d.requestCalls==2);
+   yes(AodTrace.snapshot().contains("initial-aod 2200->1800"));
+   call(d,"requestScreenStateWhileDreamingStart",sig,2100,reason,false);yes(d.requestedDuration==2100);
+   yes(AodTrace.snapshot().contains("initial-aod native:duration=2100"));
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,"other",false);yes(d.requestedDuration==2200);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,true);yes(d.requestedDuration==2200);
+   yes(AodTrace.snapshot().contains("initial-aod native:reshow"));
+   d.mOriginalSleepReason=2;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mOriginalSleepReason=4;
+   d.mAODProcessType=2003;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mAODProcessType=2001;
+   d.mPerformAodType=3;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mPerformAodType=2;
+   d.mDozeWithOffPolicy=1;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mDozeWithOffPolicy=0;
+   d.mIsAodProcessTypeInit=false;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mIsAodProcessTypeInit=true;
+   d.mKgShowingWhileGoingToSleep=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mKgShowingWhileGoingToSleep=false;
+   d.reshowDreamWhileDreaming=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.reshowDreamWhileDreaming=false;
+   d.mFPDelayAuth=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mFPDelayAuth=false;
+   d.mWindowAlreadyShown=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mWindowAlreadyShown=false;
+   opts.full=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);opts.full=false;
+   opts.enabled=false;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);opts.enabled=true;
+   opts.energy=false;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);opts.energy=true;
+   opts.immediate=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);opts.immediate=false;
+   opts.timed=true;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);opts.timed=false;
+   data.mAodOptionsMgr=null;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);data.mAodOptionsMgr=opts;
+   Config.ready=false;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);Config.ready=true;
+   Config.flags.put("aod",false);call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);
+   Config.flags.put("aod",true);Config.flags.put("shorten_initial_aod",false);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);
+   yes(d.requestCalls==23&&d.mAODProcessType==2001&&d.mOriginalSleepReason==4);
+   System.out.println("PASS "+checks+" initial-AOD opt-in duration, firmware, native mode and untouched fallback assertions");
+   return;
+  }
+  if(args.length>0&&args[0].equals("transition-trace")){
+   AodTrace.install(Exp4Test.class.getClassLoader());
+   yes(AodPolicy.featureBindingStatus().contains("transition-trace=bound:10/10"));
+   com.oplus.systemui.aod.display.AODDisplayUtil display=new com.oplus.systemui.aod.display.AODDisplayUtil();
+   call(display,"onDreamingStart",new Class<?>[]{boolean.class},false);
+   call(display,"startOffForAODAnim",new Class<?>[0]);
+   yes(display.calls==2&&display.mOriginalSleepReason==4&&display.mAODProcessType==2002);
+   yes((Integer)call(display,"getSMTDurationFromDreamingStartToMaskIn",new Class<?>[0])==2100);
+   yes((Long)call(display,"getDurationForceOFF",new Class<?>[0])==500L);
+   com.oplus.systemui.aod.anim.OplusAODMaskAnimController mask=new com.oplus.systemui.aod.anim.OplusAODMaskAnimController();
+   yes(call(mask,"addMaskOffForRealAodAnimation",new Class<?>[]{android.view.View.class,long.class},null,2100L) instanceof java.util.ArrayList);
+   yes(mask.delay==2100L);
+   com.oplus.systemui.aod.display.AODDisplayUtil$3 listener=new com.oplus.systemui.aod.display.AODDisplayUtil$3();
+   call(listener,"onMaskOffForRealAodInAnimationStart",new Class<?>[0]);
+   call(listener,"onMaskOffForRealAodInAnimationEnd",new Class<?>[0]);
+   call(listener,"onMaskOffForRealAodOutAnimationStart",new Class<?>[]{long.class},500L);
+   call(listener,"onMaskOffForRealAodOutAnimationEnd",new Class<?>[0]);
+   yes(listener.calls==4);
+   com.oplus.systemui.aod.OplusDozeServiceExImpl ex=new com.oplus.systemui.aod.OplusDozeServiceExImpl();
+   call(ex,"startShow",new Class<?>[]{boolean.class},false);yes(ex.calls==1);
+   String observed=AodTrace.snapshot();
+   yes(observed.contains("transition-dream r=4 proc=2002 type=2 init=1 off=1 kg=0 rs=0"));
+   yes(observed.contains("transition-off r=4")&&observed.contains("mask-delay 2100"));
+   yes(observed.contains("force-off-duration 500")&&observed.contains("mask-build delay=2100"));
+   yes(observed.contains("mask-in-start")&&observed.contains("mask-in-end")&&observed.contains("real-show false"));
+   yes(observed.contains("mask-out-start 500")&&observed.contains("mask-out-end"));
+   display.mOriginalSleepReason=2;
+   call(display,"onDreamingStart",new Class<?>[]{boolean.class},false);
+   for(int i=0;i<60;i++) AodTrace.record("screen-state","["+i+"]"+ "x".repeat(75));
+   String busy=AodTrace.snapshot();
+   yes(busy.contains("transition-dream r=4")&&busy.contains("transition-dream r=2"));
+   yes(busy.contains("screen-state [59]")&&busy.length()<=3401);
+   Config.ready=false;
+   call(display,"startOffForAODAnim",new Class<?>[0]);
+   yes(display.calls==4&&AodTrace.snapshot().equals(busy));Config.ready=true;
+   for(int i=0;i<25;i++)AodTrace.recordTransition("phase","item"+i+";");
+   String bounded=AodTrace.snapshot();
+   yes(bounded.contains("phase=25")&&bounded.contains("item7;")&&bounded.contains("item24;")&&!bounded.contains("item6;"));
+   yes(bounded.length()<=3401);
+   AodTrace.publishOnDreamStop();
+   yes(AodTrace.snapshot().contains("reports=1/8"));
+   System.out.println("PASS "+checks+" read-only AOD transition signatures, state, timing and bounded history assertions");
+   return;
+  }
   if(args.length>0&&args[0].equals("trace-limit")){
    for(int i=0;i<400;i++)AodTrace.record("show-state","["+i+"]");
    String capped=AodTrace.snapshot();

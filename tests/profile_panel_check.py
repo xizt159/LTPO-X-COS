@@ -113,6 +113,9 @@ files = {
               check(find(card,"Unsaved changes (2)")!=null,"two compatibility overrides");
               check(find(card,AodFeatureLabels.FULL_SCREEN_SUPPORT+":  Off  →  On")!=null,"shared full-screen support label");
               check(find(card,AodFeatureLabels.ALL_DAY_SUPPORT+":  Off  →  On")!=null,"shared all-day support label");
+              ui.state.putBoolean("shorten_initial_aod",true);panel.refresh();
+              check(find(card,"Unsaved changes (3)")!=null,"initial AOD change counted");
+              check(find(card,AodFeatureLabels.SHORTEN_INITIAL+":  Off  →  On")!=null,"shared initial AOD label");
               System.out.println("PASS mode-aware Profiles panel labels, counts, collapsed state and actions");
             }
         }""",

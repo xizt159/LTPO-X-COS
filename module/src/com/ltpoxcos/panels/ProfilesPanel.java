@@ -15,7 +15,7 @@ final class ProfilesPanel {
   private static final String[] NAMES = {"Battery", "Balanced", "Performance", "Custom"};
   private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
   private static final String[] DESCRIPTIONS = {"Prioritize battery life", "Smooth everyday use", "Maximum responsiveness", "Your saved settings"};
-  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", AodBrightnessSettings.MODE, "fixed", "multiplier", "dark", "bright"};
+  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", "shorten_initial_aod", AodBrightnessSettings.MODE, "fixed", "multiplier", "dark", "bright"};
 
   ProfilesPanel(MainActivity ui) {
     this.ui = ui;
@@ -180,6 +180,7 @@ final class ProfilesPanel {
       case "block_lift": return "Block lift-to-show AOD";
       case "dark_visible": return "Prevent hiding in darkness";
       case "hide_wallpaper": return AodFeatureLabels.HIDE_WALLPAPER;
+      case "shorten_initial_aod": return AodFeatureLabels.SHORTEN_INITIAL;
       case AodBrightnessSettings.MODE: return "Brightness mode";
       case "fixed":
       case "dark":

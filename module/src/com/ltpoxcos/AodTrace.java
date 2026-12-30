@@ -12,8 +12,10 @@ final class AodTrace {
   private static final int MAX_EVENTS = 240;
   private static final int MAX_RECENT = 28;
   private static final int MAX_REPORTS = 8;
+  private static final int MAX_TRANSITIONS = 18;
   private static final String VENDOR = "com.oplus.systemui.aod.";
   private static final ArrayDeque<String> recent = new ArrayDeque<>();
+  private static final ArrayDeque<String> transitions = new ArrayDeque<>();
   private static final Map<String, Integer> counts = new LinkedHashMap<>();
   private static volatile int events;
   private static int reports;
@@ -27,6 +29,14 @@ final class AodTrace {
   }
 
   static void record(String name, String detail) {
+    record(name, detail, false);
+  }
+
+  static void recordTransition(String name, String detail) {
+    record(name, detail, true);
+  }
+
+  private static void record(String name, String detail, boolean transition) {
     if (!collecting()) return;
     try {
       synchronized (AodTrace.class) {
@@ -35,8 +45,9 @@ final class AodTrace {
         if (first < 0) first = now;
         String line = (now - first) + "ms " + name + " " + detail;
         if (line.length() > 80) line = line.substring(0, 80);
-        if (recent.size() == MAX_RECENT) recent.removeFirst();
-        recent.addLast(line);
+        ArrayDeque<String> buffer = transition ? transitions : recent;
+        if (buffer.size() == (transition ? MAX_TRANSITIONS : MAX_RECENT)) buffer.removeFirst();
+        buffer.addLast(line);
         counts.put(name, counts.getOrDefault(name, 0) + 1);
         events++;
       }
@@ -55,9 +66,21 @@ final class AodTrace {
 
   static String snapshot() {
     synchronized (AodTrace.class) {
-      return "aodTrace=1,events=" + events + "/" + MAX_EVENTS
-          + ",reports=" + reports + "/" + MAX_REPORTS + ",counts=" + counts
-          + "\n" + String.join("\n", recent);
+      String header = "aodTrace=1,events=" + events + "/" + MAX_EVENTS
+          + ",reports=" + reports + "/" + MAX_REPORTS + ",counts=" + counts;
+      if (!transitions.isEmpty())
+        header += "\ntransitionTrace (same relative ms):\n" + String.join("\n", transitions);
+      // Keep native phase evidence and the newest regular events inside the export budget.
+      ArrayDeque<String> tail = new ArrayDeque<>();
+      int length = header.length();
+      java.util.Iterator<String> it = recent.descendingIterator();
+      while (it.hasNext()) {
+        String line = it.next();
+        if (length + line.length() + 1 > 3400) break;
+        tail.addFirst(line);
+        length += line.length() + 1;
+      }
+      return header + "\n" + String.join("\n", tail);
     }
   }
 
@@ -104,6 +127,7 @@ final class AodTrace {
     bound += observe(cl, "sensor.backlight.OplusWorkShopAODLightController", "setAodBrightness",
         "workshop-int", int.class);
     AodPolicy.recordFeatureBinding("aod-trace", (bound == 16 ? "bound:" : "partial:") + bound + "/16");
+    AodTransitionTrace.install(cl);
   }
 
   private static int observe(ClassLoader cl, String owner, String method, String name,

@@ -36,11 +36,12 @@ final class Config {
     "refresh_cap",
     "battery_saver_cap",
     "lock_camera_120",
-    "shade_open"
+    "shade_open",
+    "shorten_initial_aod"
   };
   static final boolean[] DEFAULTS = {
     true, true, true, true, true, true, true, false, false, false, false, true, true, true,
-    true, false, false, false, false, false, false, true, false, true, true, false
+    true, false, false, false, false, false, false, true, false, true, true, false, false
   };
   // Bundle.getBoolean evaluates its default argument even for a saved value.
   // Index the existing defaults once to avoid scanning KEYS on hot hook paths.

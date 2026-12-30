@@ -108,6 +108,7 @@ files['android/view/ViewConfiguration.java']='package android.view;public class 
 files['android/graphics/Rect.java']='package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public boolean isEmpty(){return left>=right||top>=bottom;}}'
 files['android/util/Log.java']=files['android/util/Log.java'].replace('public static int i(', 'public static int w(String a,String b,Throwable t){return 0;}public static int i(')
 files['com/android/server/wm/DisplayContent.java']=files['com/android/server/wm/DisplayContent.java'].replace('public Object mCurrentFocus,mInputMethodWindow;', 'public Object mCurrentFocus,mInputMethodWindow;public final ImeProvider provider=new ImeProvider();public Controller getInsetsStateController(){return new Controller();}public class Controller {public ImeProvider getImeSourceProvider(){return provider;}}public static class ImeProvider {public boolean shown;public final ImeSource mSource=new ImeSource();public boolean isImeShowing(){return shown;}}public static class ImeSource {public android.graphics.Rect mFrame=new android.graphics.Rect(0,200,1000,1000);}')
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('\"battery_only\"','\"battery_only\",\"shorten_initial_aod\"')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('class Config {','class Config { static boolean ready=true,contextAvailable=true;static boolean snapshotReady(){return ready;}')
 files['com/ltpoxcos/xp/XC_MethodHook.java']=files['com/ltpoxcos/xp/XC_MethodHook.java'].replace('public Object[] args;', 'private Object extra; public void setExtra(Object o){extra=o;} public Object getExtra(){return extra;} public Object[] args;').replace('MethodHookParam p){}','MethodHookParam p) throws Throwable {}')
 files['com/ltpoxcos/xp/XposedBridge.java']=files['com/ltpoxcos/xp/XposedBridge.java'].replace('if(cb!=null)cb.beforeHookedMethod(p);','if(cb!=null)try{cb.beforeHookedMethod(p);}catch(Throwable e){throw new RuntimeException(e); }').replace('if(cb!=null)cb.afterHookedMethod(p);','if(cb!=null)try{cb.afterHookedMethod(p);}catch(Throwable e){throw new RuntimeException(e); }')
@@ -120,9 +121,50 @@ files['android/content/Intent.java']=files['android/content/Intent.java'].replac
 # Temporary passive AOD trace: exact native signatures from the OxygenOS SystemUI APK.
 files['com/oplus/systemui/aod/OplusDozeServiceExImpl.java']=files['com/oplus/systemui/aod/OplusDozeServiceExImpl.java'].replace('public int setBrightnessBeforeDozing()', 'public void onDreamingStarted(boolean active){calls++;}public void onDreamingStopped(){calls++;}public void setDozeScreenBrightness(int v){calls++;sent=v;}public int setBrightnessBeforeDozing()')
 files['com/oplus/systemui/aod/aodclock/constant/AodData.java']=files['com/oplus/systemui/aod/aodclock/constant/AodData.java'].replace('public boolean isPanoramicAod()', 'public void setAodIsInShow(boolean v){mAodIsInShow=v;}public boolean isPanoramicAod()')
+# Native lock-to-AOD transition observers: exact signatures from the supplied firmware.
+files['com/oplus/systemui/aod/display/AODDisplayUtil.java'] = """package com.oplus.systemui.aod.display;
+public class AODDisplayUtil {
+ public int mOriginalSleepReason=4,mAODProcessType=2002,mPerformAodType=2,mDozeWithOffPolicy=1,calls;
+ public boolean mIsAodProcessTypeInit=true,mKgShowingWhileGoingToSleep=false,reshowDreamWhileDreaming=false,mFPDelayAuth=false,mWindowAlreadyShown=false;
+ public android.content.Context mContext=new android.content.Context();
+ public int requestedDuration,requestCalls;
+ public void requestScreenStateWhileDreamingStart(int duration,String reason,boolean active){requestedDuration=duration;requestCalls++;}
+ public void setOriginalSleepReason(int reason){mOriginalSleepReason=reason;}
+ public void onScreenStateChanged(int state){calls++;}
+ public void onDreamingStart(boolean reshow){calls++;}
+ public void startOffForAODAnim(){calls++;}
+ public int getSMTDurationFromDreamingStartToMaskIn(){return 2100;}
+ public long getDurationForceOFF(){return 500L;}
+}"""
+files['com/oplus/systemui/aod/display/AODDisplayUtil$3.java'] = """package com.oplus.systemui.aod.display;
+public class AODDisplayUtil$3 {
+ public int calls;
+ public void onMaskOffForRealAodInAnimationStart(){calls++;}
+ public void onMaskOffForRealAodInAnimationEnd(){calls++;}
+ public void onMaskOffForRealAodOutAnimationStart(long delay){calls++;}
+ public void onMaskOffForRealAodOutAnimationEnd(){calls++;}
+}"""
+files['com/oplus/systemui/aod/anim/OplusAODMaskAnimController.java'] = """package com.oplus.systemui.aod.anim;
+public class OplusAODMaskAnimController {
+ public long delay;
+ public java.util.ArrayList<Object> addMaskOffForRealAodAnimation(android.view.View view,long nativeDelay){
+  delay=nativeDelay;return new java.util.ArrayList<>();
+ }
+}"""
+files['com/oplus/systemui/aod/OplusDozeServiceExImpl.java']=files['com/oplus/systemui/aod/OplusDozeServiceExImpl.java'].replace('public int setBrightnessBeforeDozing()', 'public void startShow(boolean reshow){calls++;}public int setBrightnessBeforeDozing()')
+files['com/oplus/systemui/aod/aodclock/constant/AodOptionsManager.java']="""package com.oplus.systemui.aod.aodclock.constant;
+public class AodOptionsManager {
+ public boolean enabled=true,energy=true,full=false,immediate=false,timed=false;
+ public boolean isCurrentAodSwitchEnable(){return enabled;}
+ public boolean isCurrentEnergySavingOpen(){return energy;}
+ public boolean isCurrentFullScreen(){return full;}
+ public boolean isCurrentAodEnableImmediateOpen(){return immediate;}
+ public boolean isCurrentAodEnableTimeOpen(){return timed;}
+}"""
+files['com/oplus/systemui/aod/aodclock/constant/AodData.java']=files['com/oplus/systemui/aod/aodclock/constant/AodData.java'].replace('public boolean mAodIsInShow,', 'public AodOptionsManager mAodOptionsMgr=new AodOptionsManager();public boolean mAodIsInShow,')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodTrace.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodTrace.java','AodTransitionTrace.java','AodLockTransitionPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
@@ -157,6 +199,8 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp3Test",str(repo/"tests/fi
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","trace-limit"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","transition-trace"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","initial-aod"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AppPolicyTest"],check=True)
 

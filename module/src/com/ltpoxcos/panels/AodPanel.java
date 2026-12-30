@@ -46,6 +46,9 @@ final class AodPanel {
           "Block lift-to-show AOD",
           "Prevent motion from revealing AOD; tap gestures still work",
           "aod");
+      ui.toggle(l, "shorten_initial_aod", AodFeatureLabels.SHORTEN_INITIAL,
+          "Try a shorter transition after power-button lock in partial, power-saving AOD. Currently limited to the tested OnePlus 15 firmware.",
+          "aod", "EXPERIMENTAL");
       l = ui.group("Brightness");
       int mode = AodBrightnessSettings.mode(ui.state);
       ui.action(l, "Brightness mode: " + AodBrightnessSettings.label(mode),
@@ -55,10 +58,10 @@ final class AodPanel {
                 if (selected != mode) ui.write(AodBrightnessSettings.select(selected));
               }));
       if (mode == AodBrightnessSettings.FIXED) {
-        ui.info(l, "Fixed brightness overrides both initial and adaptive brightness. 100% = level 80.");
+        ui.info(l, "Fixed brightness overrides both initial and adaptive brightness. 100% = level 80. Partial AOD may not visibly respond on some firmware.");
         slider(l, "fixed", null, false);
       } else if (mode == AodBrightnessSettings.ADAPTIVE) {
-        ui.info(l, "Running brightness scales the native level. Initial brightness overrides the starting level only.");
+        ui.info(l, "Running brightness scales the native level. Initial brightness overrides the starting level only. Partial AOD may not visibly respond on some firmware.");
         slider(l, "multiplier", "running_brightness", true);
         slider(l, "dark", "initial_dark", false);
         slider(l, "bright", "initial_bright", false);
