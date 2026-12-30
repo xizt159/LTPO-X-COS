@@ -107,6 +107,7 @@ files = {
             final Map<String, String> badges = new LinkedHashMap<>();
             final Map<String, Runnable> actions = new LinkedHashMap<>();
             String last, infoOwner;
+            int compatibilityInfoCount;
             Bundle written;
             int writes;
             boolean on(String key) { return state.getBoolean(key); }
@@ -139,6 +140,11 @@ files = {
                 record(g, title);
             }
             void info(LinearLayout g, String message) {
+                if ("Compatibility".equals(g.name)) {
+                    if (!controls.get(g.name).isEmpty())
+                        throw new AssertionError("Section-wide Compatibility note must precede controls");
+                    compatibilityInfoCount++;
+                }
                 if (message.startsWith("Switch only after static content") && !"gate144".equals(infoOwner))
                     throw new AssertionError("Experimental note detached");
             }
@@ -222,9 +228,13 @@ files = {
                 MainActivity aod = new MainActivity();
                 aod.state.putBoolean("aod", true);
                 new AodPanel(aod).buildView();
-                groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness");
-                controls(aod, "Appearance", "panoramic", "hide_wallpaper");
-                controls(aod, "Behavior", "all_day", "dark_visible", "block_tap", "block_lift");
+                groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness", "Compatibility");
+                controls(aod, "Appearance", "hide_wallpaper");
+                controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift");
+                controls(aod, "Compatibility", "panoramic", "all_day");
+                check(aod.compatibilityInfoCount == 1);
+                check("EXPERIMENTAL".equals(aod.badges.get("panoramic")));
+                check("EXPERIMENTAL".equals(aod.badges.get("all_day")));
                 controls(aod, "Brightness", "Brightness mode: System default");
                 master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift");
                 check(aod.groups.get("Brightness").children.isEmpty() && aod.writes == 0);
@@ -289,7 +299,7 @@ for name, contents in files.items():
     path.write_text(contents, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 base = repo / "module/src/com/ltpoxcos"
-actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java", "AodBrightnessSettings.java")]
+actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java", "AodBrightnessSettings.java", "AodFeatureLabels.java")]
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")), *(str(path) for path in actual)],

@@ -174,12 +174,12 @@ final class ProfilesPanel {
       case "shade_rate": return "Notification shade rate";
       case "launcher_rate": return "Launcher rate";
       case "aod": return "AOD features";
-      case "panoramic": return "Full-screen AOD";
-      case "all_day": return "All-day display";
+      case "panoramic": return AodFeatureLabels.FULL_SCREEN_SUPPORT;
+      case "all_day": return AodFeatureLabels.ALL_DAY_SUPPORT;
       case "block_tap": return "Two-stage tap wake";
       case "block_lift": return "Block lift-to-show AOD";
       case "dark_visible": return "Prevent hiding in darkness";
-      case "hide_wallpaper": return "Hide AOD wallpaper";
+      case "hide_wallpaper": return AodFeatureLabels.HIDE_WALLPAPER;
       case AodBrightnessSettings.MODE: return "Brightness mode";
       case "fixed":
       case "dark":

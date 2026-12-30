@@ -18,24 +18,16 @@ final class AodPanel {
     ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
     if (ui.on("aod")) {
       l = ui.group("Appearance");
-      ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
       ui.toggle(
           l,
           "hide_wallpaper",
-          "Hide AOD wallpaper",
-          "Black backdrop in all AOD modes; switch off to restore native behavior",
+          AodFeatureLabels.HIDE_WALLPAPER,
+          "Use a black AOD backdrop instead of the full-screen wallpaper",
           "aod");
       ui.info(
           l,
-          "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
-              + " The lock screen wallpaper returns on wake.");
+          "Wallpaper-derived clock colors may remain. The lock screen wallpaper returns on wake.");
       l = ui.group("Behavior");
-      ui.toggle(
-          l,
-          "all_day",
-          "All-day display",
-          "Expose the all-day panoramic option in system settings",
-          "aod");
       ui.toggle(
           l,
           "dark_visible",
@@ -71,6 +63,14 @@ final class AodPanel {
         slider(l, "dark", "initial_dark", false);
         slider(l, "bright", "initial_bright", false);
       }
+      l = ui.group("Compatibility");
+      ui.info(l, "These overrides may have no visible effect if the firmware already supports the feature.");
+      ui.toggle(l, "panoramic", AodFeatureLabels.FULL_SCREEN_SUPPORT,
+          "Request panoramic AOD capability; choose the actual style in system settings",
+          "aod", "EXPERIMENTAL");
+      ui.toggle(l, "all_day", AodFeatureLabels.ALL_DAY_SUPPORT,
+          "Expose the native all-day option where supported; does not select it",
+          "aod", "EXPERIMENTAL");
     }
   }
 

@@ -109,6 +109,10 @@ files = {
               absent(card,"Fixed brightness:");absent(card,"Running brightness:");absent(card,"Initial brightness (dark):");
               baseline.putInt(AodBrightnessSettings.MODE,0);ui.unsaved=false;panel.refresh();
               absent(card,"Unsaved changes");check(!find(card,"Apply").enabled&&!find(card,"Revert").enabled,"inactive edits do not enable actions");
+              ui.state.putBoolean("panoramic",true);ui.state.putBoolean("all_day",true);ui.unsaved=true;panel.refresh();
+              check(find(card,"Unsaved changes (2)")!=null,"two compatibility overrides");
+              check(find(card,AodFeatureLabels.FULL_SCREEN_SUPPORT+":  Off  →  On")!=null,"shared full-screen support label");
+              check(find(card,AodFeatureLabels.ALL_DAY_SUPPORT+":  Off  →  On")!=null,"shared all-day support label");
               System.out.println("PASS mode-aware Profiles panel labels, counts, collapsed state and actions");
             }
         }""",
@@ -119,7 +123,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/ProfilesPanel.java", "AodBrightnessSettings.java", "SliderSteps.java")]
+          ("panels/ProfilesPanel.java", "AodBrightnessSettings.java", "SliderSteps.java", "AodFeatureLabels.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

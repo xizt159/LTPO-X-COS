@@ -13,6 +13,7 @@ final class AodPolicy {
   private static volatile int hookAttempts, hooksInstalled, hookFailures;
   private static volatile String lastHookFailure = "none";
   private static final Map<String, String> FEATURE_BINDINGS = new LinkedHashMap<>();
+  private static volatile String lastSupportTrace;
 
   static void install(ClassLoader cl, String pkg) {
     if ("com.oplus.aod".equals(pkg)) {
@@ -173,6 +174,8 @@ final class AodPolicy {
         + hookFailures
         + ",lastFailure="
         + lastHookFailure
+        + ",supportFields="
+        + (lastSupportTrace == null ? "not-observed" : lastSupportTrace)
         + ",features="
         + featureBindingStatus();
   }
@@ -216,18 +219,49 @@ final class AodPolicy {
       "isSupportPanoramicAllDay",
       "isSupportPanoramicAllDayByPanelFeature"
     };
+    String detail = null;
     synchronized (ORIGINALS) {
       Map<String, Boolean> old = ORIGINALS.computeIfAbsent(o, k -> new HashMap<>());
-      for (int i = 0; i < fields.length; i++)
-        if (Config.aod(i < 2 ? "panoramic" : "all_day"))
-          try {
-            Field f = o.getClass().getDeclaredField(fields[i]);
-            f.setAccessible(true);
-            old.putIfAbsent(fields[i], f.getBoolean(o));
+      boolean trace = AodTrace.collecting();
+      StringBuilder requested = trace ? new StringBuilder(4) : null;
+      StringBuilder pre = trace ? new StringBuilder(4) : null;
+      StringBuilder post = trace ? new StringBuilder(4) : null;
+      for (int i = 0; i < fields.length; i++) {
+        boolean override = Config.aod(i < 2 ? "panoramic" : "all_day");
+        if (!override && !trace) continue;
+        char before = '?', after = '?';
+        try {
+          Field f = o.getClass().getDeclaredField(fields[i]);
+          f.setAccessible(true);
+          boolean original = f.getBoolean(o);
+          before = original ? '1' : '0';
+          after = before;
+          if (override) {
+            old.putIfAbsent(fields[i], original);
             f.setBoolean(o, true);
-          } catch (Throwable ignored) {
+            after = '1';
           }
+        } catch (Throwable ignored) {
+          // A missing vendor field remains unknown; do not broaden the override.
+          after = '?';
+        }
+        if (trace) {
+          requested.append(override ? '1' : '0');
+          pre.append(before);
+          post.append(after);
+        }
+      }
+      if (trace) {
+        // Field order: panoramic, panoramic panel, all-day, all-day panel.
+        // Pre-hook may include a previous module override; it is not a hardware capability test.
+        String next = "request=" + requested + " pre=" + pre + " post=" + post;
+        if (!next.equals(lastSupportTrace)) {
+          lastSupportTrace = next;
+          detail = next;
+        }
+      }
     }
+    if (detail != null) AodTrace.record("support-fields", detail);
   }
 
   private static void restore(Object o) {

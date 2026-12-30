@@ -33,6 +33,28 @@ public final class Exp4Test {
   }
   for(int reason:new int[]{0,3,99,-1})yes(!AodLiftPolicy.blocked(true,reason));yes(AodLiftPolicy.blocked(true,1));yes(AodLiftPolicy.blocked(true,2));yes(!AodLiftPolicy.blocked(false,1));
   AodPolicy.install(Exp4Test.class.getClassLoader(),"com.android.systemui");yes(AodPolicy.hookStatus().contains("lift=bound:1/1"));Config.flags.put("aod",true);Config.flags.put("block_lift",true);
+  com.oplus.systemui.aod.display.SmoothTransitionController support =
+      new com.oplus.systemui.aod.display.SmoothTransitionController();
+  support.isSupportPanoramic=true;support.isSupportPanoramicAllDay=true;
+  Config.flags.put("panoramic",false);Config.flags.put("all_day",false);
+  call(support,"initSmoothTransitionState",new Class<?>[0]);
+  yes(AodPolicy.hookStatus().contains("supportFields=request=0000 pre=1010 post=1010"));
+  yes(support.isSupportPanoramic&&!support.isSupportPanoramicByPanelFeature
+      &&support.isSupportPanoramicAllDay&&!support.isSupportPanoramicAllDayByPanelFeature);
+  String observed=AodTrace.snapshot();call(support,"initSmoothTransitionState",new Class<?>[0]);
+  yes(AodTrace.snapshot().equals(observed));
+  Config.flags.put("panoramic",true);call(support,"setPanoramicSupportedByRemote",new Class<?>[0]);
+  yes(AodPolicy.hookStatus().contains("request=1100 pre=1010 post=1110"));
+  yes(support.isSupportPanoramicByPanelFeature&&!support.isSupportPanoramicAllDayByPanelFeature);
+  Config.flags.put("all_day",true);call(support,"setPanoramicSupportedByRemote",new Class<?>[0]);
+  yes(AodPolicy.hookStatus().contains("request=1111 pre=1110 post=1111"));
+  yes(support.isSupportPanoramicAllDayByPanelFeature);
+  Config.flags.put("panoramic",false);Config.flags.put("all_day",false);
+  java.lang.reflect.Field main=AodPolicy.class.getDeclaredField("MAIN");main.setAccessible(true);
+  Config.fire();((android.os.Handler)main.get(null)).until(android.os.SystemClock.now);
+  yes(support.isSupportPanoramic&&!support.isSupportPanoramicByPanelFeature
+      &&support.isSupportPanoramicAllDay&&!support.isSupportPanoramicAllDayByPanelFeature);
+  yes(AodPolicy.hookStatus().contains("request=0000 pre=1010 post=1010"));
   com.oplus.systemui.aod.display.OplusWakeUpController controller=com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE;
   for(int reason:new int[]{1,2})call(controller,"notifyWakeUpCallback",new Class<?>[]{int.class},reason);yes(controller.motionCalls==0);
   for(int reason:new int[]{0,99})call(controller,"notifyWakeUpCallback",new Class<?>[]{int.class},reason);yes(controller.motionCalls==2);
