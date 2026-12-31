@@ -81,7 +81,7 @@ public final class Exp4Test {
    Class<?>[] sig={int.class,String.class,boolean.class};String reason="PROCESS_TYPE_WORKSHOP_DIMMING";
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);
    Config.flags.put("shorten_initial_aod",true);
-   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==1800&&d.requestCalls==2);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==1200&&d.requestCalls==2);
    call(d,"requestScreenStateWhileDreamingStart",sig,2100,reason,false);yes(d.requestedDuration==2100);
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,"other",false);yes(d.requestedDuration==2200);
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,true);yes(d.requestedDuration==2200);
@@ -105,6 +105,54 @@ public final class Exp4Test {
    Config.flags.put("aod",true);Config.flags.put("shorten_initial_aod",false);
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);
    yes(d.requestCalls==23&&d.mAODProcessType==2001&&d.mOriginalSleepReason==4);
+   yes(AodPolicy.featureBindingStatus().contains("initial-aod-trace=bound:3/3"));
+   android.util.Log.trace=true;android.os.SystemClock.now=1000;
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==2200&&android.util.Log.last.equals("request duration=2200 elapsed=0ms"));
+   android.os.SystemClock.now=1450;
+   call(d.mOplusAODMaskAnimController,"pauseAodMaskAnim",new Class<?>[0]);
+   yes(d.mOplusAODMaskAnimController.paused&&android.util.Log.last.contains("pauseAodMaskAnim elapsed=450ms"));
+   android.os.SystemClock.now=3200;
+   call(d.mOplusAODMaskAnimController,"isAnimatorPaused",new Class<?>[0]);
+   yes(android.util.Log.last.contains("isAnimatorPaused elapsed=2200ms result=true"));
+   call(d.mOplusAODMaskAnimController,"resumeAodMaskAnim",new Class<?>[0]);
+   yes(!d.mOplusAODMaskAnimController.paused&&android.util.Log.last.contains("resumeAodMaskAnim elapsed=2200ms"));
+   android.os.SystemClock.now=10000;
+   String last=android.util.Log.last;
+   call(d.mOplusAODMaskAnimController,"pauseAodMaskAnim",new Class<?>[0]);
+   yes(android.util.Log.last.equals(last));
+   Config.flags.put("shorten_initial_aod",true);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==1200&&android.util.Log.last.equals("request duration=1200 elapsed=0ms"));
+   Config.flags.put("shorten_initial_aod",false);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==2200&&android.util.Log.last.equals("request duration=2200 elapsed=0ms"));
+   Config.flags.put("shorten_initial_aod",true);
+   opts.full=true;
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==2200);
+   opts.full=false;
+   d.mOriginalSleepReason=2;
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==2200);
+   d.mOriginalSleepReason=4;
+   // Normal enabled behavior must not depend on tracing; disable must restore native.
+   android.util.Log.trace=false;
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==1200);
+   Config.flags.put("shorten_initial_aod",false);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==2200);
+   Config.flags.put("shorten_initial_aod",true);
+   Config.flags.put("aod",false);
+   call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);
+   yes(d.requestedDuration==2200);
+   Config.flags.put("aod",true);
+
+   last=android.util.Log.last;
+   call(d.mOplusAODMaskAnimController,"resumeAodMaskAnim",new Class<?>[0]);
+   yes(android.util.Log.last.equals(last)&&!d.mOplusAODMaskAnimController.paused);
+
    System.out.println("PASS "+checks+" initial-AOD opt-in duration, firmware, native mode and untouched fallback assertions");
    return;
   }

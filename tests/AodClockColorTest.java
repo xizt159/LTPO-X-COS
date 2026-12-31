@@ -99,6 +99,24 @@ public final class AodClockColorTest {
     adapter.prepare(p);
     check(rendered.getValue() == newer, "external selection never rolled back");
     state(p, 5);
+    // Plugin picker mapping: 1 wallpaper-through, 2 fixed, 3 custom, 4 wallpaper palette.
+    for (String nativeJson : new String[]{
+        AUTO.replace("\"coloringType\":1", "\"coloringType\":3").replace("\"primaryColor\":0", "\"primaryColor\":-16776961"),
+        AUTO.replace("\"coloringType\":1", "\"coloringType\":4")}) {
+      style(p, original);
+      adapter.prepare(p);
+      check(rendered.getValue() != original, "translucent mode starts overridden");
+      StyleData custom = nativeStyle(nativeJson, PKG);
+      style(p, custom);
+      int writes = rendered.writes;
+      adapter.prepare(p);
+      check(rendered.getValue() == custom && saved.getValue() == custom
+          && rendered.writes == writes, "non-translucent mode untouched after native change");
+      state(p, 2);
+      adapter.prepare(p);
+      check(rendered.getValue() == custom && rendered.writes == writes, "non-translucent selection survives wake");
+      state(p, 5);
+    }
     for (StyleData s : new StyleData[]{
         nativeStyle(AUTO, "other.clock"), nativeStyle(AUTO.replace(":7", ":8"), PKG),
         nativeStyle(AUTO.replace("\"primaryColor\":0", "\"primaryColor\":42"), PKG),

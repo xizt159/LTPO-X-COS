@@ -16,7 +16,7 @@ final class AodTexts {
   static final String ENABLE_DESC = "Independent of display and refresh adjustments";
   static final String SECTION_APPEARANCE = "Appearance";
   static final String HIDE_WALLPAPER_DESC = "Use a black AOD backdrop instead of the full-screen wallpaper";
-  static final String WALLPAPER_INFO = "On supported firmware and clock styles, AOD uses fixed black/white clock colors. The lock screen keeps its original wallpaper and colors; unsupported clock styles may retain wallpaper-derived colors.";
+  static final String WALLPAPER_INFO = "On supported firmware and clock styles, only translucent wallpaper colors are replaced with fixed black/white. Other colors and the lock screen wallpaper are unchanged.";
   static final String SECTION_BEHAVIOR = "Behavior";
   static final String DARK_VISIBLE_DESC = "Keep AOD visible through the low-light hiding path";
   static final String TWO_STAGE_TAP_DESC = "Double-tap to reveal AOD, then tap once to open the lock screen.";

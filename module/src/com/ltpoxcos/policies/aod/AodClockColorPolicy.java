@@ -52,7 +52,8 @@ final class AodClockColorPolicy {
     if (raw == null || raw.isEmpty()) return null;
     try {
       JSONObject config = new JSONObject(raw);
-      // Only the exact clock style and automatic color mode tested on this firmware.
+      // Verified style 7, translucent wallpaper-through mode 1, primary color 0.
+      // Fixed (2), custom (3), and wallpaper palette (4) must remain native.
       if (!Integer.valueOf(7).equals(config.opt("clockStyle"))
           || !Integer.valueOf(1).equals(config.opt("coloringType"))
           || !Integer.valueOf(0).equals(config.opt("primaryColor"))) return null;

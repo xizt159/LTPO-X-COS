@@ -107,6 +107,8 @@ files['android/view/MotionEvent.java']='package android.view;public class Motion
 files['android/view/ViewConfiguration.java']='package android.view;public class ViewConfiguration {public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();}public int getScaledTouchSlop(){return 10;}}'
 files['android/graphics/Rect.java']='package android.graphics;public class Rect {public int left,top,right,bottom;public Rect(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}public Rect(Rect r){this(r.left,r.top,r.right,r.bottom);}public boolean isEmpty(){return left>=right||top>=bottom;}}'
 files['android/util/Log.java']=files['android/util/Log.java'].replace('public static int i(', 'public static int w(String a,String b,Throwable t){return 0;}public static int i(')
+files['android/util/Log.java']=files['android/util/Log.java'].replace('public static String last;', 'public static String last;public static final int VERBOSE=2;public static boolean trace;public static boolean isLoggable(String tag,int level){return level==VERBOSE&&trace&&tag.equals("LTPO-X-AOD-Trace");}')
+
 files['com/android/server/wm/DisplayContent.java']=files['com/android/server/wm/DisplayContent.java'].replace('public Object mCurrentFocus,mInputMethodWindow;', 'public Object mCurrentFocus,mInputMethodWindow;public final ImeProvider provider=new ImeProvider();public Controller getInsetsStateController(){return new Controller();}public class Controller {public ImeProvider getImeSourceProvider(){return provider;}}public static class ImeProvider {public boolean shown;public final ImeSource mSource=new ImeSource();public boolean isImeShowing(){return shown;}}public static class ImeSource {public android.graphics.Rect mFrame=new android.graphics.Rect(0,200,1000,1000);}')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('\"battery_only\"','\"battery_only\",\"shorten_initial_aod\",\"partial_aod_light\"')
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('class Config {','class Config { static boolean ready=true,contextAvailable=true;static boolean snapshotReady(){return ready;}')
@@ -128,6 +130,7 @@ public class AODDisplayUtil {
  public boolean mIsAodProcessTypeInit=true,mKgShowingWhileGoingToSleep=false,reshowDreamWhileDreaming=false,mFPDelayAuth=false,mWindowAlreadyShown=false;
  public android.content.Context mContext=new android.content.Context();
  public int requestedDuration,requestCalls;
+ public final com.oplus.systemui.aod.anim.OplusAODMaskAnimController mOplusAODMaskAnimController=new com.oplus.systemui.aod.anim.OplusAODMaskAnimController();
  public void requestScreenStateWhileDreamingStart(int duration,String reason,boolean active){requestedDuration=duration;requestCalls++;}
  public void setOriginalSleepReason(int reason){mOriginalSleepReason=reason;}
  public void onScreenStateChanged(int state){calls++;}
@@ -147,6 +150,10 @@ public class AODDisplayUtil$3 {
 files['com/oplus/systemui/aod/anim/OplusAODMaskAnimController.java'] = """package com.oplus.systemui.aod.anim;
 public class OplusAODMaskAnimController {
  public long delay;
+ public boolean paused;
+ public void pauseAodMaskAnim(){paused=true;}
+ public void resumeAodMaskAnim(){paused=false;}
+ public boolean isAnimatorPaused(){return paused;}
  public java.util.ArrayList<Object> addMaskOffForRealAodAnimation(android.view.View view,long nativeDelay){
   delay=nativeDelay;return new java.util.ArrayList<>();
  }
@@ -254,7 +261,7 @@ public class ClockPlugin extends KeyguardPlugin {
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['config/AppProfiles.java','policies/display/Idle144Policy.java','ui/RootFrame.java','policies/aod/AodAccess.java','policies/aod/AodTapSequence.java','policies/aod/AodTapPolicy.java','diagnostics/AodDiagnostics.java','policies/aod/AodLockTransitionPolicy.java','policies/aod/AodBackdropPolicy.java','policies/aod/PanoramicStatusPolicy.java','lifecycle/SystemVersion.java','lifecycle/ScopeRestart.java','policies/aod/AodPolicy.java','policies/aod/AodBrightnessPolicy.java','policies/aod/AodPanelLightPolicy.java','policies/aod/AodValues.java','policies/aod/AodLiftPolicy.java','policies/display/NativeTables.java','policies/display/AdfrVersion.java','policies/display/VideoIdlePolicy.java','policies/display/VideoFrameEvidence.java','policies/display/NativeReservePolicy.java','policies/display/AdaptivePolicy.java','policies/display/AdaptiveState.java','policies/interaction/ImeLatch.java','policies/display/NativeIdlePolicy.java','policies/interaction/AnimationPolicy.java','diagnostics/DiagnosticsReporter.java','config/RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
-actual.extend(repo/"module/src/com/ltpoxcos/policies/aod"/n for n in ["AodTapSettingPolicy.java","NativeTapOverride.java","AodClockColorPolicy.java"])
+actual.extend(repo/"module/src/com/ltpoxcos/policies/aod"/n for n in ["AodTapSettingPolicy.java","NativeTapOverride.java","AodClockColorPolicy.java","AodLockTransitionTrace.java"])
 actual.append(repo/"module/src/com/ltpoxcos/policies/display/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/policies/interaction/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/policies/display/DisplayRatePolicy.java")
