@@ -10,6 +10,8 @@ files = {
     "android/os/Bundle.java": """package android.os; import java.util.*;
         public class Bundle { Map<String,Object> m=new HashMap<>();
         public void putString(String k,String v){m.put(k,v);}
+        public void putStringArray(String k,String[] v){m.put(k,v);}
+        public String[] getStringArray(String k){return (String[])m.get(k);}
         public String getString(String k,String d){return (String)m.getOrDefault(k,d);}
         public boolean getBoolean(String k,boolean d){return (Boolean)m.getOrDefault(k,d);}
         public void putBoolean(String k,boolean v){m.put(k,v);}
@@ -72,6 +74,8 @@ files = {
                 String raw="version=1.1.0,buildCommit=123456789abc,ready=true,voteHook=true,sceneHook=true,focusHook=true,rateStatus{requestedDefaultMax=120;adaptivePicker=raw-only}";
                 snapshots.putString("system_server_status",raw);
                 snapshots.putString("system_server_at","0");
+                snapshots.putStringArray("configuration_keys",new String[]{"refresh","rate"});
+                snapshots.putStringArray("configuration_values",new String[]{"true","120"});
                 snapshots.putString("systemui_status","exactHooks=8/8,failures=0,lastFailure=none,features=brightness-terminal=bound:int+named-float");
                 DiagnosticsPanel panel=new DiagnosticsPanel(ui,null);panel.buildView();
                 check(ui.groups.containsKey("Startup")&&ui.startupRows==1,"Startup toggle appears once");
@@ -83,7 +87,7 @@ files = {
                 TextView refresh=(TextView)actions.children.get(0),export=(TextView)actions.children.get(1);
                 check(refresh.text.equals("Refresh")&&!refresh.primary&&export.text.equals("Export")&&export.primary,"secondary Refresh and primary Export");
                 int reads=ui.resolver.reads;refresh.click();check(ui.resolver.reads==reads+1&&!refresh.primary,"Refresh works and stays secondary");
-                export.click();check(ui.exported.contains("Last reported: 1970-01-01T00:00:00Z\\n\\n")&&ui.exported.contains("adaptivePicker=raw-only")&&ui.exported.contains("123456789abc")&&ui.exported.contains("brightness-terminal=bound:int+named-float"),"full export independent of summaries");
+                export.click();check(ui.exported.contains("Last reported: 1970-01-01T00:00:00Z\\n\\n")&&ui.exported.contains("adaptivePicker=raw-only")&&ui.exported.contains("123456789abc")&&ui.exported.contains("brightness-terminal=bound:int+named-float")&&ui.exported.contains("\\n\\nSaved configuration:\\n  refresh=true\\n  rate=120")&&!ui.exported.contains("Captured on Refresh:"),"full export includes indented saved config without redundant timestamp");
                 heading.click();check(details.visibility==View.VISIBLE,"expand rate details");
                 Bundle saved=new Bundle();panel.saveState(saved);
                 MainActivity restored=new MainActivity();restored.resolver.data=snapshots;

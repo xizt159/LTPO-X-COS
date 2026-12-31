@@ -76,6 +76,8 @@ final class MonitoringTexts {
   static final String EXPORTED_PREFIX = "Exported: ";
   static final String INSTALLED_BUILD = "Installed APK build:";
   static final String REPORTED_BUILD = "System server reported build:";
+  static final String CONFIGURATION = "Saved configuration:";
+  static final String CONFIGURATION_UNAVAILABLE = "Configuration unavailable.";
   static final String BUILD_MATCH = "matches installed APK";
   static final String BUILD_UNAVAILABLE = "unavailable";
 

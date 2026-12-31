@@ -90,6 +90,26 @@ final class MonitoringSummary {
 
   static String exportSnapshots(String[] sources, String[] fullReports, String[] reportedAt,
       String installedBuild) {
+    return exportSnapshots(sources, fullReports, reportedAt, installedBuild, new String[0],
+        new String[0]);
+  }
+
+  static String formatConfiguration(String[] keys, String[] values) {
+    if (keys == null || values == null || keys.length == 0 || keys.length != values.length)
+      return "  " + MonitoringTexts.CONFIGURATION_UNAVAILABLE;
+    StringBuilder result = new StringBuilder();
+    for (int i = 0; i < keys.length; i++) {
+      if (keys[i] == null || values[i] == null) continue;
+      if (result.length() > 0) result.append('\n');
+      result.append("  ").append(keys[i]).append('=').append(values[i]);
+    }
+    return result.length() == 0
+        ? "  " + MonitoringTexts.CONFIGURATION_UNAVAILABLE
+        : result.toString();
+  }
+
+  static String exportSnapshots(String[] sources, String[] fullReports, String[] reportedAt,
+      String installedBuild, String[] configKeys, String[] configValues) {
     DiagnosticExportFormat.BuildFields installed = new DiagnosticExportFormat.BuildFields(installedBuild);
     DiagnosticExportFormat.BuildFields loaded = new DiagnosticExportFormat.BuildFields("");
     StringBuilder snapshot = new StringBuilder();
@@ -112,6 +132,8 @@ final class MonitoringSummary {
         + "\n\n" + MonitoringTexts.REPORTED_BUILD
         + (loaded.matches(installed) ? " " + MonitoringTexts.BUILD_MATCH
             : loaded.values.isEmpty() ? " " + MonitoringTexts.BUILD_UNAVAILABLE : "\n" + loaded.lines());
-    return header + "\n" + snapshot;
+    String configuration = "\n\n" + MonitoringTexts.CONFIGURATION + "\n"
+        + formatConfiguration(configKeys, configValues) + "\n";
+    return header + configuration + "\n" + snapshot;
   }
 }

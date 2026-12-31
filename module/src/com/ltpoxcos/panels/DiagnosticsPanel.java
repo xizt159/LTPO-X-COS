@@ -17,6 +17,8 @@ final class DiagnosticsPanel {
   private LinearLayout rateDetails;
   private boolean rateExpanded;
   private boolean rateUnavailable;
+  private String[] configurationKeys;
+  private String[] configurationValues;
   private final String[] fullReports = new String[REPORT_SOURCES.length];
   private final String[] reportedAt = new String[REPORT_SOURCES.length];
   private final TextView[] reports = new TextView[REPORT_SOURCES.length];
@@ -104,8 +106,9 @@ final class DiagnosticsPanel {
   }
 
   private void exportSnapshots() {
+    refresh();
     ui.exportDiagnostics(MonitoringSummary.exportSnapshots(REPORT_SOURCES, fullReports, reportedAt,
-        ui.diagnosticBuildInfo()));
+        ui.diagnosticBuildInfo(), configurationKeys, configurationValues));
   }
 
   private void addReportSection(LinearLayout sections, int index) {
@@ -169,6 +172,8 @@ final class DiagnosticsPanel {
       Bundle snapshots =
           ui.getContentResolver().call(Config.URI, "diagnostics_read", null, null);
       if (snapshots == null) throw new IllegalStateException("Diagnostics are unavailable");
+      configurationKeys = snapshots.getStringArray("configuration_keys");
+      configurationValues = snapshots.getStringArray("configuration_values");
       String systemServerStatus = snapshots.getString("system_server_status", "");
       rateUnavailable = !MonitoringSummary.hasRateStatus(systemServerStatus);
       rateSummary.setText(
@@ -187,6 +192,8 @@ final class DiagnosticsPanel {
       updateRateSection();
       return true;
     } catch (RuntimeException error) {
+      configurationKeys = null;
+      configurationValues = null;
       rateUnavailable = true;
       updateRateSection();
       rateSummary.setText(MonitoringTexts.RATE_UNAVAILABLE);
