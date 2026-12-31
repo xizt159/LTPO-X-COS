@@ -19,6 +19,7 @@ def main():
         root / "module/src/com/ltpoxcos/policies/interaction/ImeLatch.java",
         root / "module/src/com/ltpoxcos/lifecycle/ReapplyCooldown.java",
         root / "module/src/com/ltpoxcos/ui/RefreshRateOverlay.java",
+        root / "module/src/com/ltpoxcos/ui/OverlaySwitchState.java",
         root / "module/src/com/ltpoxcos/ui/SliderSteps.java",
         root / "module/src/com/ltpoxcos/lifecycle/ScopeRestart.java",
         root / "module/src/com/ltpoxcos/diagnostics/DiagnosticRate.java",

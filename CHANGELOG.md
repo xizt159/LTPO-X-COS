@@ -6,29 +6,39 @@
 
 - Balanced profile alongside updated Battery, Performance and saved Custom profiles.
 - Independently configurable unlock refresh rate and performance boost, with an Off option.
-- Diagnostics with improved rate and hook status, automatic build identification and timestamped TXT export.
+- AOD brightness modes: System default, Adaptive (running multiplier and optional initial overrides) and Fixed. Experimental native two-level partial-AOD brightness on supported firmware.
+- Experimental **Shorten initial AOD** for the supported partial/power-saving AOD power-button transition.
+- Optional once-per-boot notification after confirmed settings loading, independent of profiles, off by default.
 
 ### Changed
 
 - Simplified per-app policies to Follow default, System and adaptive 60–165 Hz ceilings. Existing fixed selections migrate to adaptive policies.
 - Native notification shade detection, with accessibility retained as an optional compatibility fallback.
-- AOD fixed and initial brightness controls now use a shared 10–300% scale with 10% steps and display the native value.
-- Refined adaptive idle and passive-video handling, configuration loading and refresh-rate policy updates.
-- Refined the interface with clearer section headings, inline short hints and consistent information layouts. Renamed the Diagnostics tab to Monitoring, moved Show refresh rate there, and aligned diagnostic sections and actions with the Profile card. Grouped related display and AOD settings and marked the experimental 144 Hz idle path and notification shade accessibility fallback.
+- Renamed Diagnostics to **Monitoring**, moved Show refresh rate there, introduced collapsed summaries, consistent actions, build-matched diagnostic reports and complete timestamped TXT exports.
+- Reorganized Display and AOD sections, unified shared UI components and wording, and labeled firmware-specific experimental features.
+- Consolidated AOD Appearance and brightness controls; use the native system setting for battery percentage.
+- Refined adaptive idle, passive-video, keyboard and unlock callback lifecycles; coalesced configuration recovery and redundant sampling requests without changing native safety guards.
+- Removed temporary observation-only AOD traces and unnecessary logging; reorganized source folders without changing Java package or Xposed entry-point names.
 
 ### Fixed
 
-- Persistent 90 Hz app restrictions after boot and stability issues during system transitions.
+- Refresh-rate restriction and configuration restoration paths after boot and transitions.
 - Native app restrictions preventing selected refresh rates from being reached, including 120, 144 and 165 Hz.
 - App-to-Recents animation ceilings and restoration of the previous rate after transitions.
-- Notification shade ceilings being overridden by launcher animation rates.
-- Android Settings incorrectly inheriting the launcher rate.
-- Per-app policy selectors and labels in the supported-apps list and search results.
+- Notification shade ceilings being overridden by launcher animation rates, and Android Settings inheriting the launcher rate.
+- Per-app selectors and labels in the supported-apps list and search results.
+- Two-stage tap wake with native Double-tap to wake disabled; full-screen AOD brightness adapters; inactive brightness modes excluded from profile-change comparisons.
+- Refresh-rate overlay switch no longer initially animates from a guessed Off state; avoids unnecessary resynchronization during notification permission prompts.
+
+### Removed
+
+- Obsolete module-specific AOD battery percentage overlay; native system AOD battery indicators remain available.
 
 ### Compatibility
 
-- Functional refresh-rate testing completed on OnePlus 15 CPH2747, OxygenOS 16 (16.0.10.601(EX01)); behavior on other firmware may vary.
-- Version code: `1001000`. Updates require the same signing key as the installed APK.
+- Feature tests on OnePlus 15 CPH2747, OxygenOS 16.1.0 (16.0.10.601(EX01)); final stability, standby and wider firmware regression testing pending. Experimental features may fail closed on unsupported firmware.
+- No quantified battery-saving claim. Native restrictions, thermal limits and biometric safety remain applicable.
+- Version code: `1001000`. Updates require the same signing key as the installed APK and a reboot.
 
 ## v1.0.5 — 2026-12-23
 

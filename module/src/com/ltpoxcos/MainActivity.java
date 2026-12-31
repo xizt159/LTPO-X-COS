@@ -33,13 +33,10 @@ public final class MainActivity extends Activity {
   private DiagnosticsPanel diagnostics;
   private ProfilesPanel profiles;
   private Switch refreshRateOverlaySwitch;
-  private boolean refreshRateOverlayUpdating;
+  private final OverlaySwitchState overlayState = new OverlaySwitchState();
   private boolean refreshRateOverlaySyncing;
-  private boolean refreshRateOverlayStateLoading;
-  private boolean refreshRateOverlayStateRead;
-  private boolean refreshRateOverlayStateKnown;
-  private boolean refreshRateOverlayEnabled;
-  private boolean refreshRateOverlayRequested;
+  private boolean activityStarted;
+  private boolean bootNotificationPermissionPending;
   private Runnable pendingToggleRefresh;
   private static final String SUPPORTED_APPS_FRAGMENT =
       "com.oplus.settings.feature.display.refreshhigh.ScreenRefreshHighAppNewFragment";
@@ -49,13 +46,27 @@ public final class MainActivity extends Activity {
       "com.android.settings/com.oplus.settings.OplusSubSettings";
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    activityStarted = true;
+  }
+
+  @Override
+  protected void onStop() {
+    activityStarted = false;
+    // A real departure may allow the native Developer options to change the overlay.
+    // The notification permission dialog cannot change that setting.
+    if (!bootNotificationPermissionPending) overlayState.invalidate();
+    super.onStop();
+  }
+
+  @Override
   protected void onResume() {
     super.onResume();
     if (colors != null && !colors.samePalette(UiColors.from(this))) {
       recreate();
       return;
     }
-    refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
     if (state != null) {
       boolean refreshWasEnabled = on("refresh");
@@ -847,6 +858,7 @@ public final class MainActivity extends Activity {
       if (enabled && Build.VERSION.SDK_INT >= 33
           && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
               != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        bootNotificationPermissionPending = true;
         requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS},
             BOOT_NOTIFICATION_PERMISSION);
       }
@@ -858,8 +870,9 @@ public final class MainActivity extends Activity {
   @Override
   public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
     super.onRequestPermissionsResult(request, permissions, grants);
-    if (request == BOOT_NOTIFICATION_PERMISSION
-        && (grants.length == 0 || grants[0] != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+    if (request != BOOT_NOTIFICATION_PERMISSION) return;
+    bootNotificationPermissionPending = false;
+    if (grants.length == 0 || grants[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
       BootNotification.setEnabled(this, false);
       if (tab == 2) renderPreservingScroll();
     }
@@ -869,62 +882,58 @@ public final class MainActivity extends Activity {
     Switch overlay = new Switch(this);
     refreshRateOverlaySwitch = overlay;
     overlay.setContentDescription(MonitoringTexts.SHOW_RATE);
-    overlay.setChecked(
-        refreshRateOverlayUpdating ? refreshRateOverlayRequested : refreshRateOverlayEnabled);
-    overlay.setEnabled(
-        refreshRateOverlayStateRead && !refreshRateOverlayUpdating && !refreshRateOverlayStateLoading);
+    updateOverlaySwitch(overlay);
     overlay.setOnCheckedChangeListener(
         (button, enabled) -> {
-          if (!refreshRateOverlaySyncing) setRefreshRateOverlay(overlay, enabled);
+          if (!refreshRateOverlaySyncing && overlayState.interactive())
+            setRefreshRateOverlay(overlay, enabled);
         });
     FeatureRow.addToggle(this, group, MonitoringTexts.SHOW_RATE,
         MonitoringTexts.SHOW_RATE_DESC, CommonTexts.ROOT, overlay);
   }
 
+  private void updateOverlaySwitch(Switch toggle) {
+    refreshRateOverlaySyncing = true;
+    toggle.setChecked(overlayState.checked());
+    // Apply the true value before revealing the switch; no initial off-to-on animation.
+    toggle.jumpDrawablesToCurrentState();
+    toggle.setVisibility(overlayState.visible() ? View.VISIBLE : View.INVISIBLE);
+    toggle.setEnabled(overlayState.interactive());
+    refreshRateOverlaySyncing = false;
+  }
+
   void syncRefreshRateOverlayState() {
     Switch toggle = refreshRateOverlaySwitch;
-    if (toggle == null || refreshRateOverlayUpdating || refreshRateOverlayStateLoading) return;
-    if (refreshRateOverlayStateRead) {
-      refreshRateOverlaySyncing = true;
-      if (refreshRateOverlayStateKnown) toggle.setChecked(refreshRateOverlayEnabled);
-      refreshRateOverlaySyncing = false;
-      toggle.setEnabled(true);
-      return;
-    }
-    refreshRateOverlayStateLoading = true;
-    toggle.setEnabled(false);
+    if (toggle == null || isFinishing() || isDestroyed()) return;
+    updateOverlaySwitch(toggle);
+    if (!overlayState.needsRead()) return;
+    long ticket = overlayState.beginRead();
+    updateOverlaySwitch(toggle);
     new Thread(
             () -> {
-              boolean enabled = false;
+              Boolean actual = null;
               String failure = null;
               try {
-                enabled = RefreshRateOverlay.isEnabled();
+                actual = RefreshRateOverlay.isEnabled();
               } catch (Exception e) {
                 failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
               }
-              final boolean actual = enabled;
+              final Boolean enabled = actual;
               final String error = failure;
               runOnUiThread(
                   () -> {
-                    refreshRateOverlayStateLoading = false;
-                    refreshRateOverlayStateRead = true;
-                    if (error == null) {
-                      refreshRateOverlayStateKnown = true;
-                      refreshRateOverlayEnabled = actual;
-                    }
+                    boolean currentResult = overlayState.finishRead(ticket, enabled);
                     Switch current = refreshRateOverlaySwitch;
-                    if (isFinishing() || current == null) return;
-                    refreshRateOverlaySyncing = true;
-                    if (refreshRateOverlayStateKnown)
-                      current.setChecked(refreshRateOverlayEnabled);
-                    refreshRateOverlaySyncing = false;
-                    current.setEnabled(true);
-                    if (error != null) {
+                    if (isFinishing() || isDestroyed() || current == null) return;
+                    if (!currentResult) {
+                      if (activityStarted) syncRefreshRateOverlayState();
+                      return;
+                    }
+                    updateOverlaySwitch(current);
+                    if (error != null && activityStarted) {
                       new AlertDialog.Builder(this)
                           .setTitle(MonitoringTexts.SHOW_RATE)
-                          .setMessage(
-                              MonitoringTexts.OVERLAY_READ_FAILURE
-                                  + error)
+                          .setMessage(MonitoringTexts.OVERLAY_READ_FAILURE + error)
                           .setPositiveButton(CommonTexts.OK, null)
                           .show();
                     }
@@ -935,9 +944,8 @@ public final class MainActivity extends Activity {
   }
 
   private void setRefreshRateOverlay(Switch toggle, boolean enabled) {
-    if (refreshRateOverlayUpdating) return;
-    refreshRateOverlayUpdating = true;
-    refreshRateOverlayRequested = enabled;
+    if (!overlayState.interactive()) return;
+    long ticket = overlayState.beginWrite(enabled);
     toggle.setEnabled(false);
     new Thread(
             () -> {
@@ -950,24 +958,18 @@ public final class MainActivity extends Activity {
               final String error = failure;
               runOnUiThread(
                   () -> {
-                    refreshRateOverlayUpdating = false;
-                    refreshRateOverlayStateRead = true;
-                    if (error == null) {
-                      refreshRateOverlayStateKnown = true;
-                      refreshRateOverlayEnabled = enabled;
-                    }
+                    boolean currentResult = overlayState.finishWrite(ticket, error == null);
                     Switch current = refreshRateOverlaySwitch;
-                    if (isFinishing() || current == null) return;
-                    refreshRateOverlaySyncing = true;
-                    current.setChecked(refreshRateOverlayEnabled);
-                    refreshRateOverlaySyncing = false;
-                    current.setEnabled(true);
-                    if (error != null) {
+                    if (isFinishing() || isDestroyed() || current == null) return;
+                    if (!currentResult) {
+                      if (activityStarted) syncRefreshRateOverlayState();
+                      return;
+                    }
+                    updateOverlaySwitch(current);
+                    if (error != null && activityStarted) {
                       new AlertDialog.Builder(this)
                           .setTitle(MonitoringTexts.SHOW_RATE)
-                          .setMessage(
-                              MonitoringTexts.OVERLAY_WRITE_FAILURE
-                                  + error)
+                          .setMessage(MonitoringTexts.OVERLAY_WRITE_FAILURE + error)
                           .setPositiveButton(CommonTexts.OK, null)
                           .show();
                     }
