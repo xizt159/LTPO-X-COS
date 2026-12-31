@@ -27,6 +27,27 @@ final class AodPanel {
       ui.info(
           l,
           AodTexts.WALLPAPER_INFO);
+      int mode = AodBrightnessSettings.mode(ui.state);
+      ui.action(l, AodTexts.BRIGHTNESS_MODE + ": " + AodBrightnessSettings.label(mode),
+          AodTexts.BRIGHTNESS_MODE_DESC, true,
+          () -> ChoiceDialog.show(ui, AodTexts.BRIGHTNESS_MODE,
+              new String[] {AodTexts.MODE_SYSTEM, AodTexts.MODE_ADAPTIVE, AodTexts.MODE_FIXED}, mode, selected -> {
+                if (selected != mode) ui.write(AodBrightnessSettings.select(selected));
+              }));
+      if (mode == AodBrightnessSettings.FIXED) {
+        ui.info(l, AodTexts.FIXED_INFO);
+        slider(l, "fixed", null, false);
+      } else if (mode == AodBrightnessSettings.ADAPTIVE) {
+        ui.info(l, AodTexts.ADAPTIVE_INFO);
+        slider(l, "multiplier", "running_brightness", true);
+        slider(l, "dark", "initial_dark", false);
+        slider(l, "bright", "initial_bright", false);
+      }
+      if (mode == AodBrightnessSettings.ADAPTIVE || mode == AodBrightnessSettings.FIXED) {
+        ui.toggle(l, "partial_aod_light", AodTexts.PARTIAL_LIGHT,
+            AodTexts.PARTIAL_LIGHT_DESC,
+            "aod", CommonTexts.EXPERIMENTAL);
+      }
       l = ui.group(AodTexts.SECTION_BEHAVIOR);
       ui.toggle(
           l,
@@ -49,28 +70,6 @@ final class AodPanel {
       ui.toggle(l, "shorten_initial_aod", AodTexts.SHORTEN_INITIAL,
           AodTexts.SHORTEN_INITIAL_DESC,
           "aod", CommonTexts.EXPERIMENTAL);
-      l = ui.group(AodTexts.SECTION_BRIGHTNESS);
-      int mode = AodBrightnessSettings.mode(ui.state);
-      ui.action(l, AodTexts.BRIGHTNESS_MODE + ": " + AodBrightnessSettings.label(mode),
-          AodTexts.BRIGHTNESS_MODE_DESC, true,
-          () -> ChoiceDialog.show(ui, AodTexts.BRIGHTNESS_MODE,
-              new String[] {AodTexts.MODE_SYSTEM, AodTexts.MODE_ADAPTIVE, AodTexts.MODE_FIXED}, mode, selected -> {
-                if (selected != mode) ui.write(AodBrightnessSettings.select(selected));
-              }));
-      if (mode == AodBrightnessSettings.FIXED) {
-        ui.info(l, AodTexts.FIXED_INFO);
-        slider(l, "fixed", null, false);
-      } else if (mode == AodBrightnessSettings.ADAPTIVE) {
-        ui.info(l, AodTexts.ADAPTIVE_INFO);
-        slider(l, "multiplier", "running_brightness", true);
-        slider(l, "dark", "initial_dark", false);
-        slider(l, "bright", "initial_bright", false);
-      }
-      if (mode == AodBrightnessSettings.ADAPTIVE || mode == AodBrightnessSettings.FIXED) {
-        ui.toggle(l, "partial_aod_light", AodTexts.PARTIAL_LIGHT,
-            AodTexts.PARTIAL_LIGHT_DESC,
-            "aod", CommonTexts.EXPERIMENTAL);
-      }
       l = ui.group(AodTexts.SECTION_COMPATIBILITY);
       ui.info(l, AodTexts.COMPATIBILITY_INFO);
       ui.toggle(l, "panoramic", AodTexts.FULL_SCREEN_SUPPORT,

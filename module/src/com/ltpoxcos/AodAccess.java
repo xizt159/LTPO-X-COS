@@ -6,10 +6,19 @@ import java.lang.reflect.*;
 
 /** Reads native AOD state without rewriting its style or user-selected mode. */
 final class AodAccess {
-  /** Exact firmware gate shared by the experimental native adapters and follow-up trace. */
+  /** Exact firmware gate shared by the experimental native adapters. */
   static boolean verifiedWorkshopFirmware() {
     return "CPH2747".equals(android.os.Build.MODEL)
         && "CPH2747_16.0.10.601(EX01)".equals(android.os.Build.DISPLAY);
+  }
+
+  /** Shared configuration values for full-screen and partial brightness adapters. */
+  static int fixedLevel() {
+    return Config.number("fixed", 80, 2, 255);
+  }
+
+  static int runningMultiplier() {
+    return Config.number("multiplier", 100, 25, 300);
   }
 
   static Context context(Object owner) {

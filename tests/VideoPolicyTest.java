@@ -160,6 +160,40 @@ public class VideoPolicyTest {
         call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(2));
         call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(3));
         yes(io.tasks.firstKey()==SystemClock.now);
+        // A renewed evidence lease must have exactly one live expiry;
+        // a dequeued stale runnable must not invalidate the newer lease.
+        call("invalidate",new Class<?>[]{String.class},"test-reset");
+        io.tasks.clear();main.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        set(VideoIdlePolicy.class,"changed",(Runnable)()->notifications[0]++);
+        arm();set(VideoIdlePolicy.class,"active",false);
+        long now=SystemClock.now;
+        long token=((java.util.concurrent.atomic.AtomicLong)get(VideoIdlePolicy.class,"GENERATION")).get();
+        call("renewLease",new Class<?>[]{long.class,long.class},token,now);
+        Runnable oldExpiry=(Runnable)get(VideoIdlePolicy.class,"leaseExpiry");
+        yes(oldExpiry!=null && main.tasks.get(now+VideoIdlePolicy.LEASE_MS+1).contains(oldExpiry));
+        SystemClock.now=now+1000;
+        call("renewLease",new Class<?>[]{long.class,long.class},token,SystemClock.now);
+        Runnable newExpiry=(Runnable)get(VideoIdlePolicy.class,"leaseExpiry");
+        yes(newExpiry!=oldExpiry && main.tasks.values().stream().noneMatch(list->list.contains(oldExpiry)));
+        SystemClock.now=now+VideoIdlePolicy.LEASE_MS+1;
+        oldExpiry.run();yes(VideoIdlePolicy.watching());
+        main.until(now+1000+VideoIdlePolicy.LEASE_MS+1);yes(!VideoIdlePolicy.watching());
+        yes(get(VideoIdlePolicy.class,"leaseExpiry")==null);
+
+        // A pause or screen-off cancels delayed surface reads and expiry timers.
+        arm();call("renewLease",new Class<?>[]{long.class,long.class},token,SystemClock.now);
+        call("schedule",new Class<?>[]{long.class},1000L);
+        Runnable sampleTask=(Runnable)get(VideoIdlePolicy.class,"SAMPLE_TASK");
+        yes(io.tasks.values().stream().anyMatch(list->list.contains(sampleTask)));
+        call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(2));
+        yes(io.tasks.values().stream().noneMatch(list->list.contains(sampleTask)));
+        yes(get(VideoIdlePolicy.class,"leaseExpiry")==null && !VideoIdlePolicy.watching());
+        arm();token=((java.util.concurrent.atomic.AtomicLong)get(VideoIdlePolicy.class,"GENERATION")).get();
+        call("renewLease",new Class<?>[]{long.class,long.class},token,SystemClock.now);
+        call("schedule",new Class<?>[]{long.class},1000L);
+        VideoIdlePolicy.screen(false);io.until(SystemClock.now);
+        yes(io.tasks.values().stream().noneMatch(list->list.contains(sampleTask)));
+        yes(get(VideoIdlePolicy.class,"leaseExpiry")==null && !VideoIdlePolicy.watching());
         System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate assertions");
     }
 }

@@ -38,7 +38,6 @@ public final class Exp4Test {
    call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==1);
    Config.flags.put("partial_aod_light",true);
    call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==0);
-   yes(AodTrace.snapshot().contains("partial-light-adjust 1->0 levels=34/72 target=51"));
    call(sensor.manager,"setAODLightMode",new Class<?>[]{int.class},1);yes(sensor.manager.mode==1);
    Config.numbers.put("multiplier",50);
    call(sensor,"onAodLightSensorChanged",sig,event);yes(sensor.manager.mode==1);
@@ -67,55 +66,6 @@ public final class Exp4Test {
    yes(AodPanelLightPolicy.chooseMode(2,34,72,100)==2);
    System.out.println("PASS "+checks+" partial AOD native light mode scope and guard assertions");return;
   }
-  if(args.length>0&&args[0].equals("aod-followup")){
-   android.os.Build.MODEL="CPH2747";android.os.Build.DISPLAY="CPH2747_16.0.10.601(EX01)";
-   Config.flags.put("aod",true);
-   AodTrace.install(Exp4Test.class.getClassLoader());
-   yes(AodPolicy.featureBindingStatus().contains("aod-followup=bound:2/2"));
-   com.oplus.systemui.aod.utils.OplusOSAodManager light=new com.oplus.systemui.aod.utils.OplusOSAodManager();
-   call(light,"setAODLightMode",new Class<?>[]{int.class},1);
-   yes(light.calls==1&&light.mode==1&&AodTrace.snapshot().contains("panel-light-mode [1]"));
-   com.oplus.systemui.aod.aodclock.off.AodClockLayout layout=new com.oplus.systemui.aod.aodclock.off.AodClockLayout();
-   String before=AodTrace.snapshot();
-   call(layout,"performLayoutUpdate",new Class<?>[]{boolean.class},true);
-   yes(layout.layoutCalls==1&&before.equals(AodTrace.snapshot()));
-   layout.mFirstShowFromSleep=true;
-   call(layout,"performLayoutUpdate",new Class<?>[]{boolean.class},false);
-   yes(layout.layoutCalls==2&&AodTrace.snapshot().contains("firstSleep=1 firstHide=0"));
-   com.oplus.systemui.aod.aodclock.off.AodUpdateManager update=new com.oplus.systemui.aod.aodclock.off.AodUpdateManager();
-   update.mShowClockFromAwake=true;
-   call(update,"setHideAlarm",new Class<?>[0]);
-   yes(update.calls==1&&AodTrace.snapshot().contains("hide-alarm [] fromAwake=1"));
-   com.oplus.systemui.aod.display.AODDisplayUtil display=new com.oplus.systemui.aod.display.AODDisplayUtil();
-   for(int i=0;i<300;i++)AodTrace.record("phase","x");
-   AodTrace.publishOnDreamStop();
-   yes(!AodTrace.collecting());
-   String capped=AodTrace.snapshot();
-   for(Runnable r:Config.listeners)r.run();
-   yes(capped.equals(AodTrace.snapshot()));
-   Config.flags.put("shorten_initial_aod",true);
-   for(Runnable r:Config.listeners)r.run();
-   yes(!AodTrace.collecting()&&capped.equals(AodTrace.snapshot()));
-   Config.flags.put("fixed_brightness",true);
-   for(Runnable r:Config.listeners)r.run();
-   Config.flags.put("fixed_brightness",false);
-   for(Runnable r:Config.listeners)r.run();
-   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
-   yes(AodTrace.collecting()&&AodTrace.snapshot().contains("capture=1/3")&&AodTrace.snapshot().contains("events=1/240"));
-   Config.flags.put("fixed_brightness",true);
-   for(Runnable r:Config.listeners)r.run();
-   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
-   yes(AodTrace.snapshot().contains("capture=2/3"));
-   Config.flags.put("fixed_brightness",false);
-   for(Runnable r:Config.listeners)r.run();
-   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
-   yes(AodTrace.snapshot().contains("capture=3/3"));
-   Config.flags.put("shorten_initial_aod",false);
-   for(Runnable r:Config.listeners)r.run();
-   call(display,"setOriginalSleepReason",new Class<?>[]{int.class},4);
-   yes(!AodTrace.collecting()&&AodTrace.snapshot().contains("capture=3/3"));
-   System.out.println("PASS "+checks+" AOD follow-up observer and bounded rearm assertions");return;
-  }
   if(args.length>0&&args[0].equals("initial-aod")){
    ClassLoader cl=Exp4Test.class.getClassLoader();
    AodLockTransitionPolicy.install(cl);
@@ -130,15 +80,11 @@ public final class Exp4Test {
    Config.flags.put("aod",true);
    Class<?>[] sig={int.class,String.class,boolean.class};String reason="PROCESS_TYPE_WORKSHOP_DIMMING";
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);
-   yes(AodTrace.snapshot().contains("initial-aod native:off"));
    Config.flags.put("shorten_initial_aod",true);
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==1800&&d.requestCalls==2);
-   yes(AodTrace.snapshot().contains("initial-aod 2200->1800"));
    call(d,"requestScreenStateWhileDreamingStart",sig,2100,reason,false);yes(d.requestedDuration==2100);
-   yes(AodTrace.snapshot().contains("initial-aod native:duration=2100"));
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,"other",false);yes(d.requestedDuration==2200);
    call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,true);yes(d.requestedDuration==2200);
-   yes(AodTrace.snapshot().contains("initial-aod native:reshow"));
    d.mOriginalSleepReason=2;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mOriginalSleepReason=4;
    d.mAODProcessType=2003;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mAODProcessType=2001;
    d.mPerformAodType=3;call(d,"requestScreenStateWhileDreamingStart",sig,2200,reason,false);yes(d.requestedDuration==2200);d.mPerformAodType=2;
@@ -162,86 +108,25 @@ public final class Exp4Test {
    System.out.println("PASS "+checks+" initial-AOD opt-in duration, firmware, native mode and untouched fallback assertions");
    return;
   }
-  if(args.length>0&&args[0].equals("transition-trace")){
-   AodTrace.install(Exp4Test.class.getClassLoader());
-   yes(AodPolicy.featureBindingStatus().contains("transition-trace=bound:10/10"));
-   com.oplus.systemui.aod.display.AODDisplayUtil display=new com.oplus.systemui.aod.display.AODDisplayUtil();
-   call(display,"onDreamingStart",new Class<?>[]{boolean.class},false);
-   call(display,"startOffForAODAnim",new Class<?>[0]);
-   yes(display.calls==2&&display.mOriginalSleepReason==4&&display.mAODProcessType==2002);
-   yes((Integer)call(display,"getSMTDurationFromDreamingStartToMaskIn",new Class<?>[0])==2100);
-   yes((Long)call(display,"getDurationForceOFF",new Class<?>[0])==500L);
-   com.oplus.systemui.aod.anim.OplusAODMaskAnimController mask=new com.oplus.systemui.aod.anim.OplusAODMaskAnimController();
-   yes(call(mask,"addMaskOffForRealAodAnimation",new Class<?>[]{android.view.View.class,long.class},null,2100L) instanceof java.util.ArrayList);
-   yes(mask.delay==2100L);
-   com.oplus.systemui.aod.display.AODDisplayUtil$3 listener=new com.oplus.systemui.aod.display.AODDisplayUtil$3();
-   call(listener,"onMaskOffForRealAodInAnimationStart",new Class<?>[0]);
-   call(listener,"onMaskOffForRealAodInAnimationEnd",new Class<?>[0]);
-   call(listener,"onMaskOffForRealAodOutAnimationStart",new Class<?>[]{long.class},500L);
-   call(listener,"onMaskOffForRealAodOutAnimationEnd",new Class<?>[0]);
-   yes(listener.calls==4);
-   com.oplus.systemui.aod.OplusDozeServiceExImpl ex=new com.oplus.systemui.aod.OplusDozeServiceExImpl();
-   call(ex,"startShow",new Class<?>[]{boolean.class},false);yes(ex.calls==1);
-   String observed=AodTrace.snapshot();
-   yes(observed.contains("transition-dream r=4 proc=2002 type=2 init=1 off=1 kg=0 rs=0"));
-   yes(observed.contains("transition-off r=4")&&observed.contains("mask-delay 2100"));
-   yes(observed.contains("force-off-duration 500")&&observed.contains("mask-build delay=2100"));
-   yes(observed.contains("mask-in-start")&&observed.contains("mask-in-end")&&observed.contains("real-show false"));
-   yes(observed.contains("mask-out-start 500")&&observed.contains("mask-out-end"));
-   display.mOriginalSleepReason=2;
-   call(display,"onDreamingStart",new Class<?>[]{boolean.class},false);
-   for(int i=0;i<60;i++) AodTrace.record("screen-state","["+i+"]"+ "x".repeat(75));
-   String busy=AodTrace.snapshot();
-   yes(busy.contains("transition-dream r=4")&&busy.contains("transition-dream r=2"));
-   yes(busy.contains("screen-state [59]")&&busy.length()<=3401);
-   Config.ready=false;
-   call(display,"startOffForAODAnim",new Class<?>[0]);
-   yes(display.calls==4&&AodTrace.snapshot().equals(busy));Config.ready=true;
-   for(int i=0;i<25;i++)AodTrace.recordTransition("phase","item"+i+";");
-   String bounded=AodTrace.snapshot();
-   yes(bounded.contains("phase=25")&&bounded.contains("item7;")&&bounded.contains("item24;")&&!bounded.contains("item6;"));
-   yes(bounded.length()<=3401);
-   AodTrace.publishOnDreamStop();
-   yes(AodTrace.snapshot().contains("reports=1/8"));
-   System.out.println("PASS "+checks+" read-only AOD transition signatures, state, timing and bounded history assertions");
-   return;
-  }
-  if(args.length>0&&args[0].equals("trace-limit")){
-   for(int i=0;i<400;i++)AodTrace.record("show-state","["+i+"]");
-   String capped=AodTrace.snapshot();
-   yes(capped.contains("events=240/240")&&capped.contains("show-state=240"));
-   yes(capped.split("\n").length==29&&capped.contains("[239]")&&!capped.contains("[240]"));
-   yes(!AodTrace.collecting());
-   AodTrace.publishOnDreamStop();
-   yes(AodTrace.snapshot().contains("reports=1/8"));
-   String finished=AodTrace.snapshot();AodTrace.publishOnDreamStop();yes(finished.equals(AodTrace.snapshot()));
-   System.out.println("PASS "+checks+" AOD trace collection and final export budget assertions");
-   return;
-  }
   for(int reason:new int[]{0,3,99,-1})yes(!AodLiftPolicy.blocked(true,reason));yes(AodLiftPolicy.blocked(true,1));yes(AodLiftPolicy.blocked(true,2));yes(!AodLiftPolicy.blocked(false,1));
+  android.os.Build.MODEL="CPH2747";android.os.Build.DISPLAY="CPH2747_16.0.10.601(EX01)";
   AodPolicy.install(Exp4Test.class.getClassLoader(),"com.android.systemui");yes(AodPolicy.hookStatus().contains("lift=bound:1/1"));Config.flags.put("aod",true);Config.flags.put("block_lift",true);
   com.oplus.systemui.aod.display.SmoothTransitionController support =
       new com.oplus.systemui.aod.display.SmoothTransitionController();
   support.isSupportPanoramic=true;support.isSupportPanoramicAllDay=true;
   Config.flags.put("panoramic",false);Config.flags.put("all_day",false);
   call(support,"initSmoothTransitionState",new Class<?>[0]);
-  yes(AodPolicy.hookStatus().contains("supportFields=request=0000 pre=1010 post=1010"));
   yes(support.isSupportPanoramic&&!support.isSupportPanoramicByPanelFeature
       &&support.isSupportPanoramicAllDay&&!support.isSupportPanoramicAllDayByPanelFeature);
-  String observed=AodTrace.snapshot();call(support,"initSmoothTransitionState",new Class<?>[0]);
-  yes(AodTrace.snapshot().equals(observed));
   Config.flags.put("panoramic",true);call(support,"setPanoramicSupportedByRemote",new Class<?>[0]);
-  yes(AodPolicy.hookStatus().contains("request=1100 pre=1010 post=1110"));
   yes(support.isSupportPanoramicByPanelFeature&&!support.isSupportPanoramicAllDayByPanelFeature);
   Config.flags.put("all_day",true);call(support,"setPanoramicSupportedByRemote",new Class<?>[0]);
-  yes(AodPolicy.hookStatus().contains("request=1111 pre=1110 post=1111"));
   yes(support.isSupportPanoramicAllDayByPanelFeature);
   Config.flags.put("panoramic",false);Config.flags.put("all_day",false);
   java.lang.reflect.Field main=AodPolicy.class.getDeclaredField("MAIN");main.setAccessible(true);
   Config.fire();((android.os.Handler)main.get(null)).until(android.os.SystemClock.now);
   yes(support.isSupportPanoramic&&!support.isSupportPanoramicByPanelFeature
       &&support.isSupportPanoramicAllDay&&!support.isSupportPanoramicAllDayByPanelFeature);
-  yes(AodPolicy.hookStatus().contains("request=0000 pre=1010 post=1010"));
   com.oplus.systemui.aod.display.OplusWakeUpController controller=com.oplus.systemui.aod.display.OplusWakeUpController.INSTANCE;
   for(int reason:new int[]{1,2})call(controller,"notifyWakeUpCallback",new Class<?>[]{int.class},reason);yes(controller.motionCalls==0);
   for(int reason:new int[]{0,99})call(controller,"notifyWakeUpCallback",new Class<?>[]{int.class},reason);yes(controller.motionCalls==2);
@@ -295,36 +180,46 @@ public final class Exp4Test {
   Config.flags.put("running_brightness",true);Config.flags.put("aod",false);
   call(modern,"setDozeScreenBrightness",ints,80);yes(modern.level==80);
   call(modern,"setDozeScreenBrightnessFloat",floats,.8f);yes(modern.normalized==.8f);
-  // Passive observers leave native calls/results untouched; terminal trace includes actual adjusted value.
+  // The retired observer-only hooks must not be installed; native methods still run.
+  java.lang.reflect.Field hooksField=XposedBridge.class.getDeclaredField("hooks");
+  hooksField.setAccessible(true);
+  java.util.Map<?,?> hooks=(java.util.Map<?,?>)hooksField.get(null);
+  for(Object key:hooks.keySet()) {
+    java.lang.reflect.Method method=(java.lang.reflect.Method)key;
+    String owner=method.getDeclaringClass().getName();
+    String name=method.getName();
+    if(owner.startsWith("com.oplus.systemui.aod.")) {
+      yes(!java.util.Arrays.asList("onDreamingStarted","onDreamingStopped",
+          "setOriginalSleepReason","onScreenStateChanged","setDozeScreenState",
+          "prepareSmtWhileGoingToSleepEarly","showClock","hideClock","startShowAod",
+          "setAodIsInShow","setHideAlarm","setShowClockFromAwake","setBrightnessForFallbackStrategy",
+          "setAodBrightness","onDreamingStart","startOffForAODAnim",
+          "getSMTDurationFromDreamingStartToMaskIn","getDurationForceOFF",
+          "addMaskOffForRealAodAnimation","onMaskOffForRealAodInAnimationStart",
+          "onMaskOffForRealAodInAnimationEnd","onMaskOffForRealAodOutAnimationStart",
+          "onMaskOffForRealAodOutAnimationEnd","startShow","performLayoutUpdate").contains(name));
+      if(name.equals("setDozeScreenBrightness")) yes(false);
+    }
+  }
   Config.flags.put("aod",true);Config.flags.put("running_brightness",true);Config.numbers.put("multiplier",50);
   int calls=ex.calls;call(ex,"onDreamingStarted",new Class<?>[]{boolean.class},true);yes(ex.calls==calls+1);
   call(ex,"setDozeScreenBrightness",ints,80);yes(ex.sent==80);
   call(modern,"setDozeScreenBrightness",ints,80);yes(modern.level==40);
-  yes(AodTrace.snapshot().contains("terminal-int 80->40 running mult=50"));
-  yes(AodTrace.snapshot().contains("dream-start [true] aod=true run=true:50"));
-  yes(AodTrace.snapshot().contains("vendor-int [80]"));
   com.oplus.systemui.aod.aodclock.constant.AodData data=com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE;
   call(data,"setAodIsInShow",new Class<?>[]{boolean.class},true);yes(data.mAodIsInShow);
-  yes(AodTrace.snapshot().contains("show-state [true]"));
-  Config.ready=false;String unready=AodTrace.snapshot();call(ex,"setDozeScreenBrightness",ints,100);yes(ex.sent==100&&AodTrace.snapshot().equals(unready));Config.ready=true;
-  for(int i=0;i<40;i++)call(data,"setAodIsInShow",new Class<?>[]{boolean.class},i%2==0);
-  yes(AodTrace.snapshot().split("\n").length==29);
-  yes(AodTrace.snapshot().contains("show-state=41"));
-  call(ex,"onDreamingStopped",new Class<?>[0]);
-  yes(AodTrace.snapshot().contains("reports=1/8"));
-  for(int i=0;i<7;i++)call(ex,"onDreamingStopped",new Class<?>[0]);
-  yes(AodTrace.snapshot().contains("reports=8/8"));
-  String stopped=AodTrace.snapshot();call(ex,"onDreamingStopped",new Class<?>[0]);call(modern,"setDozeScreenBrightness",ints,80);
-  yes(modern.level==40&&AodTrace.snapshot().equals(stopped));
-  yes(AodTrace.snapshot().length()<3000);
   long reportDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
   String report;
   do {
     Thread.sleep(25);
     report=android.content.ContentResolver.reports.getOrDefault("systemui","");
-  } while(!report.contains("reports=8/8")&&System.nanoTime()<reportDeadline);
-  yes(report.contains("aodDiagnostics=4")&&report.contains("aodTrace=1")&&report.contains("reports=8/8"));
+  } while(!report.contains("exactHooks=")&&System.nanoTime()<reportDeadline);
+  yes(report.contains("aodDiagnostics=4")&&report.contains("exactHooks=")&&report.contains("brightness-terminal=bound:legacy-float"));
+  yes(report.contains("partial-brightness=bound:2/2")&&report.contains("initial-aod=bound:1/1"));
+  yes(!report.contains("aodTrace")&&!report.contains("supportFields")&&!report.contains("transition-trace")&&!report.contains("aod-followup"));
   yes(report.length()<=4096);
+  int writes=android.content.ContentResolver.writes.get();
+  for(int i=0;i<8;i++)call(ex,"onDreamingStopped",new Class<?>[0]);
+  yes(android.content.ContentResolver.writes.get()==writes&&android.content.ContentResolver.reports.get("systemui").equals(report));
   System.out.println("PASS "+checks+" exp4 motion-only gate / fixed brightness priority and sentinels / retired battery flag / native status scope assertions");
  }
 }

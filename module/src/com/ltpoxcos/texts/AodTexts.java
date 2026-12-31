@@ -22,7 +22,6 @@ final class AodTexts {
   static final String TWO_STAGE_TAP_DESC = "Double-tap to reveal AOD, then tap once to open the lock screen. Turn off the system Double-tap to wake setting.";
   static final String BLOCK_LIFT_DESC = "Prevent motion from revealing AOD; tap gestures still work";
   static final String SHORTEN_INITIAL_DESC = "Try a shorter transition after power-button lock in partial, power-saving AOD on supported firmware.";
-  static final String SECTION_BRIGHTNESS = "Brightness";
   static final String BRIGHTNESS_MODE_DESC = "Choose native, adaptive or constant AOD brightness";
   static final String MODE_SYSTEM = "System default";
   static final String MODE_ADAPTIVE = "Adaptive";

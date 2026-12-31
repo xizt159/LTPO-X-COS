@@ -931,8 +931,9 @@ final class AdaptivePolicy {
     int cameraRate = Config.cameraRate();
     int shadeRate = Config.shadeRate();
     boolean keyguardLocked = interactive && isKeyguardLocked();
+    boolean unlockEnabled = ready && Config.on("refresh") && Config.unlockRate() > 0;
     UNLOCK.update(keyguardLocked, userPresentPending, interactive && panelState == WakeGate.PanelState.ON,
-        ready && Config.on("refresh") && Config.unlockRate() > 0, !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted());
+        unlockEnabled, unlockEnabled && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted());
     int unlock = unlockTarget();
     long now = SystemClock.uptimeMillis();
     boolean wakeLock =

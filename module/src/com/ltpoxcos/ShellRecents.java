@@ -104,7 +104,6 @@ final class ShellRecents {
           if (!(app instanceof Context)) return;
           ((Context) app).sendBroadcast(new Intent(ACTION).setPackage("android")
               .putExtra("start", start).putExtra("token", token).putExtra("when", when));
-          XposedBridge.log("ShellRecents " + (start ? "start" : "end") + " token=" + token);
         } catch (Throwable t) { XposedBridge.log("ShellRecents send failed: " + t); }
       });
     } catch (Throwable ignored) { }

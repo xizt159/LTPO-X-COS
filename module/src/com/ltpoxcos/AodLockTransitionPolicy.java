@@ -25,28 +25,23 @@ final class AodLockTransitionPolicy {
           protected void beforeHookedMethod(MethodHookParam p) {
             if (!Config.snapshotReady() || !REASON.equals(p.args[1])) return;
             if (!Config.aod("shorten_initial_aod")) {
-              AodTrace.recordTransition("initial-aod", "native:off");
               return;
             }
             // Native signature's final argument is reshowWhileDreaming, not an enable flag.
             // onDreamingStart(false) is the ordinary lock path; true skips the native client.
             if (!Boolean.FALSE.equals(p.args[2])) {
-              AodTrace.recordTransition("initial-aod", "native:reshow");
               return;
             }
             if (!Integer.valueOf(OBSERVED_DURATION).equals(p.args[0])) {
-              AodTrace.recordTransition("initial-aod", "native:duration=" + p.args[0]);
               return;
             }
             String guard = guardReason(p.thisObject);
             if (guard != null) {
-              AodTrace.recordTransition("initial-aod", "native:" + guard);
               return;
             }
             // Native client expiry resumes the paused native mask; the original wake-lock
             // duration, screen-state requests, mask timings and fingerprint gates are unchanged.
             p.args[0] = SHORTER_DURATION;
-            AodTrace.recordTransition("initial-aod", OBSERVED_DURATION + "->" + SHORTER_DURATION);
           }
         });
     AodPolicy.recordFeatureBinding("initial-aod", bound ? "bound:1/1" : "hook-failed");

@@ -13,11 +13,14 @@ final class UnlockBoost {
   private Handler worker;
   private Runnable changed;
   private volatile long until;
-  private boolean armed, consumed, started;
+  private boolean armed, consumed, started, retryPending;
   private int retries;
   private volatile String status = "unseen";
   private final Runnable timeout = () -> { cancel(); changed.run(); };
-  private final Runnable retry = () -> { if (armed && !consumed) begin(); };
+  private final Runnable retry = () -> {
+    retryPending = false;
+    if (armed && !consumed) begin();
+  };
 
   void install(ClassLoader cl, Handler h, Runnable callback) {
     worker = h; changed = callback;
@@ -66,9 +69,14 @@ final class UnlockBoost {
     if (worker == null || consumed || active()) return;
     if (!Config.snapshotReady()) {
       status = "waiting for config";
-      if (retries++ < 20) { worker.removeCallbacks(retry); worker.postDelayed(retry, 50); }
+      // Repeated focus evaluations must not postpone or exhaust the retry.
+      if (!retryPending && retries < 20) {
+        retries++;
+        retryPending = worker.postDelayed(retry, 50);
+      }
       return;
     }
+    cancelRetry();
     if (!Config.on("refresh") || Config.unlockRate() == 0) return;
     if (!worker.postDelayed(timeout, DURATION)) return;
     consumed = true; armed = false; until = SystemClock.elapsedRealtime() + DURATION;
@@ -83,9 +91,20 @@ final class UnlockBoost {
   }
   boolean active() { return until > SystemClock.elapsedRealtime(); }
   void reset() { cancel(); consumed = false; armed = false; }
+  private void cancelRetry() {
+    if (retryPending && worker != null) worker.removeCallbacks(retry);
+    retryPending = false;
+  }
   void cancel() {
-    if (worker != null) { worker.removeCallbacks(timeout); worker.removeCallbacks(retry); }
-    until = 0; started = false; retries = 0; armed = false; power.release();
+    if (until != 0 && worker != null) worker.removeCallbacks(timeout);
+    cancelRetry();
+    until = 0; retries = 0; armed = false;
+    // Only a started boost can own vendor hints. An idle safety evaluation
+    // does not need to touch the queue or release an already released hint.
+    if (started) {
+      started = false;
+      power.release();
+    }
   }
   String status() { return status; }
 }

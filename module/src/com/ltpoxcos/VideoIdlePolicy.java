@@ -25,7 +25,9 @@ final class VideoIdlePolicy {
   private static List<MediaController> controllers = Collections.emptyList();
   private static MediaController selected;
   private static MediaController.Callback callback;
-  private static boolean pending;
+  private static volatile boolean pending;
+  private static final Object LEASE_LOCK = new Object();
+  private static LeaseExpiry leaseExpiry;
   private static final Runnable SAMPLE_TASK = VideoIdlePolicy::sample;
   private static long sampleDue;
   private static int missingEvidence;
@@ -214,6 +216,7 @@ final class VideoIdlePolicy {
     if (h != null)
       h.post(
           () -> {
+            cancelSample();
             previous = null;
             missingEvidence = 0;
             select();
@@ -226,6 +229,9 @@ final class VideoIdlePolicy {
       enabled = false;
       held = false;
       invalidate("screen-off");
+      Handler h = io;
+      if (h != null && pending)
+        h.post(() -> { if (!eligible()) cancelSample(); });
     }
   }
 
@@ -255,6 +261,7 @@ final class VideoIdlePolicy {
     invalidate("session-change");
     if (candidate == null) {
       if (sessionlessVideoTarget()) schedule(0);
+      else cancelSample();
       return;
     }
     final MediaController owner = candidate;
@@ -271,6 +278,7 @@ final class VideoIdlePolicy {
               selected = null;
               playing = false;
               invalidate("session-destroyed");
+              if (!eligible()) cancelSample();
             }
           }
         };
@@ -280,6 +288,7 @@ final class VideoIdlePolicy {
     } catch (Throwable ignored) {
       playing = false;
       invalidate("session-unavailable");
+      if (!eligible()) cancelSample();
     }
   }
 
@@ -293,6 +302,7 @@ final class VideoIdlePolicy {
       invalidate(now ? "playback-start" : "not-playing");
     }
     if (now || sessionlessVideoTarget()) schedule(0);
+    else cancelSample();
   }
 
   private static boolean eligible() {
@@ -330,6 +340,15 @@ final class VideoIdlePolicy {
         && eligible()
         && !recentInteraction()
         && SystemClock.elapsedRealtime() < lease;
+  }
+
+  // IO-worker-owned queue operations. A screen-off request is posted to IO,
+  // then checks current eligibility again so it cannot cancel a newer scene.
+  private static void cancelSample() {
+    Handler h = io;
+    if (pending && h != null) h.removeCallbacks(SAMPLE_TASK);
+    pending = false;
+    sampleDue = 0;
   }
 
   private static void schedule(long delay) {
@@ -408,24 +427,7 @@ final class VideoIdlePolicy {
         if (first) delay = 500;
       }
       if (good) {
-        lease = now + LEASE_MS;
-        boolean was = active;
-        active = true;
-        reason = "verified-idle-playback";
-        if (!was) {
-          engaged++;
-          notifyChange();
-        }
-        final long deadline = lease;
-        main.postDelayed(
-            () -> {
-              if (lease == deadline && SystemClock.elapsedRealtime() >= deadline) {
-                active = false;
-                reason = "evidence-expired";
-                notifyChange();
-              }
-            },
-            LEASE_MS + 1);
+        renewLease(token, now);
       } else invalidate(current == null ? "no-visible-video" : "ui-moving-or-unconfirmed");
     } catch (Throwable ignored) {
       previous = null;
@@ -435,12 +437,71 @@ final class VideoIdlePolicy {
     schedule(delay);
   }
 
+  // One expiry per evidence lease. The lock protects only local lease state
+  // and handler messages; no SurfaceFlinger, WM or vendor calls run under it.
+  private static final class LeaseExpiry implements Runnable {
+    final long deadline;
+    LeaseExpiry(long deadline) { this.deadline = deadline; }
+
+    @Override public void run() {
+      boolean expired = false;
+      synchronized (LEASE_LOCK) {
+        if (leaseExpiry != this || lease != deadline) return;
+        long remaining = deadline - SystemClock.elapsedRealtime();
+        if (remaining > 0 && main != null && main.postDelayed(this, remaining + 1)) return;
+        leaseExpiry = null;
+        expired = active;
+        active = false;
+        lease = 0;
+        reason = "evidence-expired";
+      }
+      if (expired) notifyChange();
+    }
+  }
+
+  private static void cancelExpiryLocked() {
+    if (leaseExpiry != null && main != null) main.removeCallbacks(leaseExpiry);
+    leaseExpiry = null;
+  }
+
+  private static void renewLease(long token, long now) {
+    boolean notify = false;
+    synchronized (LEASE_LOCK) {
+      // Input and scene changes can invalidate the evidence after SF was read.
+      if (token != GENERATION.get() || !eligible() || recentInteraction()) return;
+      boolean was = active;
+      cancelExpiryLocked();
+      lease = now + LEASE_MS;
+      LeaseExpiry expiry = new LeaseExpiry(lease);
+      leaseExpiry = expiry;
+      if (main == null || !main.postDelayed(expiry, LEASE_MS + 1)) {
+        leaseExpiry = null;
+        active = false;
+        lease = 0;
+        reason = "expiry-schedule-failed";
+        notify = was;
+      } else {
+        active = true;
+        reason = "verified-idle-playback";
+        if (!was) {
+          engaged++;
+          notify = true;
+        }
+      }
+    }
+    if (notify) notifyChange();
+  }
+
   private static void invalidate(String why) {
-    GENERATION.incrementAndGet();
-    boolean was = active;
-    active = false;
-    lease = 0;
-    reason = why;
+    boolean was;
+    synchronized (LEASE_LOCK) {
+      GENERATION.incrementAndGet();
+      was = active;
+      active = false;
+      lease = 0;
+      reason = why;
+      cancelExpiryLocked();
+    }
     if (was) notifyChange();
   }
 

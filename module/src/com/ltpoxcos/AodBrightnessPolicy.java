@@ -33,12 +33,10 @@ final class AodBrightnessPolicy {
             if (p.getThrowable() != null || !(p.getResult() instanceof Integer)) return;
             int nativeValue = (Integer) p.getResult();
             if (Config.aod("fixed_brightness")) {
-              p.setResult(AodValues.fixedInitial(nativeValue, Config.number("fixed", 80, 2, 255)));
-              trace("initial", nativeValue, p.getResult(), "fixed");
+              p.setResult(AodValues.fixedInitial(nativeValue, AodAccess.fixedLevel()));
               return;
             }
             if (!Config.aod(nativeValue < 40 ? "initial_dark" : "initial_bright")) {
-              trace("initial", nativeValue, nativeValue, "native");
               return;
             }
             int n =
@@ -47,7 +45,6 @@ final class AodBrightnessPolicy {
                     Config.number("bright", 160, 1, 255));
             p.setResult(n);
             INITIAL.set(new Initial(n));
-            trace("initial", nativeValue, n, "initial");
           }
         });
     String status;
@@ -79,16 +76,6 @@ final class AodBrightnessPolicy {
     return (matches == bound.size() ? "bound:" : "partial:") + String.join("+", bound);
   }
 
-  private static void trace(String channel, Object input, Object output, String mode) {
-    if (!AodTrace.collecting()) return;
-    try {
-      AodTrace.record(channel, input + "->" + output + " " + mode
-          + " mult=" + Config.number("multiplier", 100, 25, 300)
-          + " fixed=" + Config.number("fixed", 80, 2, 255));
-    } catch (RuntimeException ignored) {
-    }
-  }
-
   private static boolean declares(Class<?> service, String name, Class<?> value) {
     try {
       return service.getDeclaredMethod(name, value).getReturnType() == void.class;
@@ -106,14 +93,7 @@ final class AodBrightnessPolicy {
             Integer depth = DEPTH.get();
             DEPTH.set(depth == null ? 1 : depth + 1);
             // Do not scale synchronous forwarding between brightness setter variants twice.
-            String channel = type == int.class ? "terminal-int"
-                : name.equals("setDozeScreenBrightnessFloat") ? "terminal-float" : "terminal-legacy";
-            if (depth != null) {
-              trace(channel, p.args[0], p.args[0], "forwarded");
-              return;
-            }
-            Object input = p.args[0];
-            String mode = "native";
+            if (depth != null) return;
             Initial initial = INITIAL.get();
             INITIAL.remove();
             boolean fresh = initial != null
@@ -121,24 +101,19 @@ final class AodBrightnessPolicy {
             if (type == int.class) {
               int value = (Integer) p.args[0];
               if (Config.aod("fixed_brightness")) {
-                mode = "fixed";
-                p.args[0] = AodValues.fixedInitial(value, Config.number("fixed", 80, 2, 255));
+                p.args[0] = AodValues.fixedInitial(value, AodAccess.fixedLevel());
               } else if (!(fresh && value == initial.level) && Config.aod("running_brightness")) {
-                mode = "running";
-                p.args[0] = AodValues.scaleLevel(value, Config.number("multiplier", 100, 25, 300));
+                p.args[0] = AodValues.scaleLevel(value, AodAccess.runningMultiplier());
               }
             } else {
               float value = (Float) p.args[0];
               boolean initialValue = fresh && Math.abs(value - (initial.level - 1) / 254f) < .005f;
               if (Config.aod("fixed_brightness")) {
-                mode = "fixed";
-                p.args[0] = AodValues.fixed(value, Config.number("fixed", 80, 2, 255));
+                p.args[0] = AodValues.fixed(value, AodAccess.fixedLevel());
               } else if (!initialValue && Config.aod("running_brightness")) {
-                mode = "running";
-                p.args[0] = AodValues.scale(value, Config.number("multiplier", 100, 25, 300));
+                p.args[0] = AodValues.scale(value, AodAccess.runningMultiplier());
               }
             }
-            trace(channel, input, p.args[0], mode);
           }
 
           @Override

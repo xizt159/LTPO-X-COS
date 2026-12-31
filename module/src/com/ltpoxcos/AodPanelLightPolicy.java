@@ -64,13 +64,10 @@ final class AodPanelLightPolicy {
               int low = level(controller, "levelOfDark");
               int high = level(controller, "levelOfLight");
               boolean fixed = Config.aod("fixed_brightness");
-              int target = fixed ? Config.number("fixed", 80, 2, 255)
+              int target = fixed ? AodAccess.fixedLevel()
                   : AodValues.scaleLevel(dark ? low : high,
-                      Config.number("multiplier", 100, 25, 300));
+                      AodAccess.runningMultiplier());
               int selected = chooseMode(nativeMode, low, high, target);
-              AodTrace.recordFollowup("partial-light-adjust",
-                  nativeMode + "->" + selected + " levels=" + low + "/" + high
-                      + " target=" + target + (fixed ? " fixed" : " adaptive"));
               p.args[0] = selected;
             } catch (Throwable unavailable) {
               // No native mutation if the verified field layout/state is unavailable.
@@ -84,7 +81,7 @@ final class AodPanelLightPolicy {
   private static boolean active() {
     return Config.snapshotReady() && Config.aod("partial_aod_light")
         && (Config.aod("fixed_brightness") || (Config.aod("running_brightness")
-            && Config.number("multiplier", 100, 25, 300) != 100));
+            && AodAccess.runningMultiplier() != 100));
   }
 
   private static Context context(Object owner) throws Exception {

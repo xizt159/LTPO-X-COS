@@ -237,21 +237,20 @@ files = {
                 aod.state.putBoolean("aod", true);
                 aod.state.putBoolean("partial_aod_light", true);
                 new AodPanel(aod).buildView();
-                groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness", "Compatibility");
-                controls(aod, "Appearance", "hide_wallpaper");
+                groups(aod, "Always-On Display", "Appearance", "Behavior", "Compatibility");
+                controls(aod, "Appearance", "hide_wallpaper", "Brightness mode: System default");
                 check(AodTexts.ENABLE.equals(aod.titles.get("aod")));
                 controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
                 controls(aod, "Compatibility", "panoramic", "all_day");
                 check(aod.compatibilityInfoCount == 1);
                 check("EXPERIMENTAL".equals(aod.badges.get("panoramic")));
                 check("EXPERIMENTAL".equals(aod.badges.get("all_day")));
-                controls(aod, "Brightness", "Brightness mode: System default");
                 master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
                 check(!aod.badges.containsKey("partial_aod_light"));
                 check(aod.state.getBoolean("partial_aod_light"));
                 check(!aod.summaries.get("shorten_initial_aod").contains("OnePlus"));
                 check("EXPERIMENTAL".equals(aod.badges.get("shorten_initial_aod")));
-                check(aod.groups.get("Brightness").children.isEmpty() && aod.writes == 0);
+                check(aod.groups.get("Appearance").children.isEmpty() && aod.writes == 0);
                 aod.actions.get("Brightness mode: System default").run();
                 check(ChoiceDialog.selected == 0);
                 ChoiceDialog.listener.accept(0);
@@ -266,12 +265,13 @@ files = {
                 adaptive.state.putInt("multiplier", 170);
                 adaptive.state.putInt("dark", 80);
                 new AodPanel(adaptive).buildView();
-                controls(adaptive, "Brightness", "Brightness mode: Adaptive", "partial_aod_light");
+                groups(adaptive, "Always-On Display", "Appearance", "Behavior", "Compatibility");
+                controls(adaptive, "Appearance", "hide_wallpaper", "Brightness mode: Adaptive", "partial_aod_light");
                 check("EXPERIMENTAL".equals(adaptive.badges.get("partial_aod_light")));
                 check(!adaptive.summaries.get("partial_aod_light").contains("OnePlus"));
                 check("aod".equals(adaptive.masters.get("partial_aod_light")));
                 List<SeekBar> sliders = new ArrayList<>();
-                for (Object card : adaptive.groups.get("Brightness").children)
+                for (Object card : adaptive.groups.get("Appearance").children)
                     for (Object child : ((LinearLayout) card).children)
                         if (child instanceof SeekBar) sliders.add((SeekBar) child);
                 check(sliders.size() == 3 && adaptive.writes == 0);
@@ -297,12 +297,13 @@ files = {
                 fixed.state.putBoolean("fixed_brightness", true);
                 fixed.state.putInt("fixed", 255);
                 new AodPanel(fixed).buildView();
-                controls(fixed, "Brightness", "Brightness mode: Fixed", "partial_aod_light");
+                groups(fixed, "Always-On Display", "Appearance", "Behavior", "Compatibility");
+                controls(fixed, "Appearance", "hide_wallpaper", "Brightness mode: Fixed", "partial_aod_light");
                 check("EXPERIMENTAL".equals(fixed.badges.get("partial_aod_light")));
                 check("aod".equals(fixed.masters.get("partial_aod_light")));
                 check(!fixed.summaries.get("partial_aod_light").contains("OnePlus"));
                 sliders.clear();
-                for (Object card : fixed.groups.get("Brightness").children)
+                for (Object card : fixed.groups.get("Appearance").children)
                     for (Object child : ((LinearLayout) card).children)
                         if (child instanceof SeekBar) sliders.add((SeekBar) child);
                 check(sliders.size() == 1 && fixed.writes == 0);

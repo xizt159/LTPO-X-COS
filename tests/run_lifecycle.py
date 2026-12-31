@@ -29,7 +29,7 @@ files['android/content/pm/ActivityInfo.java']='package android.content.pm;public
 files['android/content/pm/ResolveInfo.java']='package android.content.pm;public class ResolveInfo {public ActivityInfo activityInfo=new ActivityInfo();}'
 files['android/content/pm/PackageManager.java']='package android.content.pm;public class PackageManager {public static final int MATCH_DEFAULT_ONLY=65536;public java.util.List<ResolveInfo> queryIntentActivities(android.content.Intent i,int flags){return java.util.Collections.emptyList();}}'
 files['com/android/server/wm/OplusRefreshRateUtils.java']=files['com/android/server/wm/OplusRefreshRateUtils.java'].replace('case 7:return 165f;', 'case 7:return 165f;case 8:return 185f;')
-files['android/content/ContentResolver.java']='package android.content; public class ContentResolver {public static final java.util.Map<String,String> reports=new java.util.concurrent.ConcurrentHashMap<>();public android.os.Bundle call(Object uri,String method,String arg,android.os.Bundle data){if("diagnostics_write".equals(method))reports.put(arg,data.getString("status",""));return android.os.Bundle.EMPTY;}}'
+files['android/content/ContentResolver.java']='package android.content; public class ContentResolver {public static final java.util.Map<String,String> reports=new java.util.concurrent.ConcurrentHashMap<>();public static final java.util.concurrent.atomic.AtomicInteger writes=new java.util.concurrent.atomic.AtomicInteger();public android.os.Bundle call(Object uri,String method,String arg,android.os.Bundle data){if("diagnostics_write".equals(method)){writes.incrementAndGet();reports.put(arg,data.getString("status",""));}return android.os.Bundle.EMPTY;}}'
 files['android/os/Bundle.java']='package android.os; public class Bundle {public static final Bundle EMPTY=new Bundle();private final java.util.Map<String,String> strings=new java.util.HashMap<>();public void putString(String key,String value){strings.put(key,value);}public String getString(String key,String fallback){return strings.getOrDefault(key,fallback);}}'
 files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace(
  'public final class Config {',
@@ -190,7 +190,7 @@ public class AodClockLayout {public boolean mFirstShowFromSleep,mFirstShowFromHi
 files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java']=files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java'].replace('public class AodUpdateManager{','public class AodUpdateManager{public boolean mShowClockFromAwake;public void setHideAlarm(){calls++;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodTrace.java','AodTransitionTrace.java','AodLockTransitionPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodPanelLightPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodLockTransitionPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodPanelLightPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
@@ -224,10 +224,7 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp2Test"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp3Test",str(repo/"tests/fixtures/device144-duplicate-root.txt")],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test"],check=True)
-subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","trace-limit"],check=True)
-subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","transition-trace"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","initial-aod"],check=True)
-subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","aod-followup"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Exp4Test","partial-light"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AppPolicyTest"],check=True)
