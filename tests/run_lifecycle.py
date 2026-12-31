@@ -188,9 +188,73 @@ files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('sta
 files['com/oplus/systemui/aod/aodclock/off/AodClockLayout.java'] = """package com.oplus.systemui.aod.aodclock.off;
 public class AodClockLayout {public boolean mFirstShowFromSleep,mFirstShowFromHide;public int layoutCalls;public void performLayoutUpdate(boolean v){layoutCalls++;}}"""
 files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java']=files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java'].replace('public class AodUpdateManager{','public class AodUpdateManager{public boolean mShowClockFromAwake;public void setHideAlarm(){calls++;}')
+# Native AOD tap-setting adapter: unrelated lifecycle fixtures have no secure write permission.
+files['com/ltpoxcos/Config.java']=files['com/ltpoxcos/Config.java'].replace('static void listen(Runnable r)', 'static void listenLoaded(Runnable r){listen(r);}static void listen(Runnable r)')
+files['android/content/Context.java']=files['android/content/Context.java'].replace('public class Context {','public class Context {public int checkSelfPermission(String p){return -1;}')
+files['android/content/pm/PackageManager.java']=files['android/content/pm/PackageManager.java'].replace('public class PackageManager {','public class PackageManager {public static final int PERMISSION_GRANTED=0;')
+files['android/os/Process.java']=files['android/os/Process.java'].replace('public class Process {','public class Process {public static int myUid(){return 1000;}')
+files['android/provider/Settings.java']=files['android/provider/Settings.java'].replace('public static class Secure {','public static class Secure {public static String getString(android.content.ContentResolver r,String k){return null;}public static boolean putString(android.content.ContentResolver r,String k,String v){return false;}')
+files['android/os/Bundle.java']=files['android/os/Bundle.java'].replace('public class Bundle {','public class Bundle {public boolean getBoolean(String k,boolean d){return d;}')
+files['android/os/Looper.java']=files['android/os/Looper.java'].replace('public static Looper getMainLooper(){return new Looper();}', 'private static final Looper MAIN=new Looper();public static Looper getMainLooper(){return MAIN;}public static Looper myLooper(){return MAIN;}')
+# Narrow JSON test double for flat numeric fixture payloads; Android's real JSON parser requires device testing.
+files['org/json/JSONObject.java']=r'''package org.json;
+import java.util.*;
+public class JSONObject {
+ private final Map<String,Object> fields=new LinkedHashMap<>();
+ public JSONObject(String raw) {
+  if(!raw.startsWith("{")||!raw.endsWith("}"))throw new IllegalArgumentException();
+  for(String pair:raw.substring(1,raw.length()-1).split(",")){
+   String[] kv=pair.split(":",2);
+   if(kv.length!=2||!kv[0].matches("\\s*\"[a-zA-Z]+\"\\s*"))throw new IllegalArgumentException();
+   String k=kv[0].trim(); String v=kv[1].trim();
+   fields.put(k.substring(1,k.length()-1),v.startsWith("\"")?v.substring(1,v.length()-1):Integer.valueOf(v));
+  }
+ }
+ public Object opt(String k){return fields.get(k);}
+ public JSONObject put(String k,int v){fields.put(k,v);return this;}
+ public String toString(){StringJoiner out=new StringJoiner(",","{","}");for(Map.Entry<String,Object> e:fields.entrySet())out.add("\""+e.getKey()+"\":"+(e.getValue() instanceof String?"\""+e.getValue()+"\"":e.getValue()));return out.toString();}
+}'''
+files['com/oplus/keyguard/IOplusKeyguardStyle.java']='package com.oplus.keyguard;public interface IOplusKeyguardStyle {}'
+files['com/oplus/keyguard/util/ext/VariableTracker.java']='''package com.oplus.keyguard.util.ext;
+public class VariableTracker {private Object value;public int writes;public Object getValue(){return value;}public void setValue(Object value){this.value=value;writes++;}}
+'''
+files['com/oplus/keyguard/plugin/UiState.java']='''package com.oplus.keyguard.plugin;
+public class UiState {private final int state;public UiState(int s){state=s;}public int getUiState(){return state;}}
+'''
+files['com/oplus/keyguard/plugin/StyleData.java']='''package com.oplus.keyguard.plugin;
+public class StyleData {
+ private final String data,pkg,owner,origin,reason;private final boolean exclude;
+ public StyleData(String d,String p,String o,String orig,boolean e,String r){data=d;pkg=p;owner=o;origin=orig;exclude=e;reason=r;}
+ public String getStyleData(){return data;}public String getPluginPkgName(){return pkg;}public String getStyleOwner(){return owner;}
+ public String getOriginStyleData(){return origin;}public boolean getExcludeFontHeight(){return exclude;}public String getReason(){return reason;}
+ public StyleData copy(String d,String p,String o,String orig,boolean e,String r){return new StyleData(d,p,o,orig,e,r);}
+}
+'''
+files['com/oplus/keyguard/plugin/KeyguardPluginParams.java']='''package com.oplus.keyguard.plugin;
+import com.oplus.keyguard.util.ext.VariableTracker;
+public class KeyguardPluginParams {
+ private final VariableTracker style=new VariableTracker(),ui=new VariableTracker();
+ public VariableTracker getStyleData(){return style;}public VariableTracker getUiState(){return ui;}
+}
+'''
+files['com/oplus/keyguard/plugin/ClockPluginParams.java']='package com.oplus.keyguard.plugin;public class ClockPluginParams extends KeyguardPluginParams {}'
+files['com/oplus/keyguard/plugin/KeyguardPlugin.java']='''package com.oplus.keyguard.plugin;
+public class KeyguardPlugin {
+ public android.content.Context getContext(){return new android.content.Context();}
+ public KeyguardPluginParams getParams(){return null;}public KeyguardPluginParams getRenderingParams(){return null;}
+}
+'''
+files['com/oplus/keyguard/plugin/ClockPlugin.java']='''package com.oplus.keyguard.plugin;
+public class ClockPlugin extends KeyguardPlugin {
+ private final ClockPluginParams saved=new ClockPluginParams(),rendering=new ClockPluginParams();
+ public ClockPluginParams getParams(){return saved;}public ClockPluginParams getRenderingParams(){return rendering;}
+ public com.oplus.keyguard.IOplusKeyguardStyle render(){return null;}
+}
+'''
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['config/AppProfiles.java','policies/display/Idle144Policy.java','ui/RootFrame.java','policies/aod/AodAccess.java','policies/aod/AodTapSequence.java','policies/aod/AodTapPolicy.java','diagnostics/AodDiagnostics.java','policies/aod/AodLockTransitionPolicy.java','policies/aod/AodBackdropPolicy.java','policies/aod/PanoramicStatusPolicy.java','lifecycle/SystemVersion.java','lifecycle/ScopeRestart.java','policies/aod/AodPolicy.java','policies/aod/AodBrightnessPolicy.java','policies/aod/AodPanelLightPolicy.java','policies/aod/AodValues.java','policies/aod/AodLiftPolicy.java','policies/display/NativeTables.java','policies/display/AdfrVersion.java','policies/display/VideoIdlePolicy.java','policies/display/VideoFrameEvidence.java','policies/display/NativeReservePolicy.java','policies/display/AdaptivePolicy.java','policies/display/AdaptiveState.java','policies/interaction/ImeLatch.java','policies/display/NativeIdlePolicy.java','policies/interaction/AnimationPolicy.java','diagnostics/DiagnosticsReporter.java','config/RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual.extend(repo/"module/src/com/ltpoxcos/policies/aod"/n for n in ["AodTapSettingPolicy.java","NativeTapOverride.java","AodClockColorPolicy.java"])
 actual.append(repo/"module/src/com/ltpoxcos/policies/display/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/policies/interaction/LockCameraPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/policies/display/DisplayRatePolicy.java")
@@ -210,6 +274,7 @@ actual.append(repo/"tests/StateRecomputeTest.java")
 actual.append(repo/"tests/PolicyRecomputeTest.java")
 actual.append(repo/"tests/SystemVersionTest.java")
 actual.append(repo/"tests/BatteryDisplayPolicyTest.java")
+actual.append(repo/"tests/AodClockColorTest.java")
 out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.UnlockBoostTest'],check=True)
@@ -238,6 +303,7 @@ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.PolicyRecomputeTest"],check=
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.SystemVersionTest"],check=True)
 
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.BatteryDisplayPolicyTest"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AodClockColorTest"],check=True)
 
 subprocess.run([sys.executable,str(repo/"tests/vendor_app_rate_policy_check.py"),str(root/"vendor-app-rate")],check=True)
 

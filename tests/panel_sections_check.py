@@ -110,7 +110,7 @@ files = {
             final Map<String, String> titles = new LinkedHashMap<>();
             final Map<String, Runnable> actions = new LinkedHashMap<>();
             String last, infoOwner;
-            int compatibilityInfoCount;
+            int compatibilityInfoCount, tapInfoCount;
             Bundle written;
             int writes;
             boolean on(String key) { return state.getBoolean(key); }
@@ -149,6 +149,11 @@ files = {
                     if (!controls.get(g.name).isEmpty())
                         throw new AssertionError("Section-wide Compatibility note must precede controls");
                     compatibilityInfoCount++;
+                }
+                if (AodTexts.TWO_STAGE_TAP_INFO.equals(message)) {
+                    if (!"Behavior".equals(g.name) || !"block_tap".equals(infoOwner))
+                        throw new AssertionError("Two-stage tap info detached");
+                    tapInfoCount++;
                 }
                 if (message.startsWith("Switch only after static content") && !"gate144".equals(infoOwner))
                     throw new AssertionError("Experimental note detached");
@@ -246,6 +251,11 @@ files = {
                 controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
                 controls(aod, "Compatibility", "panoramic", "all_day");
                 check(aod.compatibilityInfoCount == 1);
+                check(aod.tapInfoCount == 1 && disabledAod.tapInfoCount == 0);
+                check(aod.summaries.get("block_tap").equals(AodTexts.TWO_STAGE_TAP_DESC)
+                        && !aod.summaries.get("block_tap").contains("native Double-tap"));
+                check(AodTexts.TWO_STAGE_TAP_INFO.contains("restored")
+                        && AodTexts.TWO_STAGE_TAP_INFO.contains("manually"));
                 check("EXPERIMENTAL".equals(aod.badges.get("panoramic")));
                 check("EXPERIMENTAL".equals(aod.badges.get("all_day")));
                 master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");

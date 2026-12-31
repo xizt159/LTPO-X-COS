@@ -504,6 +504,40 @@ public final class ConfigProvider extends ContentProvider {
       getContext().getContentResolver().notifyChange(Config.SHADE_URI, null);
       return Bundle.EMPTY;
     }
+    if ("aod_tap_override".equals(method)) {
+      // Only the installed SystemUI/system UID can manage this fixed, owner-user journal.
+      if (!canWriteDiagnostics("systemui"))
+        throw new SecurityException("AOD tap override is restricted to SystemUI");
+      final String key = "aod_tap_override_original";
+      if ("claim".equals(arg)) {
+        String original = extras == null ? null : extras.getString("original", null);
+        if (!"0".equals(original) && !"1".equals(original))
+          throw new IllegalArgumentException("Invalid native tap setting");
+        boolean claimed = !prefs.contains(key);
+        if (claimed && !prefs.edit().putString(key, original).commit())
+          throw new IllegalStateException("Cannot save native tap setting");
+        Bundle state = new Bundle();
+        state.putBoolean("claimed", claimed);
+        return state;
+      }
+      if ("disown".equals(arg)) {
+        // Keep the activation journal, but relinquish restoration after an external change.
+        if (prefs.contains(key) && !prefs.edit().putString(key, "0").commit())
+          throw new IllegalStateException("Cannot update native tap setting journal");
+        return Bundle.EMPTY;
+      }
+      if ("clear".equals(arg)) {
+        if (prefs.contains(key) && !prefs.edit().remove(key).commit())
+          throw new IllegalStateException("Cannot clear native tap setting journal");
+        return Bundle.EMPTY;
+      }
+      if ("read".equals(arg)) {
+        Bundle state = new Bundle();
+        state.putString("original", prefs.getString(key, null));
+        return state;
+      }
+      throw new IllegalArgumentException("Unsupported AOD tap override operation");
+    }
     if ("refresh_mode_state".equals(method)) {
       if (Binder.getCallingUid() != 1000)
         throw new SecurityException("Refresh-mode state is restricted to system_server");

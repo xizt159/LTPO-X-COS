@@ -270,6 +270,13 @@ final class Config {
     listeners.add(r);
   }
 
+  /** Register a listener whose initial invocation (including late registration) uses the loader. */
+  static synchronized void listenLoaded(Runnable r) {
+    listeners.add(r);
+    Handler h = handler;
+    if (successfulLoads > 0 && h != null) h.post(r);
+  }
+
   static synchronized void listenShade(Runnable r) {
     shadeListeners.add(r);
   }

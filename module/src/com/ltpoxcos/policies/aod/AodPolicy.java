@@ -32,6 +32,7 @@ final class AodPolicy {
       return;
     }
     AodBackdropPolicy.install(cl);
+    AodClockColorPolicy.install(cl);
     PanoramicStatusPolicy.install(cl);
     AodLiftPolicy.install(cl);
     XC_MethodHook support =
@@ -162,6 +163,7 @@ final class AodPolicy {
         });
     recordFeatureBinding(
         "tap-double-click", doubleTapInstalled ? "bound:1/1" : "hook-failed");
+    AodTapSettingPolicy.install(nativeClickBound && doubleTapInstalled);
     logHookStatus(pkg);
   }
 

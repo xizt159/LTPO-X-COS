@@ -45,6 +45,24 @@ diagnosticsRead=p.call("diagnostics_read",null,null);
 yes(diagnosticsRead.getStringArray("configuration_values")==null&&diagnosticsRead.getString("system_server_status","").equals("voteHook=true")&&diagnosticsRead.getString("system_server_at","").equals(exportReportAt));
 p.getContext().prefs.edit().remove("rate").remove("apps").remove("app_profiles").commit();
 yes(p.call("diagnostics_read",null,null).getStringArray("configuration_values")[index(diagnosticKeys,"rate")].equals("165"));Binder.uid=54321;try{p.call("diagnostics_write","system_server",diagnostics);throw new AssertionError("untrusted diagnostics write allowed");}catch(SecurityException expected){checks++;}Binder.uid=1000;try{p.call("diagnostics_write","unknown",diagnostics);throw new AssertionError("unknown diagnostics source allowed");}catch(IllegalArgumentException expected){checks++;}Binder.uid=12345;
+// Native tap journal: only SystemUI/system UID, fixed binary values, durable first claim.
+for(int denied:new int[]{12345,54321,10052}){
+ Binder.uid=denied;for(String op:new String[]{"read","claim","clear","disown"})try{p.call("aod_tap_override",op,null);throw new AssertionError("untrusted tap journal access");}catch(SecurityException expected){checks++;}
+}
+Binder.uid=10051;int tapNotifications=p.getContext().resolver.notifications;
+yes(p.call("aod_tap_override","read",null).getString("original",null)==null);
+Bundle tapOriginal=new Bundle();tapOriginal.putString("original","invalid");
+try{p.call("aod_tap_override","claim",tapOriginal);throw new AssertionError("invalid native value accepted");}catch(IllegalArgumentException expected){checks++;}
+tapOriginal.putString("original","1");yes(p.call("aod_tap_override","claim",tapOriginal).getBoolean("claimed"));
+tapOriginal.putString("original","0");yes(!p.call("aod_tap_override","claim",tapOriginal).getBoolean("claimed"));
+yes(p.call("aod_tap_override","read",null).getString("original",null).equals("1"));
+ConfigProvider restartedTapProvider=new ConfigProvider();restartedTapProvider.context=p.context;yes(restartedTapProvider.onCreate());
+yes(restartedTapProvider.call("aod_tap_override","read",null).getString("original",null).equals("1"));
+restartedTapProvider.call("aod_tap_override","disown",null);
+yes(p.call("aod_tap_override","read",null).getString("original",null).equals("0"));
+p.call("aod_tap_override","clear",null);
+yes(p.call("aod_tap_override","read",null).getString("original",null)==null);
+yes(tapNotifications==p.getContext().resolver.notifications);
 Binder.uid=10051;p.call("diagnostics_write","systemui",diagnostics);
 try{p.call("diagnostics_write","aod",diagnostics);throw new AssertionError("cross-source diagnostics write allowed");}catch(SecurityException expected){checks++;}
 try{p.call("diagnostics_write","system_server",diagnostics);throw new AssertionError("non-system UID can write system_server");}catch(SecurityException expected){checks++;}
