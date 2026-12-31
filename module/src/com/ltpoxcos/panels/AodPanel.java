@@ -61,6 +61,7 @@ final class AodPanel {
           AodTexts.TWO_STAGE_TAP,
           AodTexts.TWO_STAGE_TAP_DESC,
           "aod");
+      ui.info(l, AodTexts.TWO_STAGE_TAP_INFO);
       ui.toggle(
           l,
           "block_lift",

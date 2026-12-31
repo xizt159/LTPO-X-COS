@@ -101,6 +101,10 @@ def main():
         check=True,
     )
     subprocess.run(
+        [sys.executable, str(root / "tests" / "aod_tap_setting_check.py"), str(output / "aod-tap-setting")],
+        check=True,
+    )
+    subprocess.run(
         [sys.executable, str(root / "tests" / "monitoring_panel_check.py"), str(output / "monitoring-panel")],
         check=True,
     )

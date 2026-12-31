@@ -30,6 +30,19 @@ public final class ConfigProvider extends ContentProvider {
   private static final String[] PRESERVED_PROFILE_INTEGER_KEYS = {
     "fixed", "dark", "bright", "multiplier", AodBrightnessSettings.MODE
   };
+  // Explicit allowlist of saved display/AOD settings and derived profile flags.
+  // Never export app lists or transient shade state as saved configuration.
+  private static final String[] DIAGNOSTIC_CONFIG_KEYS = {
+    "refresh", "low_light", "tables", "fast_idle", "ime", "video", "menu", "disable_ltpo",
+    "bulk_apps", "gate144", "aod", "panoramic", "all_day", "block_tap", "dark_visible",
+    "initial_dark", "initial_bright", "running_brightness", "hide_wallpaper", "block_lift",
+    "fixed_brightness", "app_policies", "refresh_cap", "battery_saver_cap", "lock_camera_120",
+    "shorten_initial_aod", "partial_aod_light", "rate", "lock_rate",
+    "camera_rate", "shade_rate", "launcher_rate", "animation_rate", "unlock_rate", "preset",
+    "dark", "bright", "multiplier", AodBrightnessSettings.MODE, "fixed", "battery_threshold",
+    "battery_rate", "refresh_cap_rate", "custom_profile_saved", "custom_profile_matches",
+    "profile_matches_preset", "profile_baseline", "profile_unsaved"
+  };
   private android.content.SharedPreferences prefs;
   private static volatile boolean shadeOpen;
 
@@ -430,6 +443,21 @@ public final class ConfigProvider extends ContentProvider {
         b.putString(source + "_status", prefs.getString(key + "_status", ""));
         b.putString(source + "_at", prefs.getString(key + "_at", ""));
       }
+      // Reuse the normal validated configuration snapshot. A configuration read failure
+      // must not discard the independently stored component reports.
+      try {
+        Bundle config = call("read", null, null);
+        String[] values = new String[DIAGNOSTIC_CONFIG_KEYS.length];
+        for (int i = 0; i < DIAGNOSTIC_CONFIG_KEYS.length; i++) {
+          Object value = config.get(DIAGNOSTIC_CONFIG_KEYS[i]);
+          if (value == null) throw new IllegalStateException("Missing diagnostic configuration key");
+          values[i] = String.valueOf(value);
+        }
+        b.putStringArray("configuration_keys", DIAGNOSTIC_CONFIG_KEYS.clone());
+        b.putStringArray("configuration_values", values);
+      } catch (RuntimeException error) {
+        android.util.Log.w("LTPO-X", "Cannot read diagnostic configuration", error);
+      }
       return b;
     }
     if ("profile_preview".equals(method) || "profile_baseline_preview".equals(method)) {
@@ -475,6 +503,40 @@ public final class ConfigProvider extends ContentProvider {
       // The provider may have restarted while another process retained the previous state.
       getContext().getContentResolver().notifyChange(Config.SHADE_URI, null);
       return Bundle.EMPTY;
+    }
+    if ("aod_tap_override".equals(method)) {
+      // Only the installed SystemUI/system UID can manage this fixed, owner-user journal.
+      if (!canWriteDiagnostics("systemui"))
+        throw new SecurityException("AOD tap override is restricted to SystemUI");
+      final String key = "aod_tap_override_original";
+      if ("claim".equals(arg)) {
+        String original = extras == null ? null : extras.getString("original", null);
+        if (!"0".equals(original) && !"1".equals(original))
+          throw new IllegalArgumentException("Invalid native tap setting");
+        boolean claimed = !prefs.contains(key);
+        if (claimed && !prefs.edit().putString(key, original).commit())
+          throw new IllegalStateException("Cannot save native tap setting");
+        Bundle state = new Bundle();
+        state.putBoolean("claimed", claimed);
+        return state;
+      }
+      if ("disown".equals(arg)) {
+        // Keep the activation journal, but relinquish restoration after an external change.
+        if (prefs.contains(key) && !prefs.edit().putString(key, "0").commit())
+          throw new IllegalStateException("Cannot update native tap setting journal");
+        return Bundle.EMPTY;
+      }
+      if ("clear".equals(arg)) {
+        if (prefs.contains(key) && !prefs.edit().remove(key).commit())
+          throw new IllegalStateException("Cannot clear native tap setting journal");
+        return Bundle.EMPTY;
+      }
+      if ("read".equals(arg)) {
+        Bundle state = new Bundle();
+        state.putString("original", prefs.getString(key, null));
+        return state;
+      }
+      throw new IllegalArgumentException("Unsupported AOD tap override operation");
     }
     if ("refresh_mode_state".equals(method)) {
       if (Binder.getCallingUid() != 1000)

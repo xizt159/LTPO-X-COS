@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.1.1 — Unreleased
+
+### Added
+
+- Include the saved display and AOD configuration in diagnostics exports, without app/package lists in the configuration section.
+
+### Changed
+
+- Refresh the diagnostics snapshot automatically when exporting; individual component reports retain their original timestamps.
+- Reduce the experimental **Shorten initial AOD** transition timeout to 1200 ms (2200 ms native), making power-button locking into partial, power-saving AOD noticeably faster on the tested firmware.
+- Move the explanation of the temporary native setting override into an Info component under **Two-stage tap wake**.
+
+### Fixed
+
+- **Two-stage tap wake** now temporarily disables the conflicting native Double-tap to wake setting on supported firmware. Restore the original setting when the feature or AOD adjustments are disabled, while preserving manual native changes.
+- **Hide AOD wallpaper** now uses solid black/white rendering for translucent wallpaper-through clock colors on supported firmware and clock style, keeping the clock, date and weather readable. Fixed, custom and regular wallpaper-derived colors are left unchanged; native lock-screen colors return when waking or disabling the feature.
+
+### Compatibility
+
+- The AOD changes were device-tested on OnePlus 15 CPH2747, OxygenOS 16.1.0 (16.0.10.601(EX01)). The initial-AOD shortening remains experimental and off by default; automatic screen timeout and full-screen AOD behavior are unchanged.
+
 ## v1.1.0 — 2026-12-31
 
 ### Added

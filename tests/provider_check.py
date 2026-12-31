@@ -8,7 +8,7 @@ files={
 'android/database/Cursor.java':'package android.database;public interface Cursor {}',
 'android/database/ContentObserver.java':'package android.database;public class ContentObserver {public ContentObserver(android.os.Handler h){}public void onChange(boolean self){}public void onChange(boolean self,android.net.Uri uri){onChange(self);}}',
 'android/util/Log.java':'package android.util;public class Log {public static int e(String t,String m,Throwable e){return 0;}public static int w(String t,String m,Throwable e){return 0;}}',
-'android/os/Bundle.java':'''package android.os;import java.util.*;public class Bundle {Map<String,Object> map=new HashMap<>();public static Bundle EMPTY=new Bundle();public Bundle(){}public Bundle(Bundle b){map.putAll(b.map);}public boolean containsKey(String k){return map.containsKey(k);}public void putBoolean(String k,boolean b){map.put(k,b);}public boolean getBoolean(String k){return getBoolean(k,false);}public boolean getBoolean(String k,boolean d){return map.containsKey(k)?(Boolean)map.get(k):d;}public void putInt(String k,int n){map.put(k,n);}public int getInt(String k){return getInt(k,0);}public int getInt(String k,int d){return (Integer)map.getOrDefault(k,d);}public void putString(String k,String s){map.put(k,s);}public String getString(String k,String d){return (String)map.getOrDefault(k,d);}}''',
+'android/os/Bundle.java':'''package android.os;import java.util.*;public class Bundle {Map<String,Object> map=new HashMap<>();public static Bundle EMPTY=new Bundle();public Bundle(){}public Bundle(Bundle b){map.putAll(b.map);}public boolean containsKey(String k){return map.containsKey(k);}public Object get(String k){return map.get(k);}public void putBoolean(String k,boolean b){map.put(k,b);}public boolean getBoolean(String k){return getBoolean(k,false);}public boolean getBoolean(String k,boolean d){return map.containsKey(k)?(Boolean)map.get(k):d;}public void putInt(String k,int n){map.put(k,n);}public int getInt(String k){return getInt(k,0);}public int getInt(String k,int d){return (Integer)map.getOrDefault(k,d);}public void putString(String k,String s){map.put(k,s);}public String getString(String k,String d){return (String)map.getOrDefault(k,d);}public void putStringArray(String k,String[] v){map.put(k,v);}public String[] getStringArray(String k){return (String[])map.get(k);}}''',
 'android/os/Binder.java':'package android.os;public class Binder {public static int uid=12345;public static int getCallingUid(){return uid;}}',
 'android/os/Process.java':'package android.os;public class Process {public static int myUid(){return 12345;}}',
 'android/os/Handler.java':'package android.os;public class Handler {public Handler(Looper l){}public boolean post(Runnable r){return true;}public final java.util.List<Runnable> delayed=new java.util.ArrayList<>();public boolean rejectDelayed;public void removeCallbacks(Runnable r){delayed.removeIf(x->x==r);}public void runDelayed(){Runnable r=delayed.remove(0);r.run();}}',
@@ -26,9 +26,43 @@ files={
 'com/ltpoxcos/xp/XposedBridge.java':'package com.ltpoxcos.xp;public class XposedBridge {public static Object hookMethod(java.lang.reflect.Method m,XC_MethodHook c){return new Object();}public static void log(String message){}}',
 'com/ltpoxcos/xp/XposedHelpers.java':'package com.ltpoxcos.xp;public class XposedHelpers {public static Object callStaticMethod(Class<?> c,String n){return null;}}',
 'com/ltpoxcos/ProviderTest.java':'''package com.ltpoxcos;import android.os.*;public class ProviderTest {
-static int checks;static void yes(boolean b){checks++;if(!b)throw new AssertionError("provider "+checks);}static Bundle read(ConfigProvider p){return p.call("read",null,null);}
+static int checks;static void yes(boolean b){checks++;if(!b)throw new AssertionError("provider "+checks);}static Bundle read(ConfigProvider p){return p.call("read",null,null);}static int index(String[] a,String s){for(int i=0;i<a.length;i++)if(s.equals(a[i]))return i;return -1;}
 public static void main(String[] a)throws Exception{ConfigProvider p=new ConfigProvider();yes(p.onCreate());yes(read(p).getBoolean("refresh"));yes(!read(p).getBoolean("aod"));yes(read(p).getInt("rate")==165);
-Binder.uid=54321;try{p.call("diagnostics_read",null,null);throw new AssertionError("untrusted diagnostics read allowed");}catch(SecurityException expected){checks++;}Binder.uid=1000;Bundle diagnostics=new Bundle();diagnostics.putString("status","voteHook=true");p.call("diagnostics_write","system_server",diagnostics);Binder.uid=12345;Bundle diagnosticsRead=p.call("diagnostics_read",null,null);yes(diagnosticsRead.getString("system_server_status","").equals("voteHook=true"));yes(!diagnosticsRead.getString("system_server_at","").isEmpty());Binder.uid=54321;try{p.call("diagnostics_write","system_server",diagnostics);throw new AssertionError("untrusted diagnostics write allowed");}catch(SecurityException expected){checks++;}Binder.uid=1000;try{p.call("diagnostics_write","unknown",diagnostics);throw new AssertionError("unknown diagnostics source allowed");}catch(IllegalArgumentException expected){checks++;}Binder.uid=12345;
+Binder.uid=54321;try{p.call("diagnostics_read",null,null);throw new AssertionError("untrusted diagnostics read allowed");}catch(SecurityException expected){checks++;}Binder.uid=1000;Bundle diagnostics=new Bundle();diagnostics.putString("status","voteHook=true");p.call("diagnostics_write","system_server",diagnostics);Binder.uid=12345;Bundle diagnosticsRead=p.call("diagnostics_read",null,null);yes(diagnosticsRead.getString("system_server_status","").equals("voteHook=true"));yes(!diagnosticsRead.getString("system_server_at","").isEmpty());String[] diagnosticKeys=diagnosticsRead.getStringArray("configuration_keys"),diagnosticValues=diagnosticsRead.getStringArray("configuration_values");yes(diagnosticValues[index(diagnosticKeys,"refresh")].equals("true")&&diagnosticValues[index(diagnosticKeys,"rate")].equals("165"));yes(index(diagnosticKeys,"apps")<0&&index(diagnosticKeys,"app_profiles")<0&&index(diagnosticKeys,"shade_open")<0);
+yes(diagnosticKeys.length==diagnosticValues.length&&new java.util.HashSet<String>(java.util.Arrays.asList(diagnosticKeys)).size()==diagnosticKeys.length);
+for(String key:Config.KEYS)if(!key.equals("shade_open"))yes(index(diagnosticKeys,key)>=0);
+for(String value:diagnosticValues)yes(value!=null&&!value.equals("null"));
+int exportNotifications=p.getContext().resolver.notifications;
+int exportBootReports=BootNotification.reports;
+String exportReportAt=diagnosticsRead.getString("system_server_at","");
+p.getContext().prefs.edit().putInt("rate",90).putString("apps","com.example.private").putString("app_profiles","com.example.private=90").commit();
+diagnosticsRead=p.call("diagnostics_read",null,null);
+yes(diagnosticsRead.getStringArray("configuration_values")[index(diagnosticKeys,"rate")].equals("90"));
+yes(!java.util.Arrays.toString(diagnosticsRead.getStringArray("configuration_values")).contains("com.example.private"));
+yes(diagnosticsRead.getString("system_server_at","").equals(exportReportAt)&&p.getContext().resolver.notifications==exportNotifications&&BootNotification.reports==exportBootReports);
+p.getContext().prefs.edit().putString("rate","invalid").commit();
+diagnosticsRead=p.call("diagnostics_read",null,null);
+yes(diagnosticsRead.getStringArray("configuration_values")==null&&diagnosticsRead.getString("system_server_status","").equals("voteHook=true")&&diagnosticsRead.getString("system_server_at","").equals(exportReportAt));
+p.getContext().prefs.edit().remove("rate").remove("apps").remove("app_profiles").commit();
+yes(p.call("diagnostics_read",null,null).getStringArray("configuration_values")[index(diagnosticKeys,"rate")].equals("165"));Binder.uid=54321;try{p.call("diagnostics_write","system_server",diagnostics);throw new AssertionError("untrusted diagnostics write allowed");}catch(SecurityException expected){checks++;}Binder.uid=1000;try{p.call("diagnostics_write","unknown",diagnostics);throw new AssertionError("unknown diagnostics source allowed");}catch(IllegalArgumentException expected){checks++;}Binder.uid=12345;
+// Native tap journal: only SystemUI/system UID, fixed binary values, durable first claim.
+for(int denied:new int[]{12345,54321,10052}){
+ Binder.uid=denied;for(String op:new String[]{"read","claim","clear","disown"})try{p.call("aod_tap_override",op,null);throw new AssertionError("untrusted tap journal access");}catch(SecurityException expected){checks++;}
+}
+Binder.uid=10051;int tapNotifications=p.getContext().resolver.notifications;
+yes(p.call("aod_tap_override","read",null).getString("original",null)==null);
+Bundle tapOriginal=new Bundle();tapOriginal.putString("original","invalid");
+try{p.call("aod_tap_override","claim",tapOriginal);throw new AssertionError("invalid native value accepted");}catch(IllegalArgumentException expected){checks++;}
+tapOriginal.putString("original","1");yes(p.call("aod_tap_override","claim",tapOriginal).getBoolean("claimed"));
+tapOriginal.putString("original","0");yes(!p.call("aod_tap_override","claim",tapOriginal).getBoolean("claimed"));
+yes(p.call("aod_tap_override","read",null).getString("original",null).equals("1"));
+ConfigProvider restartedTapProvider=new ConfigProvider();restartedTapProvider.context=p.context;yes(restartedTapProvider.onCreate());
+yes(restartedTapProvider.call("aod_tap_override","read",null).getString("original",null).equals("1"));
+restartedTapProvider.call("aod_tap_override","disown",null);
+yes(p.call("aod_tap_override","read",null).getString("original",null).equals("0"));
+p.call("aod_tap_override","clear",null);
+yes(p.call("aod_tap_override","read",null).getString("original",null)==null);
+yes(tapNotifications==p.getContext().resolver.notifications);
 Binder.uid=10051;p.call("diagnostics_write","systemui",diagnostics);
 try{p.call("diagnostics_write","aod",diagnostics);throw new AssertionError("cross-source diagnostics write allowed");}catch(SecurityException expected){checks++;}
 try{p.call("diagnostics_write","system_server",diagnostics);throw new AssertionError("non-system UID can write system_server");}catch(SecurityException expected){checks++;}

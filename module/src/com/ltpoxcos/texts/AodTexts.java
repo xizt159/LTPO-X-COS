@@ -16,10 +16,11 @@ final class AodTexts {
   static final String ENABLE_DESC = "Independent of display and refresh adjustments";
   static final String SECTION_APPEARANCE = "Appearance";
   static final String HIDE_WALLPAPER_DESC = "Use a black AOD backdrop instead of the full-screen wallpaper";
-  static final String WALLPAPER_INFO = "Wallpaper-derived clock colors may remain. The lock screen wallpaper returns on wake.";
+  static final String WALLPAPER_INFO = "On supported firmware and clock styles, only translucent wallpaper colors are replaced with fixed black/white. Other colors and the lock screen wallpaper are unchanged.";
   static final String SECTION_BEHAVIOR = "Behavior";
   static final String DARK_VISIBLE_DESC = "Keep AOD visible through the low-light hiding path";
-  static final String TWO_STAGE_TAP_DESC = "Double-tap to reveal AOD, then tap once to open the lock screen. Turn off the system Double-tap to wake setting.";
+  static final String TWO_STAGE_TAP_DESC = "Double-tap to reveal AOD, then tap once to open the lock screen.";
+  static final String TWO_STAGE_TAP_INFO = "Temporarily disables native Double-tap to wake on supported firmware. The previous setting is restored when this feature is disabled, unless you changed it. If automatic management is unavailable, turn off native Double-tap to wake manually.";
   static final String BLOCK_LIFT_DESC = "Prevent motion from revealing AOD; tap gestures still work";
   static final String SHORTEN_INITIAL_DESC = "Try a shorter transition after power-button lock in partial, power-saving AOD on supported firmware.";
   static final String BRIGHTNESS_MODE_DESC = "Choose native, adaptive or constant AOD brightness";

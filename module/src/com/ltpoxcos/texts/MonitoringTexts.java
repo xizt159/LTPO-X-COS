@@ -24,7 +24,7 @@ final class MonitoringTexts {
   static final String REFRESH_FAILURE = "Could not reload diagnostics.";
   static final String REFRESH_ACCESSIBILITY = "Reload diagnostic snapshots";
   static final String EXPORT = "Export";
-  static final String EXPORT_ACCESSIBILITY = "Export full diagnostic snapshots";
+  static final String EXPORT_ACCESSIBILITY = "Reload and export full diagnostic snapshots";
   static final String NO_REPORT = "No status reported yet.";
   static final String NO_REPORT_SUFFIX = " (No report)";
   static final String RATE_UNAVAILABLE_TITLE = "Rate Status (Unavailable)";
@@ -76,6 +76,8 @@ final class MonitoringTexts {
   static final String EXPORTED_PREFIX = "Exported: ";
   static final String INSTALLED_BUILD = "Installed APK build:";
   static final String REPORTED_BUILD = "System server reported build:";
+  static final String CONFIGURATION = "Saved configuration:";
+  static final String CONFIGURATION_UNAVAILABLE = "Configuration unavailable.";
   static final String BUILD_MATCH = "matches installed APK";
   static final String BUILD_UNAVAILABLE = "unavailable";
 

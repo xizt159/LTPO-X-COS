@@ -9,8 +9,10 @@ final class AodLockTransitionPolicy {
   private static final String DISPLAY = "com.oplus.systemui.aod.display.AODDisplayUtil";
   private static final String REASON = "PROCESS_TYPE_WORKSHOP_DIMMING";
   private static final int OBSERVED_DURATION = 2200;
-  // Retain a substantial delay and all native mask callbacks. Not a complete skip.
-  private static final int SHORTER_DURATION = 1800;
+  // Device trial: first pauses measured at 596–686ms across eight captures.
+  // 1200ms leaves at least 514ms against these samples, not a worst-case bound.
+  // Keep the feature default-off and retain all native transition guards.
+  private static final int SHORTER_DURATION = 1200;
 
   private AodLockTransitionPolicy() {}
 
@@ -24,9 +26,9 @@ final class AodLockTransitionPolicy {
           @Override
           protected void beforeHookedMethod(MethodHookParam p) {
             if (!Config.snapshotReady() || !REASON.equals(p.args[1])) return;
-            if (!Config.aod("shorten_initial_aod")) {
-              return;
-            }
+            boolean shorten = Config.aod("shorten_initial_aod");
+            boolean trace = Config.on("aod") && AodLockTransitionTrace.enabled();
+            if (!shorten && !trace) return;
             // Native signature's final argument is reshowWhileDreaming, not an enable flag.
             // onDreamingStart(false) is the ordinary lock path; true skips the native client.
             if (!Boolean.FALSE.equals(p.args[2])) {
@@ -41,10 +43,12 @@ final class AodLockTransitionPolicy {
             }
             // Native client expiry resumes the paused native mask; the original wake-lock
             // duration, screen-state requests, mask timings and fingerprint gates are unchanged.
-            p.args[0] = SHORTER_DURATION;
+            if (shorten) p.args[0] = SHORTER_DURATION;
+            if (trace) AodLockTransitionTrace.begin(p.thisObject, (Integer) p.args[0]);
           }
         });
     AodPolicy.recordFeatureBinding("initial-aod", bound ? "bound:1/1" : "hook-failed");
+    if (bound) AodLockTransitionTrace.install(cl, DISPLAY);
   }
 
   private static String guardReason(Object display) {
