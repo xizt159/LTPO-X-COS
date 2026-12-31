@@ -190,14 +190,14 @@ public class AodClockLayout {public boolean mFirstShowFromSleep,mFirstShowFromHi
 files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java']=files['com/oplus/systemui/aod/aodclock/off/AodUpdateManager.java'].replace('public class AodUpdateManager{','public class AodUpdateManager{public boolean mShowClockFromAwake;public void setHideAlarm(){calls++;}')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['AppProfiles.java','Idle144Policy.java','RootFrame.java','AodAccess.java','AodTapSequence.java','AodTapPolicy.java','AodDiagnostics.java','AodLockTransitionPolicy.java','AodBackdropPolicy.java','PanoramicStatusPolicy.java','SystemVersion.java','ScopeRestart.java','AodPolicy.java','AodBrightnessPolicy.java','AodPanelLightPolicy.java','AodValues.java','AodLiftPolicy.java','NativeTables.java','AdfrVersion.java','VideoIdlePolicy.java','VideoFrameEvidence.java','NativeReservePolicy.java','AdaptivePolicy.java','AdaptiveState.java','ImeLatch.java','NativeIdlePolicy.java','AnimationPolicy.java','DiagnosticsReporter.java','RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
-actual.append(repo/"module/src/com/ltpoxcos/BatteryDisplayPolicy.java")
-actual.append(repo/"module/src/com/ltpoxcos/LockCameraPolicy.java")
-actual.append(repo/"module/src/com/ltpoxcos/DisplayRatePolicy.java")
-actual.append(repo/"module/src/com/ltpoxcos/WakeGate.java")
-actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["UnlockBoost.java","UnlockPower.java"])
-actual.append(repo/"module/src/com/ltpoxcos/VendorAppRatePolicy.java")
-actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["OpFrameRequest.java","HomeReturn.java","ShellRecents.java"])
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['config/AppProfiles.java','policies/display/Idle144Policy.java','ui/RootFrame.java','policies/aod/AodAccess.java','policies/aod/AodTapSequence.java','policies/aod/AodTapPolicy.java','diagnostics/AodDiagnostics.java','policies/aod/AodLockTransitionPolicy.java','policies/aod/AodBackdropPolicy.java','policies/aod/PanoramicStatusPolicy.java','lifecycle/SystemVersion.java','lifecycle/ScopeRestart.java','policies/aod/AodPolicy.java','policies/aod/AodBrightnessPolicy.java','policies/aod/AodPanelLightPolicy.java','policies/aod/AodValues.java','policies/aod/AodLiftPolicy.java','policies/display/NativeTables.java','policies/display/AdfrVersion.java','policies/display/VideoIdlePolicy.java','policies/display/VideoFrameEvidence.java','policies/display/NativeReservePolicy.java','policies/display/AdaptivePolicy.java','policies/display/AdaptiveState.java','policies/interaction/ImeLatch.java','policies/display/NativeIdlePolicy.java','policies/interaction/AnimationPolicy.java','diagnostics/DiagnosticsReporter.java','config/RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual.append(repo/"module/src/com/ltpoxcos/policies/display/BatteryDisplayPolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/policies/interaction/LockCameraPolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/policies/display/DisplayRatePolicy.java")
+actual.append(repo/"module/src/com/ltpoxcos/policies/interaction/WakeGate.java")
+actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["policies/interaction/UnlockBoost.java","policies/interaction/UnlockPower.java"])
+actual.append(repo/"module/src/com/ltpoxcos/policies/display/VendorAppRatePolicy.java")
+actual.extend(repo/"module/src/com/ltpoxcos"/n for n in ["policies/interaction/OpFrameRequest.java","policies/interaction/HomeReturn.java","policies/interaction/ShellRecents.java"])
 actual.append(repo/"tests/UnlockBoostTest.java")
 actual.append(repo/"tests/VideoPolicyTest.java")
 actual.append(repo/"tests/UnifiedTest.java")

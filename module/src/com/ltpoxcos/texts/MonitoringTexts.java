@@ -6,6 +6,13 @@ final class MonitoringTexts {
   static final String SYSTEM_UI = "SystemUI";
   static final String OPLUS_AOD = "OPlus AOD";
   static final String SECTION_REFRESH = "Refresh Rate";
+  static final String SECTION_STARTUP = "Startup";
+  static final String BOOT_NOTIFICATION = "Boot notification";
+  static final String BOOT_NOTIFICATION_DESC = "Show a quiet notification when LTPO-X has loaded its settings after the next reboot.";
+  static final String BOOT_CHANNEL = "Startup status";
+  static final String BOOT_NOTIFICATION_TITLE = "LTPO-X is ready";
+  static final String BOOT_NOTIFICATION_MESSAGE = "Settings loaded. Tap to open Monitoring.";
+  static final String BOOT_SETTING_FAILURE = "Could not change the boot notification setting.";
   static final String SECTION_DIAGNOSTICS = "Diagnostics";
   static final String RATE_INFO = "Reported limits, not measured panel Hz. Opening LTPO-X may change the scene.";
   static final String REFRESH = "Refresh";

@@ -43,10 +43,10 @@ files = {
         final class UiColors {int text=1,muted=2,accent=3,divider=4;}
         final class MainActivity {
             final UiColors colors=new UiColors();final Map<String,LinearLayout> groups=new LinkedHashMap<>();
-            final Resolver resolver=new Resolver();String exported;
+            final Resolver resolver=new Resolver();String exported;int startupRows;
             LinearLayout group(String name){LinearLayout g=new LinearLayout(this);groups.put(name,g);return g;}
             LinearLayout addSettingCard(LinearLayout g){LinearLayout l=new LinearLayout(this);g.addView(l);return l;}
-            int dp(int n){return n;}void refreshRateOverlayToggle(LinearLayout g){}void syncRefreshRateOverlayState(){}
+            int dp(int n){return n;}void refreshRateOverlayToggle(LinearLayout g){}void syncRefreshRateOverlayState(){}void bootNotificationToggle(LinearLayout g){startupRows++;}
             Resolver getContentResolver(){return resolver;}void exportDiagnostics(String s){exported=s;}
             String diagnosticBuildInfo(){return "version=1.1.0,buildCommit=installed";}
             static class Resolver {Bundle data=new Bundle();int reads;Bundle call(Object uri,String method,String arg,Bundle extras){reads++;return data;}}
@@ -74,6 +74,7 @@ files = {
                 snapshots.putString("system_server_at","0");
                 snapshots.putString("systemui_status","exactHooks=8/8,failures=0,lastFailure=none,features=brightness-terminal=bound:int+named-float");
                 DiagnosticsPanel panel=new DiagnosticsPanel(ui,null);panel.buildView();
+                check(ui.groups.containsKey("Startup")&&ui.startupRows==1,"Startup toggle appears once");
                 LinearLayout card=card(ui);View heading=card.children.get(0),details=card.children.get(1);
                 check(details.visibility==View.GONE,"Rate Status initially collapsed");
                 check(card.children.get(4).visibility==View.GONE && card.children.get(7).visibility==View.GONE && card.children.get(10).visibility==View.GONE,"reports initially collapsed");
@@ -100,7 +101,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/DiagnosticsPanel.java", "MonitoringSummary.java", "DiagnosticRate.java", "DiagnosticExportFormat.java", "texts/MonitoringTexts.java")]
+          ("panels/DiagnosticsPanel.java", "diagnostics/MonitoringSummary.java", "diagnostics/DiagnosticRate.java", "diagnostics/DiagnosticExportFormat.java", "texts/MonitoringTexts.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

@@ -58,6 +58,6 @@ f[prefix+'ScreenRefreshHighAppSearchAdapter.java']=f[prefix+'ScreenRefreshHighAp
 f['com/ltpoxcos/SupportedAppsTest.java']=f['com/ltpoxcos/SupportedAppsTest.java'].replace('yes(search.refreshes>0);','yes(search.refreshes>0);ScreenRefreshHighAppSearchAdapter.AlternateHolder alt=new ScreenRefreshHighAppSearchAdapter.AlternateHolder();call(search,"onBindViewHolder",new Class<?>[]{alt.getClass(),int.class},alt,0);yes(alt.mSwitch.getVisibility()==View.GONE);alt.itemView.click();yes(AlertDialog.last.choices.length==7);AlertDialog.last.select(3);yes(Config.profile(a.pkg).wire().equals("v90"));')
 for name,text in f.items():p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 out.mkdir(parents=True,exist_ok=True)
-actual=[r/'module/src/com/ltpoxcos'/n for n in ['SupportedAppsIntegration.java','AppProfiles.java']]
+actual=[r/'module/src/com/ltpoxcos'/n for n in ['integrations/SupportedAppsIntegration.java','config/AppProfiles.java']]
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',str(sdk.resolve()),'-d',str(out),*[str(p) for p in src.rglob('*.java')],*[str(p) for p in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.SupportedAppsTest'],check=True)

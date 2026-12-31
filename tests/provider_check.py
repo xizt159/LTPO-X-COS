@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess,sys
 r=Path(__file__).resolve().parents[1];out=Path(sys.argv[1]).resolve();src=out/'src';classes=out/'classes'
 files={
+'com/ltpoxcos/BootNotification.java':'package com.ltpoxcos;final class BootNotification {static int reports;static void onSystemReport(android.content.Context c,String s){reports++;}}',
 'android/net/Uri.java':'package android.net;public final class Uri {public static Uri parse(String s){return new Uri();}}',
 'android/database/Cursor.java':'package android.database;public interface Cursor {}',
 'android/database/ContentObserver.java':'package android.database;public class ContentObserver {public ContentObserver(android.os.Handler h){}public void onChange(boolean self){}public void onChange(boolean self,android.net.Uri uri){onChange(self);}}',
@@ -163,8 +164,10 @@ files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].
     'System.out.println("PASS "+checks',
     'Binder.uid=12345;ConfigProvider light=new ConfigProvider();yes(light.onCreate());yes(!read(light).getBoolean("partial_aod_light"));b=new Bundle();b.putBoolean("partial_aod_light",true);light.call("write",null,b);yes(read(light).getBoolean("partial_aod_light"));yes(read(light).getBoolean("profile_unsaved"));light.call("save_custom_profile",null,null);b.putBoolean("partial_aod_light",false);light.call("write",null,b);yes(read(light).getBoolean("profile_unsaved"));light.call("load_custom_profile",null,null);yes(read(light).getBoolean("partial_aod_light"));yes(!read(light).getBoolean("profile_unsaved"));System.out.println("PASS "+checks',
 )
+files['com/ltpoxcos/ProviderTest.java']=files['com/ltpoxcos/ProviderTest.java'].replace(
+    'System.out.println("PASS "+checks', 'int bootReports=BootNotification.reports;Bundle bootReport=new Bundle();bootReport.putString("status","ready");Binder.uid=54321;try{p.call("diagnostics_write","system_server",bootReport);throw new AssertionError("untrusted boot report");}catch(SecurityException expected){checks++;}yes(BootNotification.reports==bootReports);Binder.uid=1000;p.call("diagnostics_write","systemui",bootReport);yes(BootNotification.reports==bootReports);p.call("diagnostics_write","system_server",bootReport);yes(BootNotification.reports==bootReports+1);System.out.println("PASS "+checks')
 for name,body in files.items():f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(body,encoding='utf-8')
 classes.mkdir(parents=True,exist_ok=True)
-subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/Config.java'),str(r/'module/src/com/ltpoxcos/AodBrightnessSettings.java'),str(r/'module/src/com/ltpoxcos/texts/AodTexts.java'),str(r/'module/src/com/ltpoxcos/ProfilePresets.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/BatteryDisplayPolicy.java'),str(r/'tests/ProfileSettingsTest.java')],check=True)
+subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(classes),*[str(f) for f in src.rglob('*.java')],str(r/'module/src/com/ltpoxcos/config/Config.java'),str(r/'module/src/com/ltpoxcos/config/AodBrightnessSettings.java'),str(r/'module/src/com/ltpoxcos/texts/AodTexts.java'),str(r/'module/src/com/ltpoxcos/config/ProfilePresets.java'),str(r/'module/src/com/ltpoxcos/ConfigProvider.java'),str(r/'module/src/com/ltpoxcos/config/AppProfiles.java'),str(r/'module/src/com/ltpoxcos/policies/display/BatteryDisplayPolicy.java'),str(r/'tests/ProfileSettingsTest.java')],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.ProviderTest'],check=True)
 subprocess.run(['java','-cp',str(classes),'com.ltpoxcos.ProfileSettingsTest'],check=True)

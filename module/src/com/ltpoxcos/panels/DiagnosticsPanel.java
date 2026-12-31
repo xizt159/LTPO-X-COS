@@ -53,6 +53,7 @@ final class DiagnosticsPanel {
     LinearLayout overlayCard = ui.group(MonitoringTexts.SECTION_REFRESH);
     ui.refreshRateOverlayToggle(overlayCard);
     ui.syncRefreshRateOverlayState();
+    ui.bootNotificationToggle(ui.group(MonitoringTexts.SECTION_STARTUP));
 
     LinearLayout sections = ui.addSettingCard(ui.group(MonitoringTexts.SECTION_DIAGNOSTICS));
     rateHeading = ScreenLayout.cardHeading(ui, "", accent);

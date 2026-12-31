@@ -136,7 +136,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/ProfilesPanel.java", "AodBrightnessSettings.java", "SliderSteps.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java", "texts/ProfileTexts.java")]
+          ("panels/ProfilesPanel.java", "config/AodBrightnessSettings.java", "ui/SliderSteps.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java", "texts/ProfileTexts.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

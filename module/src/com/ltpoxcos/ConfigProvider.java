@@ -459,6 +459,7 @@ public final class ConfigProvider extends ContentProvider {
               .putString(key + "_at", Long.toString(System.currentTimeMillis()))
               .commit();
       if (!saved) throw new IllegalStateException("Cannot save diagnostic status");
+      if ("system_server".equals(arg)) BootNotification.onSystemReport(getContext(), status);
       return Bundle.EMPTY;
     }
     if ("shade_read".equals(method)) {

@@ -66,6 +66,8 @@ AOD has an independent master switch and supports the following controls where a
 
 Use **Show refresh rate** to toggle Android’s refresh-rate overlay (requires root). In the **Diagnostics** card, view rate limits, active policies, hook status and loaded build information without root. Use **Refresh** to reload stored reports or **Export** to save a timestamped TXT file. The interface supports Material You colors on Android 12 and newer.
 
+**Startup → Boot notification** in Monitoring is off by default and independent of profiles. Enable it and allow app notifications to receive a quiet, dismissible message on the next boot once the system-server adapter reports that settings have loaded. Tap it to open Monitoring.
+
 ## Installation
 
 1. Remove any older `com.refresh165` installation (settings do not migrate).
@@ -103,6 +105,10 @@ When reporting an issue, include the device model, complete firmware version, mo
 - **Public release:** Update `version.properties` and the matching changelog heading, commit to the default branch and run **Build and publish release APK**, or push the matching version tag.
 
 Updates require a compatible version code and the same signing key. Only build trusted code with release signing secrets.
+
+### Source layout
+
+Java files are grouped beneath `module/src/com/ltpoxcos/` into `policies/{display,aod,interaction}`, `config`, `diagnostics`, `lifecycle`, `integrations`, `ui`, and the existing `components`, `panels`, `texts` and `xp` folders. Physical moves intentionally preserve the Java package and Xposed/manifest class identities.
 
 ## Credits and license
 

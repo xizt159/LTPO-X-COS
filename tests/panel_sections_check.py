@@ -321,7 +321,7 @@ for name, contents in files.items():
     path.write_text(contents, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 base = repo / "module/src/com/ltpoxcos"
-actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java", "AodBrightnessSettings.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java")]
+actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "ui/SliderSteps.java", "config/AodBrightnessSettings.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java")]
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")), *(str(path) for path in actual)],

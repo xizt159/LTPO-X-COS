@@ -42,6 +42,6 @@ public class WidgetsTest {
 }
 for name,text in f.items():p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 out.mkdir(parents=True,exist_ok=True)
-actual=[r/'module/src/com/ltpoxcos'/name for name in ['MenuIndicator.java','ToolbarIcon.java']]
+actual=[r/'module/src/com/ltpoxcos'/name for name in ['ui/MenuIndicator.java','ui/ToolbarIcon.java']]
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',str(sdk.resolve()),'-d',str(out),*[str(p) for p in src.rglob('*.java')],*[str(p) for p in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.WidgetsTest'],check=True)

@@ -5,6 +5,9 @@
     android:versionName="1.1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <queries>
         <package android:name="com.android.systemui" />
         <package android:name="com.oplus.aod" />
@@ -44,6 +47,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/notification_shade_service" />
         </service>
+        <receiver android:name="com.ltpoxcos.BootNotificationReceiver" android:exported="false" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="com.ltpoxcos.ConfigProvider"
             android:authorities="com.ltpoxcos.config"

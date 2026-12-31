@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
   }
 
   private static final int EXPORT_DIAGNOSTICS = 7041;
+  private static final int BOOT_NOTIFICATION_PERMISSION = 7042;
 
   private String pendingDiagnosticsExport;
 
@@ -350,9 +351,21 @@ public final class MainActivity extends Activity {
     profiles = new ProfilesPanel(this);
     if (b != null) {
       tab = b.getInt("tab");
+    } else if (BootNotification.OPEN_MONITORING.equals(getIntent().getAction())) {
+      tab = 2;
     }
     detectRefreshRates();
     render();
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    if (BootNotification.OPEN_MONITORING.equals(intent.getAction()) && tab != 2) {
+      tab = 2;
+      render();
+    }
   }
 
   @Override
@@ -818,6 +831,37 @@ public final class MainActivity extends Activity {
     for (int rate : available) {
       hz[index] = rate;
       index++;
+    }
+  }
+
+  void bootNotificationToggle(LinearLayout group) {
+    Switch toggle = new Switch(this);
+    toggle.setContentDescription(MonitoringTexts.BOOT_NOTIFICATION);
+    toggle.setChecked(BootNotification.enabled(this));
+    toggle.setOnCheckedChangeListener((button, enabled) -> {
+      if (!BootNotification.setEnabled(this, enabled)) {
+        Toast.makeText(this, MonitoringTexts.BOOT_SETTING_FAILURE, Toast.LENGTH_SHORT).show();
+        renderPreservingScroll();
+        return;
+      }
+      if (enabled && Build.VERSION.SDK_INT >= 33
+          && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+              != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS},
+            BOOT_NOTIFICATION_PERMISSION);
+      }
+    });
+    FeatureRow.addToggle(this, group, MonitoringTexts.BOOT_NOTIFICATION,
+        MonitoringTexts.BOOT_NOTIFICATION_DESC, null, toggle);
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+    super.onRequestPermissionsResult(request, permissions, grants);
+    if (request == BOOT_NOTIFICATION_PERMISSION
+        && (grants.length == 0 || grants[0] != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+      BootNotification.setEnabled(this, false);
+      if (tab == 2) renderPreservingScroll();
     }
   }
 
