@@ -5,6 +5,8 @@ import android.content.Context;
 import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -21,11 +23,13 @@ public final class ConfigSyncTest {
     volatile boolean open;
     volatile boolean block;
     volatile boolean fail;
+    volatile boolean failRegistration;
     volatile boolean calledWithConfigLock;
     ContentObserver observer;
 
     @Override
     public void registerContentObserver(Uri uri, boolean descendants, ContentObserver next) {
+      if (failRegistration) throw new IllegalStateException("observer unavailable");
       observer = next;
     }
 
@@ -174,14 +178,51 @@ public final class ConfigSyncTest {
     if (older.isAlive() || newer.isAlive() || failure.get() != null || Config.rate() != 120)
       throw new AssertionError("newer configuration was lost", failure.get());
     if (fullChanges.get() != 2) throw new AssertionError("full changes were not delivered");
+    Field handlerField = Config.class.getDeclaredField("handler");
+    handlerField.setAccessible(true);
+    Handler handler = (Handler) handlerField.get(null);
     resolver.fail = true;
     resolver.observer.onChange(false, Config.SHADE_URI);
     if (loadFailures.get() != 1
         || !Config.on("shade_open")
         || !Config.loadStatus().contains("fault:IllegalStateException"))
       throw new AssertionError("shade load failure was not reported");
+    if (handler.delayed.size() != 1) throw new AssertionError("missing recovery retry");
+    resolver.observer.onChange(false, Config.URI); // another failure must reuse the queued retry
+    if (handler.delayed.size() != 1) throw new AssertionError("duplicate retry");
     resolver.fail = false;
     resolver.observer.onChange(false, Config.URI);
+    if (!handler.delayed.isEmpty() || !Config.loadStatus().contains("retryCancels:1"))
+      throw new AssertionError("successful recovery did not cancel the pending retry");
+    // A real retry still runs and succeeds when no other notification arrives.
+    resolver.fail = true;
+    resolver.observer.onChange(false, Config.URI);
+    resolver.fail = false;
+    handler.runDelayed();
+    if (!handler.delayed.isEmpty() || !Config.loadStatus().contains("retryRuns:1"))
+      throw new AssertionError("scheduled recovery failed");
+    // Rejected Handler posts never leave the retry latch permanently set.
+    resolver.fail = true;
+    handler.rejectDelayed = true;
+    resolver.observer.onChange(false, Config.URI);
+    if (!handler.delayed.isEmpty()) throw new AssertionError("mock post did not reject");
+    resolver.observer.onChange(false, Config.URI);
+    if (handler.delayed.size() != 1) throw new AssertionError("retry wedged after rejected post");
+    resolver.fail = false;
+    handler.runDelayed();
+    // A successful explicit reload cannot replace lost registration: retry it.
+    Field registered = Config.class.getDeclaredField("observerRegistered");
+    registered.setAccessible(true);
+    registered.setBoolean(null, false);
+    resolver.failRegistration = true;
+    Config.initForSystemServer(context);
+    if (handler.delayed.size() != 1) throw new AssertionError("registration retry missing");
+    Config.reload();
+    if (handler.delayed.size() != 1) throw new AssertionError("reload cancelled registration retry");
+    resolver.failRegistration = false;
+    handler.runDelayed();
+    if (!registered.getBoolean(null) || !handler.delayed.isEmpty())
+      throw new AssertionError("observer registration did not recover");
     if (!Config.loadStatus().contains("fault:none"))
       throw new AssertionError("configuration did not recover");
     int previousChanges = fullChanges.get();
@@ -191,6 +232,6 @@ public final class ConfigSyncTest {
       throw new AssertionError("reapply did not reload and notify configuration listeners");
     if (resolver.calledWithConfigLock || listenerHeldConfigLock.get())
       throw new AssertionError("provider or listener ran under the configuration monitor");
-    System.out.println("PASS serialized configuration loads and isolated shade updates");
+    System.out.println("PASS serialized configuration loads, isolated shade updates and cancellable recovery retries");
   }
 }

@@ -32,14 +32,20 @@ public final class MainActivity extends Activity {
   private AodPanel aod;
   private DiagnosticsPanel diagnostics;
   private ProfilesPanel profiles;
-  private Switch refreshRateOverlaySwitch;
-  private boolean refreshRateOverlayUpdating;
-  private boolean refreshRateOverlaySyncing;
-  private boolean refreshRateOverlayStateLoading;
-  private boolean refreshRateOverlayStateRead;
-  private boolean refreshRateOverlayStateKnown;
-  private boolean refreshRateOverlayEnabled;
-  private boolean refreshRateOverlayRequested;
+  private FeatureToggle refreshRateOverlaySwitch;
+  private ProgressBar refreshRateOverlayPending;
+  private FeatureToggle bootNotificationSwitch;
+  private final FeatureToggle.Cooldowns toggleCooldowns = new FeatureToggle.Cooldowns();
+  private final OverlaySwitchState overlayState = new OverlaySwitchState();
+  private final OverlaySwitchState.Presentation overlayPresentation =
+      new OverlaySwitchState.Presentation();
+  private boolean activityStarted;
+  private final Runnable overlayReveal = () -> {
+    FeatureToggle toggle = refreshRateOverlaySwitch;
+    if (activityStarted && toggle != null && !isFinishing() && !isDestroyed())
+      updateOverlaySwitch(toggle);
+  };
+  private boolean bootNotificationPermissionPending;
   private Runnable pendingToggleRefresh;
   private static final String SUPPORTED_APPS_FRAGMENT =
       "com.oplus.settings.feature.display.refreshhigh.ScreenRefreshHighAppNewFragment";
@@ -49,14 +55,31 @@ public final class MainActivity extends Activity {
       "com.android.settings/com.oplus.settings.OplusSubSettings";
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    activityStarted = true;
+  }
+
+  @Override
+  protected void onStop() {
+    activityStarted = false;
+    cancelOverlayReveal();
+    finishOverlayFade();
+    // A real departure may allow the native Developer options to change the overlay.
+    // The notification permission dialog cannot change that setting.
+    if (!bootNotificationPermissionPending) overlayState.invalidate();
+    super.onStop();
+  }
+
+  @Override
   protected void onResume() {
     super.onResume();
     if (colors != null && !colors.samePalette(UiColors.from(this))) {
       recreate();
       return;
     }
-    refreshRateOverlayStateRead = false;
     syncRefreshRateOverlayState();
+    syncBootNotificationState();
     if (state != null) {
       boolean refreshWasEnabled = on("refresh");
       load();
@@ -73,6 +96,7 @@ public final class MainActivity extends Activity {
   }
 
   private static final int EXPORT_DIAGNOSTICS = 7041;
+  private static final int BOOT_NOTIFICATION_PERMISSION = 7042;
 
   private String pendingDiagnosticsExport;
 
@@ -84,7 +108,7 @@ public final class MainActivity extends Activity {
     intent.putExtra(Intent.EXTRA_TITLE, "LTPO-X-diagnostics-" +
         new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date()) + ".txt");
     try { startActivityForResult(intent, EXPORT_DIAGNOSTICS); }
-    catch (RuntimeException e) { Toast.makeText(this, "File picker unavailable", Toast.LENGTH_SHORT).show(); }
+    catch (RuntimeException e) { Toast.makeText(this, MonitoringTexts.PICKER_FAILURE, Toast.LENGTH_SHORT).show(); }
   }
 
   @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -98,8 +122,9 @@ public final class MainActivity extends Activity {
       boolean success = false;
       try {
         if (snapshot == null) throw new IOException("No diagnostic snapshot");
-        String report = "LTPO-X " + version() + "\n" + Build.MODEL + "\n" + Build.DISPLAY
-            + "\n" + systemVersion() + "\n" + new Date() + "\n" + snapshot;
+        String report = "LTPO-X\n" + Build.MODEL + "\n" + Build.DISPLAY
+            + "\n" + systemVersion() + "\n" + MonitoringTexts.EXPORTED_PREFIX
+            + DiagnosticExportFormat.timestamp(System.currentTimeMillis()) + "\n" + snapshot;
         try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
           if (out == null) throw new IOException("Cannot open destination");
           out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -107,8 +132,23 @@ public final class MainActivity extends Activity {
         success = true;
       } catch (Exception ignored) {}
       final boolean saved = success;
-      runOnUiThread(() -> Toast.makeText(this, saved ? "Diagnostics exported" : "Could not export diagnostics", Toast.LENGTH_SHORT).show());
+      runOnUiThread(() -> Toast.makeText(this, saved ? MonitoringTexts.EXPORT_SUCCESS : MonitoringTexts.EXPORT_FAILURE, Toast.LENGTH_SHORT).show());
     }, "LTPO-DiagnosticsExport").start();
+  }
+
+  String diagnosticBuildInfo() {
+    try {
+      return (String) Class.forName("com.ltpoxcos.GeneratedBuildInfo", false,
+          MainActivity.class.getClassLoader()).getField("VALUE").get(null);
+    } catch (ReflectiveOperationException error) {
+      try {
+        android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+        return "version=" + info.versionName + ",versionCode=" + info.getLongVersionCode()
+            + ",buildMetadata=unavailable";
+      } catch (Exception unavailable) {
+        return "buildMetadata=unavailable";
+      }
+    }
   }
 
   private String version() {
@@ -244,13 +284,13 @@ public final class MainActivity extends Activity {
                   + title
                   + " directly; opened Display settings instead.\n\n"
                   + failure)
-          .setPositiveButton("OK", null)
+          .setPositiveButton(CommonTexts.OK, null)
           .show();
     } catch (ActivityNotFoundException e) {
       new AlertDialog.Builder(this)
           .setTitle(title)
           .setMessage("Could not open Display settings.\n\n" + e.getMessage())
-          .setPositiveButton("OK", null)
+          .setPositiveButton(CommonTexts.OK, null)
           .show();
     }
   }
@@ -303,14 +343,14 @@ public final class MainActivity extends Activity {
                                                       + " Restart the processes manually or reboot."
                                                   : "Restart request failed or timed out. Restart"
                                                       + " the processes manually or reboot.")
-                                  .setPositiveButton("OK", null)
+                                  .setPositiveButton(CommonTexts.OK, null)
                                   .show();
                             });
                       },
                       "RestartScopes")
                   .start();
             })
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(CommonTexts.CANCEL, null)
         .show();
   }
 
@@ -334,9 +374,21 @@ public final class MainActivity extends Activity {
     profiles = new ProfilesPanel(this);
     if (b != null) {
       tab = b.getInt("tab");
+    } else if (BootNotification.OPEN_MONITORING.equals(getIntent().getAction())) {
+      tab = 2;
     }
     detectRefreshRates();
     render();
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    if (BootNotification.OPEN_MONITORING.equals(intent.getAction()) && tab != 2) {
+      tab = 2;
+      render();
+    }
   }
 
   @Override
@@ -370,7 +422,7 @@ public final class MainActivity extends Activity {
   private void applyPreset(String preset) {
     if ("custom".equals(preset)) {
       if (!state.getBoolean("custom_profile_saved", false)) {
-        Toast.makeText(this, "Save a Custom profile first.", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, ProfileTexts.SAVE_FIRST, Toast.LENGTH_LONG).show();
         return;
       }
       state =
@@ -397,11 +449,10 @@ public final class MainActivity extends Activity {
       return;
     }
     new AlertDialog.Builder(this)
-        .setTitle("Unsaved changes")
-        .setMessage("Applying another profile will replace your unsaved edits."
-            + " Your saved Custom profile will remain unchanged.")
-        .setPositiveButton("Apply Profile", (dialog, which) -> applyPreset(preset))
-        .setNegativeButton("Cancel", null)
+        .setTitle(ProfileTexts.UNSAVED)
+        .setMessage(ProfileTexts.CONFIRM_REPLACE)
+        .setPositiveButton(ProfileTexts.APPLY_PROFILE, (dialog, which) -> applyPreset(preset))
+        .setNegativeButton(CommonTexts.CANCEL, null)
         .show();
   }
 
@@ -412,7 +463,7 @@ public final class MainActivity extends Activity {
   void saveCurrentProfile() {
     state = getContentResolver().call(Config.URI, "save_custom_profile", null, null);
     if (state == null) throw new IllegalStateException("Could not save custom profile");
-    Toast.makeText(this, "Custom profile saved.", Toast.LENGTH_SHORT).show();
+    Toast.makeText(this, ProfileTexts.SAVED, Toast.LENGTH_SHORT).show();
     renderPreservingScroll();
   }
 
@@ -424,11 +475,11 @@ public final class MainActivity extends Activity {
     try {
       Config.requestReapply(this);
       requested = true;
-      Toast.makeText(this, "Reapply requested; the resulting rate is not verified.", Toast.LENGTH_LONG)
+      Toast.makeText(this, ProfileTexts.REAPPLY_SUCCESS, Toast.LENGTH_LONG)
           .show();
     } catch (RuntimeException error) {
       android.util.Log.e("LTPO-X-COS", "Unable to request settings reapply", error);
-      Toast.makeText(this, "Could not request settings reapply.", Toast.LENGTH_LONG).show();
+      Toast.makeText(this, ProfileTexts.REAPPLY_FAILURE, Toast.LENGTH_LONG).show();
     } finally {
       REAPPLY_COOLDOWN.finish(SystemClock.elapsedRealtime(), requested);
       updateReapplyButton();
@@ -477,7 +528,8 @@ public final class MainActivity extends Activity {
 
   private void render() {
     cancelPendingToggleRefresh();
-    refreshRateOverlaySwitch = null;
+    clearOverlayPresentation();
+    bootNotificationSwitch = null;
     profiles.clear();
     profileDot = null;
     profileTab = null;
@@ -566,9 +618,9 @@ public final class MainActivity extends Activity {
       item.setBackground(ripple(Color.TRANSPARENT, 18));
       item.setSelected(tab == i);
       item.setContentDescription(
-          (i == 0 ? "Display and Brightness" : i == 1 ? "Always-on Display"
-              : i == 2 ? "Monitoring" : "Profile")
-              + (tab == i ? ", selected" : ""));
+          (i == 0 ? DisplayTexts.TAB_ACCESSIBILITY : i == 1 ? AodTexts.TAB_ACCESSIBILITY
+              : i == 2 ? MonitoringTexts.TAB : ProfileTexts.SECTION_PROFILE)
+              + (tab == i ? CommonTexts.SELECTED_SUFFIX : ""));
       ImageView icon = new ImageView(this);
       icon.setImageDrawable(new NavigationIcon(i, tab == i ? colors.onAccent : muted));
       icon.setPadding(dp(16), dp(4), dp(16), dp(4));
@@ -586,7 +638,7 @@ public final class MainActivity extends Activity {
         iconFrame.addView(profileDot, dotParams);
       }
       TextView label =
-          text(i == 0 ? "Display" : i == 1 ? "AOD" : i == 2 ? "Monitoring" : "Profile", 12,
+          text(i == 0 ? DisplayTexts.TAB : i == 1 ? AodTexts.TAB : i == 2 ? MonitoringTexts.TAB : ProfileTexts.SECTION_PROFILE, 12,
               tab == i ? ink : muted);
       label.setGravity(Gravity.CENTER);
       label.setSingleLine(true);
@@ -611,7 +663,7 @@ public final class MainActivity extends Activity {
     boolean unsaved = hasUnsavedProfileChanges();
     profileDot.setVisibility(unsaved ? View.VISIBLE : View.INVISIBLE);
     profileTab.setContentDescription(
-        "Profile" + (tab == 3 ? ", selected" : "") + (unsaved ? ", unsaved changes" : ""));
+        ProfileTexts.SECTION_PROFILE + (tab == 3 ? CommonTexts.SELECTED_SUFFIX : "") + (unsaved ? ProfileTexts.UNSAVED_SUFFIX : ""));
   }
 
   private void renderContent() {
@@ -620,7 +672,8 @@ public final class MainActivity extends Activity {
     body = nextBody;
     if (reapplyButton != null) reapplyButton.removeCallbacks(reapplyReady);
     reapplyButton = null;
-    refreshRateOverlaySwitch = null;
+    clearOverlayPresentation();
+    bootNotificationSwitch = null;
     profiles.clear();
     lastSettingGroup = null;
     lastSettingCard = null;
@@ -705,17 +758,18 @@ public final class MainActivity extends Activity {
 
   void toggle(LinearLayout group, String key, String title, String summary, String master,
       String requirement) {
-    Switch sw = new Switch(this);
+    FeatureToggle sw = new FeatureToggle(this, toggleCooldowns, key);
     sw.setContentDescription(title);
-    sw.setChecked(on(key));
-    sw.setEnabled(master == null || on(master));
-    sw.setOnCheckedChangeListener(
-        (button, value) -> {
+    sw.showChecked(on(key));
+    boolean available = master == null || on(master);
+    sw.setAvailable(available);
+    sw.onUserChange(
+        value -> {
           save(key, value);
           if ("refresh".equals(key) || "aod".equals(key)) scheduleToggleRefresh();
         });
     LinearLayout row = FeatureRow.addToggle(this, group, title, summary, requirement, sw);
-    if (!sw.isEnabled()) row.setAlpha(0.45f);
+    if (!available) row.setAlpha(0.45f);
   }
 
   void action(
@@ -746,7 +800,7 @@ public final class MainActivity extends Activity {
   void displayRate(
       LinearLayout group, String key, String title, String summary, String requirement) {
     int current = state.getInt(key, 0);
-    String currentLabel = current == 0 ? "Automatic" : current + " Hz";
+    String currentLabel = current == 0 ? CommonTexts.AUTOMATIC : current + " Hz";
     action(
         group,
         title + ": " + currentLabel,
@@ -758,26 +812,24 @@ public final class MainActivity extends Activity {
 
   void animationRate(LinearLayout group) {
     int current = state.getInt("animation_rate", 90);
-    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    String currentLabel = current == 0 ? CommonTexts.OFF : current + " Hz";
     action(
         group,
-        "Animation rate: " + currentLabel,
-        "Off leaves supported launcher and transition animations to native policy. Otherwise sets"
-            + " their ceiling; surface, app, Battery Saver, and thermal limits still apply.",
+        DisplayTexts.ANIMATION + ": " + currentLabel,
+        DisplayTexts.ANIMATION_DESC,
         true,
-        () -> RateChoiceDialog.showBoost(this, "animation_rate", "Animation rate", current));
+        () -> RateChoiceDialog.showBoost(this, "animation_rate", DisplayTexts.ANIMATION, current));
   }
 
   void unlockRate(LinearLayout group) {
     int current = state.getInt("unlock_rate", 165);
-    String currentLabel = current == 0 ? "Off" : current + " Hz";
+    String currentLabel = current == 0 ? CommonTexts.OFF : current + " Hz";
     action(
         group,
-        "Unlock boost: " + currentLabel,
-        "Temporary refresh-rate and performance boost after unlock. Off disables both;"
-            + " Battery Saver and thermal limits still apply.",
+        DisplayTexts.UNLOCK + ": " + currentLabel,
+        DisplayTexts.UNLOCK_DESC,
         true,
-        () -> RateChoiceDialog.showBoost(this, "unlock_rate", "Unlock boost", current));
+        () -> RateChoiceDialog.showBoost(this, "unlock_rate", DisplayTexts.UNLOCK, current));
   }
 
   private void selectDisplayRate(String key, String title) {
@@ -788,7 +840,7 @@ public final class MainActivity extends Activity {
     try {
       startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
     } catch (ActivityNotFoundException error) {
-      Toast.makeText(this, "Accessibility settings are unavailable.", Toast.LENGTH_LONG).show();
+      Toast.makeText(this, DisplayTexts.ACCESSIBILITY_UNAVAILABLE, Toast.LENGTH_LONG).show();
     }
   }
 
@@ -808,68 +860,171 @@ public final class MainActivity extends Activity {
     }
   }
 
+  void bootNotificationToggle(LinearLayout group) {
+    FeatureToggle toggle = new FeatureToggle(this, toggleCooldowns, "boot_notification");
+    bootNotificationSwitch = toggle;
+    toggle.setContentDescription(MonitoringTexts.BOOT_NOTIFICATION);
+    toggle.showChecked(!bootNotificationPermissionPending && BootNotification.reconcileEnabled(this));
+    toggle.setAvailable(!bootNotificationPermissionPending);
+    toggle.onUserChange(enabled -> {
+      if (enabled && !BootNotification.notificationsAllowed(this)) {
+        // Do not save an enabled preference until notifications are actually permitted.
+        syncBootNotificationState();
+        if (Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          bootNotificationPermissionPending = true;
+          toggle.setAvailable(false);
+          requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS},
+              BOOT_NOTIFICATION_PERMISSION);
+        } else {
+          showBootNotificationPermissionInfo();
+        }
+        return;
+      }
+      if (!BootNotification.setEnabled(this, enabled))
+        Toast.makeText(this, MonitoringTexts.BOOT_SETTING_FAILURE, Toast.LENGTH_SHORT).show();
+      syncBootNotificationState();
+    });
+    FeatureRow.addToggle(this, group, MonitoringTexts.BOOT_NOTIFICATION,
+        MonitoringTexts.BOOT_NOTIFICATION_DESC, CommonTexts.NOTIFICATIONS, toggle);
+  }
+
+  private void syncBootNotificationState() {
+    if (bootNotificationPermissionPending) return;
+    boolean enabled = BootNotification.reconcileEnabled(this);
+    FeatureToggle toggle = bootNotificationSwitch;
+    if (toggle == null) return;
+    toggle.showChecked(enabled);
+    toggle.setAvailable(true);
+  }
+
+  private void showBootNotificationPermissionInfo() {
+    if (isFinishing() || isDestroyed()) return;
+    new AlertDialog.Builder(this)
+        .setTitle(MonitoringTexts.BOOT_NOTIFICATION)
+        .setMessage(MonitoringTexts.BOOT_PERMISSION_INFO)
+        .setNegativeButton(CommonTexts.CANCEL, null)
+        .setPositiveButton(MonitoringTexts.BOOT_PERMISSION_SETTINGS, (dialog, which) -> {
+          try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+          } catch (RuntimeException unavailable) {
+            Toast.makeText(this, MonitoringTexts.BOOT_PERMISSION_SETTINGS_FAILURE, Toast.LENGTH_SHORT).show();
+          }
+        })
+        .show();
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+    super.onRequestPermissionsResult(request, permissions, grants);
+    if (request != BOOT_NOTIFICATION_PERMISSION) return;
+    bootNotificationPermissionPending = false;
+    if (grants.length > 0 && grants[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        && BootNotification.notificationsAllowed(this)) {
+      if (!BootNotification.setEnabled(this, true))
+        Toast.makeText(this, MonitoringTexts.BOOT_SETTING_FAILURE, Toast.LENGTH_SHORT).show();
+    } else {
+      BootNotification.setEnabled(this, false);
+      showBootNotificationPermissionInfo();
+    }
+    syncBootNotificationState();
+  }
+
   void refreshRateOverlayToggle(LinearLayout group) {
-    Switch overlay = new Switch(this);
+    FeatureToggle overlay = new FeatureToggle(this, toggleCooldowns, "refresh_rate_overlay");
     refreshRateOverlaySwitch = overlay;
-    overlay.setContentDescription("Show refresh rate");
-    overlay.setChecked(
-        refreshRateOverlayUpdating ? refreshRateOverlayRequested : refreshRateOverlayEnabled);
-    overlay.setEnabled(
-        refreshRateOverlayStateRead && !refreshRateOverlayUpdating && !refreshRateOverlayStateLoading);
-    overlay.setOnCheckedChangeListener(
-        (button, enabled) -> {
-          if (!refreshRateOverlaySyncing) setRefreshRateOverlay(overlay, enabled);
+    ProgressBar pending = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+    refreshRateOverlayPending = pending;
+    pending.setContentDescription(MonitoringTexts.READ_OVERLAY);
+    pending.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
+    overlay.setContentDescription(MonitoringTexts.SHOW_RATE);
+    updateOverlaySwitch(overlay);
+    overlay.onUserChange(
+        enabled -> {
+          if (overlayState.interactive())
+            setRefreshRateOverlay(overlay, enabled);
         });
-    FeatureRow.addToggle(this, group, "Show refresh rate",
-        "Green indicator in the top-left corner.", "ROOT", overlay);
+    FeatureRow.addToggle(this, group, MonitoringTexts.SHOW_RATE,
+        MonitoringTexts.SHOW_RATE_DESC, CommonTexts.ROOT, overlay, pending);
+  }
+
+  private void cancelOverlayReveal() {
+    if (refreshRateOverlayPending != null)
+      refreshRateOverlayPending.removeCallbacks(overlayReveal);
+  }
+
+  private void finishOverlayFade() {
+    if (refreshRateOverlaySwitch != null && refreshRateOverlayPending != null)
+      refreshRateOverlaySwitch.finishReveal(refreshRateOverlayPending);
+  }
+
+  private void clearOverlayPresentation() {
+    cancelOverlayReveal();
+    finishOverlayFade();
+    overlayPresentation.reset();
+    refreshRateOverlaySwitch = null;
+    refreshRateOverlayPending = null;
+  }
+
+  @Override
+  protected void onDestroy() {
+    clearOverlayPresentation();
+    super.onDestroy();
+  }
+
+  private void updateOverlaySwitch(FeatureToggle toggle) {
+    cancelOverlayReveal();
+    long remaining = overlayPresentation.remaining(overlayState.visible(), SystemClock.uptimeMillis());
+    boolean visible = remaining == 0;
+    boolean interactive = visible && overlayState.interactive();
+    // Resolve checked state and enabled styling before making the real control visible.
+    // Avoid reapplying identical state (and its drawable animations) on ordinary resumes.
+    toggle.showChecked(overlayState.checked());
+    toggle.setAvailable(interactive);
+    if (!visible || toggle.getVisibility() != View.VISIBLE || !toggle.isAttachedToWindow())
+      toggle.jumpDrawablesToCurrentState();
+    if (refreshRateOverlayPending != null) {
+      toggle.showResolved(visible, refreshRateOverlayPending, activityStarted);
+      if (remaining > 0 && activityStarted)
+        refreshRateOverlayPending.postDelayed(overlayReveal, remaining);
+    }
   }
 
   void syncRefreshRateOverlayState() {
-    Switch toggle = refreshRateOverlaySwitch;
-    if (toggle == null || refreshRateOverlayUpdating || refreshRateOverlayStateLoading) return;
-    if (refreshRateOverlayStateRead) {
-      refreshRateOverlaySyncing = true;
-      if (refreshRateOverlayStateKnown) toggle.setChecked(refreshRateOverlayEnabled);
-      refreshRateOverlaySyncing = false;
-      toggle.setEnabled(true);
-      return;
-    }
-    refreshRateOverlayStateLoading = true;
-    toggle.setEnabled(false);
+    FeatureToggle toggle = refreshRateOverlaySwitch;
+    if (toggle == null || isFinishing() || isDestroyed()) return;
+    updateOverlaySwitch(toggle);
+    if (!overlayState.needsRead()) return;
+    long ticket = overlayState.beginRead();
+    updateOverlaySwitch(toggle);
     new Thread(
             () -> {
-              boolean enabled = false;
+              Boolean actual = null;
               String failure = null;
               try {
-                enabled = RefreshRateOverlay.isEnabled();
+                actual = RefreshRateOverlay.isEnabled();
               } catch (Exception e) {
                 failure = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
               }
-              final boolean actual = enabled;
+              final Boolean enabled = actual;
               final String error = failure;
               runOnUiThread(
                   () -> {
-                    refreshRateOverlayStateLoading = false;
-                    refreshRateOverlayStateRead = true;
-                    if (error == null) {
-                      refreshRateOverlayStateKnown = true;
-                      refreshRateOverlayEnabled = actual;
+                    boolean currentResult = overlayState.finishRead(ticket, enabled);
+                    FeatureToggle current = refreshRateOverlaySwitch;
+                    if (isFinishing() || isDestroyed() || current == null) return;
+                    if (!currentResult) {
+                      if (activityStarted) syncRefreshRateOverlayState();
+                      return;
                     }
-                    Switch current = refreshRateOverlaySwitch;
-                    if (isFinishing() || current == null) return;
-                    refreshRateOverlaySyncing = true;
-                    if (refreshRateOverlayStateKnown)
-                      current.setChecked(refreshRateOverlayEnabled);
-                    refreshRateOverlaySyncing = false;
-                    current.setEnabled(true);
-                    if (error != null) {
+                    updateOverlaySwitch(current);
+                    if (error != null && activityStarted) {
                       new AlertDialog.Builder(this)
-                          .setTitle("Show refresh rate")
-                          .setMessage(
-                              "Could not read the refresh-rate overlay state. Grant root access,"
-                                  + " then try again.\n\n"
-                                  + error)
-                          .setPositiveButton("OK", null)
+                          .setTitle(MonitoringTexts.SHOW_RATE)
+                          .setMessage(MonitoringTexts.OVERLAY_READ_FAILURE + error)
+                          .setPositiveButton(CommonTexts.OK, null)
                           .show();
                     }
                   });
@@ -878,11 +1033,10 @@ public final class MainActivity extends Activity {
         .start();
   }
 
-  private void setRefreshRateOverlay(Switch toggle, boolean enabled) {
-    if (refreshRateOverlayUpdating) return;
-    refreshRateOverlayUpdating = true;
-    refreshRateOverlayRequested = enabled;
-    toggle.setEnabled(false);
+  private void setRefreshRateOverlay(FeatureToggle toggle, boolean enabled) {
+    if (!overlayState.interactive()) return;
+    long ticket = overlayState.beginWrite(enabled);
+    toggle.setAvailable(false);
     new Thread(
             () -> {
               String failure = null;
@@ -894,26 +1048,19 @@ public final class MainActivity extends Activity {
               final String error = failure;
               runOnUiThread(
                   () -> {
-                    refreshRateOverlayUpdating = false;
-                    refreshRateOverlayStateRead = true;
-                    if (error == null) {
-                      refreshRateOverlayStateKnown = true;
-                      refreshRateOverlayEnabled = enabled;
+                    boolean currentResult = overlayState.finishWrite(ticket, error == null);
+                    FeatureToggle current = refreshRateOverlaySwitch;
+                    if (isFinishing() || isDestroyed() || current == null) return;
+                    if (!currentResult) {
+                      if (activityStarted) syncRefreshRateOverlayState();
+                      return;
                     }
-                    Switch current = refreshRateOverlaySwitch;
-                    if (isFinishing() || current == null) return;
-                    refreshRateOverlaySyncing = true;
-                    current.setChecked(refreshRateOverlayEnabled);
-                    refreshRateOverlaySyncing = false;
-                    current.setEnabled(true);
-                    if (error != null) {
+                    updateOverlaySwitch(current);
+                    if (error != null && activityStarted) {
                       new AlertDialog.Builder(this)
-                          .setTitle("Show refresh rate")
-                          .setMessage(
-                              "Could not change the setting. Make sure root access is granted, then"
-                                  + " try again.\n\n"
-                                  + error)
-                          .setPositiveButton("OK", null)
+                          .setTitle(MonitoringTexts.SHOW_RATE)
+                          .setMessage(MonitoringTexts.OVERLAY_WRITE_FAILURE + error)
+                          .setPositiveButton(CommonTexts.OK, null)
                           .show();
                     }
                   });

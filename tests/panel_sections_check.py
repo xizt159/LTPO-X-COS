@@ -13,6 +13,7 @@ files = {
         import java.util.HashMap;
         public final class Bundle {
             private final HashMap<String, Object> values = new HashMap<>();
+            public boolean containsKey(String k) { return values.containsKey(k); }
             public void putInt(String k, int v) { values.put(k, v); }
             public int getInt(String k, int def) { return (int) values.getOrDefault(k, def); }
             public void putString(String k, String v) { values.put(k, v); }
@@ -40,6 +41,7 @@ files = {
             public String text;
             public TextView(String text) { this.text = text; }
             public void setText(String value) { text = value; }
+            public void setTextColor(int color) {}
             public void setPadding(int l, int t, int r, int b) {}
         }
     """,
@@ -49,6 +51,7 @@ files = {
             public String title;
             public int max, progress;
             public boolean enabled;
+            public void setContentDescription(CharSequence title) { this.title = title.toString(); }
             private OnSeekBarChangeListener listener;
             public SeekBar(Object context) {}
             public void setPadding(int l, int t, int r, int b) {}
@@ -79,6 +82,17 @@ files = {
             static void showDefault(MainActivity ui, int current, int[] rates) { ui.last = "default"; }
         }
     """,
+    "com/ltpoxcos/ChoiceDialog.java": """
+        package com.ltpoxcos;
+        final class ChoiceDialog {
+            static java.util.function.IntConsumer listener;
+            static int selected;
+            static void show(MainActivity ui, String title, String[] choices, int current, java.util.function.IntConsumer callback) {
+                if (!title.equals("Brightness mode") || choices.length != 3) throw new AssertionError("mode choices");
+                selected = current; listener = callback;
+            }
+        }
+    """,
     "com/ltpoxcos/MainActivity.java": """
         package com.ltpoxcos;
         import android.os.Bundle;
@@ -92,8 +106,11 @@ files = {
             final Map<String, List<String>> controls = new LinkedHashMap<>();
             final Map<String, String> masters = new LinkedHashMap<>();
             final Map<String, String> badges = new LinkedHashMap<>();
+            final Map<String, String> summaries = new LinkedHashMap<>();
+            final Map<String, String> titles = new LinkedHashMap<>();
             final Map<String, Runnable> actions = new LinkedHashMap<>();
             String last, infoOwner;
+            int compatibilityInfoCount;
             Bundle written;
             int writes;
             boolean on(String key) { return state.getBoolean(key); }
@@ -114,6 +131,8 @@ files = {
             void toggle(LinearLayout g, String key, String title, String summary, String master, String badge) {
                 if (masters.containsKey(key)) throw new AssertionError("Duplicate toggle " + key);
                 masters.put(key, master);
+                summaries.put(key, summary);
+                titles.put(key, title);
                 if (badge != null) badges.put(key, badge);
                 record(g, key);
             }
@@ -126,6 +145,11 @@ files = {
                 record(g, title);
             }
             void info(LinearLayout g, String message) {
+                if ("Compatibility".equals(g.name)) {
+                    if (!controls.get(g.name).isEmpty())
+                        throw new AssertionError("Section-wide Compatibility note must precede controls");
+                    compatibilityInfoCount++;
+                }
                 if (message.startsWith("Switch only after static content") && !"gate144".equals(infoOwner))
                     throw new AssertionError("Experimental note detached");
             }
@@ -175,6 +199,7 @@ files = {
                 master(off, "refresh");
                 off.actions.get("Open display settings").run();
                 check("settings".equals(off.last));
+                check("ROOT".equals(off.badges.get("Open display settings")));
 
                 MainActivity display = new MainActivity();
                 display.state.putBoolean("refresh", true);
@@ -192,6 +217,8 @@ files = {
                         "disable_ltpo", "ime", "video", "battery_saver_cap");
                 check("EXPERIMENTAL".equals(display.badges.get("gate144")));
                 check("ACCESSIBILITY".equals(display.badges.get("Notification shade fallback")));
+                check("ROOT".equals(display.badges.get("Open display settings")));
+                check("ROOT".equals(display.badges.get("Supported apps")));
                 display.actions.get("Default maximum: 165 Hz").run();
                 check("default".equals(display.last));
                 display.actions.get("Supported apps").run();
@@ -199,6 +226,9 @@ files = {
                 display.actions.get("Notification shade fallback").run();
                 check("accessibility".equals(display.last));
                 check(display.writes == 0);
+                check(DisplayTexts.LOW_LIGHT.equals(display.titles.get("low_light")));
+                check(DisplayTexts.KEYBOARD.equals(display.titles.get("ime")));
+                check(DisplayTexts.VIDEO.equals(display.titles.get("video")));
 
                 MainActivity disabledAod = new MainActivity();
                 disabledAod.state.putBoolean("refresh", true);
@@ -208,29 +238,81 @@ files = {
 
                 MainActivity aod = new MainActivity();
                 aod.state.putBoolean("aod", true);
+                aod.state.putBoolean("partial_aod_light", true);
                 new AodPanel(aod).buildView();
-                groups(aod, "Always-On Display", "Appearance", "Behavior", "Brightness");
-                controls(aod, "Appearance", "panoramic", "battery_only", "hide_wallpaper");
-                controls(aod, "Behavior", "all_day", "dark_visible", "block_tap", "block_lift");
-                controls(aod, "Brightness", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness");
-                master(aod, "aod", "panoramic", "battery_only", "hide_wallpaper", "all_day", "dark_visible",
-                        "block_tap", "block_lift", "fixed_brightness", "initial_dark", "initial_bright", "running_brightness");
+                groups(aod, "Always-On Display", "Appearance", "Behavior", "Compatibility");
+                controls(aod, "Appearance", "hide_wallpaper", "Brightness mode: System default");
+                check(AodTexts.ENABLE.equals(aod.titles.get("aod")));
+                controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
+                controls(aod, "Compatibility", "panoramic", "all_day");
+                check(aod.compatibilityInfoCount == 1);
+                check("EXPERIMENTAL".equals(aod.badges.get("panoramic")));
+                check("EXPERIMENTAL".equals(aod.badges.get("all_day")));
+                master(aod, "aod", "panoramic", "hide_wallpaper", "all_day", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
+                check(!aod.badges.containsKey("partial_aod_light"));
+                check(aod.state.getBoolean("partial_aod_light"));
+                check(!aod.summaries.get("shorten_initial_aod").contains("OnePlus"));
+                check("EXPERIMENTAL".equals(aod.badges.get("shorten_initial_aod")));
+                check(aod.groups.get("Appearance").children.isEmpty() && aod.writes == 0);
+                aod.actions.get("Brightness mode: System default").run();
+                check(ChoiceDialog.selected == 0);
+                ChoiceDialog.listener.accept(0);
+                check(aod.writes == 0);
+                ChoiceDialog.listener.accept(1);
+                check(aod.written.getInt(AodBrightnessSettings.MODE, -1) == 1 && aod.writes == 1);
+                check(!aod.written.containsKey("partial_aod_light"));
+
+                MainActivity adaptive = new MainActivity();
+                adaptive.state.putBoolean("aod", true);
+                adaptive.state.putInt(AodBrightnessSettings.MODE, 1);
+                adaptive.state.putInt("multiplier", 170);
+                adaptive.state.putInt("dark", 80);
+                new AodPanel(adaptive).buildView();
+                groups(adaptive, "Always-On Display", "Appearance", "Behavior", "Compatibility");
+                controls(adaptive, "Appearance", "hide_wallpaper", "Brightness mode: Adaptive", "partial_aod_light");
+                check("EXPERIMENTAL".equals(adaptive.badges.get("partial_aod_light")));
+                check(!adaptive.summaries.get("partial_aod_light").contains("OnePlus"));
+                check("aod".equals(adaptive.masters.get("partial_aod_light")));
                 List<SeekBar> sliders = new ArrayList<>();
-                for (Object card : aod.groups.get("Brightness").children)
+                for (Object card : adaptive.groups.get("Appearance").children)
                     for (Object child : ((LinearLayout) card).children)
                         if (child instanceof SeekBar) sliders.add((SeekBar) child);
-                check(sliders.size() == 4 && aod.writes == 0);
-                String[] names = {"Fixed brightness level", "Dark brightness level",
-                        "Light brightness level", "Brightness multiplier"};
-                String[] keys = {"fixed", "dark", "bright", "multiplier"};
-                for (int i = 0; i < sliders.size(); i++) {
-                    SeekBar slider = sliders.get(i);
-                    check(slider.enabled && names[i].equals(slider.title) && slider.progress > 0);
-                    slider.slide(0);
-                    check(aod.written.getInt(keys[i], -1) == (i == 3 ? 25 : 8));
-                    check("custom".equals(aod.written.getString("preset")));
-                    check(aod.writes == i + 1);
-                }
+                check(sliders.size() == 3 && adaptive.writes == 0);
+                SeekBar running = sliders.get(0), dark = sliders.get(1), bright = sliders.get(2);
+                check(running.enabled && running.title.equals("Running brightness: 100%"));
+                check(dark.progress == 0 && bright.progress == 0);
+                int neutral = running.progress;
+                running.slide(0);
+                check(adaptive.written.getInt("multiplier", -1) == 25 && adaptive.written.getBoolean("running_brightness"));
+                running.slide(neutral);
+                check(!adaptive.written.getBoolean("running_brightness") && adaptive.written.getInt("multiplier", -1) == 100);
+                dark.slide(1);
+                check(adaptive.written.getInt("dark", -1) == 8 && adaptive.written.getBoolean("initial_dark"));
+                dark.slide(0);
+                check(!adaptive.written.getBoolean("initial_dark") && adaptive.written.getInt("dark", -1) == -1);
+                bright.slide(1);
+                check(adaptive.written.getInt("bright", -1) == 8 && adaptive.written.getBoolean("initial_bright"));
+                check(adaptive.written.getInt(AodBrightnessSettings.MODE, -1) == 1);
+                check("custom".equals(adaptive.written.getString("preset")));
+
+                MainActivity fixed = new MainActivity();
+                fixed.state.putBoolean("aod", true);
+                fixed.state.putBoolean("fixed_brightness", true);
+                fixed.state.putInt("fixed", 255);
+                new AodPanel(fixed).buildView();
+                groups(fixed, "Always-On Display", "Appearance", "Behavior", "Compatibility");
+                controls(fixed, "Appearance", "hide_wallpaper", "Brightness mode: Fixed", "partial_aod_light");
+                check("EXPERIMENTAL".equals(fixed.badges.get("partial_aod_light")));
+                check("aod".equals(fixed.masters.get("partial_aod_light")));
+                check(!fixed.summaries.get("partial_aod_light").contains("OnePlus"));
+                sliders.clear();
+                for (Object card : fixed.groups.get("Appearance").children)
+                    for (Object child : ((LinearLayout) card).children)
+                        if (child instanceof SeekBar) sliders.add((SeekBar) child);
+                check(sliders.size() == 1 && fixed.writes == 0);
+                check(sliders.get(0).title.equals("Fixed brightness: 318.75% (255)"));
+                sliders.get(0).slide(0);
+                check(fixed.written.getInt("fixed", -1) == 8 && fixed.written.getInt(AodBrightnessSettings.MODE, -1) == 2);
                 System.out.println("PASS " + checks + " Display/AOD grouping, master switches, badges, routes and slider checks");
             }
         }
@@ -242,7 +324,7 @@ for name, contents in files.items():
     path.write_text(contents, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 base = repo / "module/src/com/ltpoxcos"
-actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "SliderSteps.java")]
+actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "ui/SliderSteps.java", "config/AodBrightnessSettings.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java")]
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")), *(str(path) for path in actual)],

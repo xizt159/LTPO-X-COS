@@ -85,7 +85,7 @@ classes.mkdir(parents=True, exist_ok=True)
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")),
-     str(root / "module" / "src" / "com" / "ltpoxcos" / "UiColors.java")],
+     str(root / "module" / "src" / "com" / "ltpoxcos" / "ui/UiColors.java")],
     check=True,
 )
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.UiColorsTest"], check=True)

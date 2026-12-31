@@ -8,6 +8,12 @@ public class SliderStepsTest {
   }
 
   public static void main(String[] args) {
+    check(SliderSteps.aodLabel("multiplier", 25).equals("25%"));
+    check(SliderSteps.aodLabel("multiplier", 100).equals("100%"));
+    check(SliderSteps.aodLabel("dark", 0).equals("Auto"));
+    check(SliderSteps.aodLabel("bright", 0).equals("Auto"));
+    check(SliderSteps.aodLabel("fixed", 80).equals("100% (80)"));
+    check(SliderSteps.aodLabel("dark", 96).equals("120% (96)"));
     check(SliderSteps.brightnessLabel(80).equals("100% (80)"));
     check(SliderSteps.brightnessLabel(160).equals("200% (160)"));
     check(SliderSteps.brightnessLabel(240).equals("300% (240)"));

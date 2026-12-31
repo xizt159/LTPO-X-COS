@@ -2,6 +2,7 @@ from pathlib import Path
 import subprocess,sys,os
 r=Path(__file__).resolve().parents[1];base=Path(sys.argv[1]).resolve();src=base/'src';out=base/'classes';sdk=Path(os.environ.get('ANDROID_JAR',str(r.parent/'sdk/platform/android-34/android.jar')))
 f={
+'android/graphics/PixelFormat.java':'package android.graphics;public class PixelFormat {public static final int TRANSLUCENT=-3;}',
 'android/content/Context.java':'''package android.content;public class Context {public static final int RECEIVER_EXPORTED=2;public static Intent sticky;public static BroadcastReceiver receiver;public android.content.res.Resources getResources(){return new android.content.res.Resources();}public Intent registerReceiver(BroadcastReceiver r,IntentFilter f,int flags){receiver=r;return sticky;}}''',
 'android/content/Intent.java':'''package android.content;import java.util.*;public class Intent {public static final String ACTION_BATTERY_CHANGED="battery",ACTION_SCREEN_ON="on",ACTION_SCREEN_OFF="off";String action;Map<String,Integer> data=new HashMap<>();public Intent(String a){action=a;}public String getAction(){return action;}public Intent putExtra(String k,int v){data.put(k,v);return this;}public int getIntExtra(String k,int d){return data.getOrDefault(k,d);}}''',
 'android/content/IntentFilter.java':'package android.content;public class IntentFilter {public IntentFilter(String s){}public void addAction(String s){}}',
@@ -35,18 +36,12 @@ public class WidgetsTest {
  public static class Preference {public Drawable mJumpRes;public int changes;public void setJump(Drawable d){mJumpRes=d;changes++;}}
  public static void main(String[] args)throws Exception{
   Context c=new Context();Preference pref=new Preference();ToolbarIcon old=new ToolbarIcon(0);pref.mJumpRes=old;MenuIndicator.apply(pref,c);yes(pref.mJumpRes!=old);yes(pref.changes==1);yes(pref.mJumpRes.getIntrinsicWidth()==60);MenuIndicator.apply(pref,c);yes(pref.changes==1);Canvas canvas=new Canvas();pref.mJumpRes.draw(canvas);yes(canvas.paths==1);MenuIndicator.restore(pref);yes(pref.mJumpRes==old);MenuIndicator.restore(pref);yes(pref.changes==2);ToolbarIcon icon=new ToolbarIcon(0);icon.draw(canvas);yes(canvas.arcs==2&&canvas.paths==2);
-  for(boolean on:new boolean[]{false,true})for(boolean asleep:new boolean[]{false,true})for(int showing:new int[]{-1,0,1})for(int level:new int[]{-1,0,54,100,101})yes(AodBatteryPolicy.visible(on,asleep,showing,level)==(on&&asleep&&showing==1&&level>=0&&level<=100));
-  Context.sticky=new Intent(Intent.ACTION_BATTERY_CHANGED).putExtra("level",72).putExtra("scale",100);AodBatteryPolicy.install(WidgetsTest.class.getClassLoader());yes("battery-label=bound:1/1".equals(AodPolicy.binding));FrameLayout root=new FrameLayout(c);java.lang.reflect.Method attach=AodBatteryPolicy.class.getDeclaredMethod("attach",FrameLayout.class);attach.setAccessible(true);attach.invoke(null,root);yes(root.children.size()==1);TextView label=(TextView)root.children.get(0);yes(label.getVisibility()==View.GONE);attach.invoke(null,root);yes(root.children.size()==1);
-  Config.enabled=true;AodAccess.asleep=true;AodAccess.showing=1;root.getViewTreeObserver().draw();yes(label.getVisibility()==View.VISIBLE&&label.getText().equals("72%"));yes(!label.onTouchEvent(new MotionEvent()));
-  Context.receiver.onReceive(c,new Intent(Intent.ACTION_BATTERY_CHANGED).putExtra("level",37).putExtra("scale",50));yes(label.getText().equals("74%"));AodAccess.asleep=false;root.getViewTreeObserver().draw();yes(label.getVisibility()==View.GONE);
-  AodAccess.asleep=true;AodAccess.showing=0;root.getViewTreeObserver().draw();yes(label.getVisibility()==View.GONE);AodAccess.showing=-1;root.getViewTreeObserver().draw();yes(label.getVisibility()==View.GONE);AodAccess.showing=1;Config.enabled=false;Config.listeners.get(0).run();yes(label.getVisibility()==View.GONE);
-  Config.enabled=true;Context.receiver.onReceive(c,new Intent(Intent.ACTION_BATTERY_CHANGED).putExtra("level",101).putExtra("scale",100));yes(label.getVisibility()==View.GONE);
-  System.out.println("PASS "+checks+" real battery label lifecycle/visibility/updates/touch and native jump-slot restoration assertions");
+  System.out.println("PASS "+checks+" native jump-slot restoration and toolbar icon assertions");
  }
 }'''
 }
 for name,text in f.items():p=src/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf-8')
 out.mkdir(parents=True,exist_ok=True)
-actual=[r/'module/src/com/ltpoxcos'/name for name in ['AodBatteryPolicy.java','MenuIndicator.java','ToolbarIcon.java']]
+actual=[r/'module/src/com/ltpoxcos'/name for name in ['ui/MenuIndicator.java','ui/ToolbarIcon.java']]
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',str(sdk.resolve()),'-d',str(out),*[str(p) for p in src.rglob('*.java')],*[str(p) for p in actual]],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.WidgetsTest'],check=True)

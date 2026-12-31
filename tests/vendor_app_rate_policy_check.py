@@ -159,8 +159,8 @@ subprocess.run(
         "-d",
         str(classes),
         *(str(path) for path in src.rglob("*.java")),
-        str(repo / "module/src/com/ltpoxcos/AppProfiles.java"),
-        str(repo / "module/src/com/ltpoxcos/VendorAppRatePolicy.java"),
+        str(repo / "module/src/com/ltpoxcos/config/AppProfiles.java"),
+        str(repo / "module/src/com/ltpoxcos/policies/display/VendorAppRatePolicy.java"),
     ],
     check=True,
 )

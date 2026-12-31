@@ -11,24 +11,29 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
 
     sources = [
-        root / "module/src/com/ltpoxcos/RateProfile.java",
-        root / "module/src/com/ltpoxcos/LockCameraPolicy.java",
-        root / "module/src/com/ltpoxcos/DisplayRatePolicy.java",
-        root / "module/src/com/ltpoxcos/WakeGate.java",
-        root / "module/src/com/ltpoxcos/AdaptiveState.java",
-        root / "module/src/com/ltpoxcos/ImeLatch.java",
-        root / "module/src/com/ltpoxcos/ReapplyCooldown.java",
-        root / "module/src/com/ltpoxcos/RefreshRateOverlay.java",
-        root / "module/src/com/ltpoxcos/SliderSteps.java",
-        root / "module/src/com/ltpoxcos/ScopeRestart.java",
-        root / "module/src/com/ltpoxcos/DiagnosticRate.java",
+        root / "module/src/com/ltpoxcos/config/RateProfile.java",
+        root / "module/src/com/ltpoxcos/policies/interaction/LockCameraPolicy.java",
+        root / "module/src/com/ltpoxcos/policies/display/DisplayRatePolicy.java",
+        root / "module/src/com/ltpoxcos/policies/interaction/WakeGate.java",
+        root / "module/src/com/ltpoxcos/policies/display/AdaptiveState.java",
+        root / "module/src/com/ltpoxcos/policies/interaction/ImeLatch.java",
+        root / "module/src/com/ltpoxcos/lifecycle/ReapplyCooldown.java",
+        root / "module/src/com/ltpoxcos/ui/RefreshRateOverlay.java",
+        root / "module/src/com/ltpoxcos/ui/OverlaySwitchState.java",
+        root / "module/src/com/ltpoxcos/ui/SliderSteps.java",
+        root / "module/src/com/ltpoxcos/lifecycle/ScopeRestart.java",
+        root / "module/src/com/ltpoxcos/diagnostics/DiagnosticRate.java",
         root / "tests/PolicyTest.java",
-        root / "module/src/com/ltpoxcos/DiagnosticExportFormat.java",
+        root / "module/src/com/ltpoxcos/diagnostics/DiagnosticExportFormat.java",
         root / "tests/DiagnosticExportFormatTest.java",
         root / "tests/RefreshRateOverlayTest.java",
         root / "tests/SliderStepsTest.java",
         root / "tests/ScopeRestartTest.java",
         root / "tests/DiagnosticsRateTest.java",
+        root / "module/src/com/ltpoxcos/diagnostics/MonitoringSummary.java",
+        root / "module/src/com/ltpoxcos/texts/MonitoringTexts.java",
+        root / "module/src/com/ltpoxcos/texts/CommonTexts.java",
+        root / "tests/MonitoringSummaryTest.java",
     ]
     subprocess.run(
         [
@@ -60,6 +65,7 @@ def main():
         check=True,
     )
     subprocess.run(["java", "-cp", str(output), "com.ltpoxcos.DiagnosticExportFormatTest"], check=True)
+    subprocess.run(["java", "-cp", str(output), "com.ltpoxcos.MonitoringSummaryTest"], check=True)
     shell = shutil.which("sh")
     if not shell and sys.platform == "win32" and shutil.which("git"):
         git_exec_path = Path(subprocess.check_output(
@@ -88,6 +94,24 @@ def main():
     )
     subprocess.run(
         [sys.executable, str(root / "tests" / "panel_sections_check.py"), str(output / "panel-sections")],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "feature_toggle_check.py"), str(output / "feature-toggle")],
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "monitoring_panel_check.py"), str(output / "monitoring-panel")],
+        check=True,
+    )
+
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "profile_panel_check.py"), str(output / "profile-panel")],
+        check=True,
+    )
+
+    subprocess.run(
+        [sys.executable, str(root / "tests" / "boot_notification_check.py"), str(output / "boot-notification")],
         check=True,
     )
 

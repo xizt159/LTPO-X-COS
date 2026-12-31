@@ -32,16 +32,17 @@ final class Config {
     "hide_wallpaper",
     "block_lift",
     "fixed_brightness",
-    "battery_only",
     "app_policies",
     "refresh_cap",
     "battery_saver_cap",
     "lock_camera_120",
-    "shade_open"
+    "shade_open",
+    "shorten_initial_aod",
+    "partial_aod_light"
   };
   static final boolean[] DEFAULTS = {
     true, true, true, true, true, true, true, false, false, false, false, true, true, true,
-    true, false, false, false, false, false, false, false, true, false, true, true, false
+    true, false, false, false, false, false, false, true, false, true, true, false, false, false
   };
   // Bundle.getBoolean evaluates its default argument even for a saved value.
   // Index the existing defaults once to avoid scanning KEYS on hot hook paths.
@@ -60,6 +61,16 @@ final class Config {
   private static volatile String loadFault = "not-loaded";
   private static volatile String attachHookBinding = "not-installed";
   private static boolean retryPending;
+  private static volatile long retryPosts, retryCancels, retryRuns;
+  // Stable identity lets a successful provider read remove an obsolete retry.
+  private static final Runnable RETRY_LOAD = () -> {
+    synchronized (Config.class) {
+      if (!retryPending) return;
+      retryPending = false;
+      retryRuns++;
+    }
+    registerAndLoad();
+  };
 
   static String debugStatus() {
     AppProfiles.Rule r = currentProfile();
@@ -84,7 +95,8 @@ final class Config {
   static boolean snapshotReady() { return successfulLoads > 0; }
 
   static String loadStatus() {
-    return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault;
+    return "loads:" + successfulLoads + ",failures:" + failedLoads + ",fault:" + loadFault
+        + ",retryPosts:" + retryPosts + ",retryCancels:" + retryCancels + ",retryRuns:" + retryRuns;
   }
 
   static String loadFault() {
@@ -115,7 +127,17 @@ final class Config {
   }
 
   static boolean aod(String key) {
-    return on("aod") && on(key);
+    Bundle snapshot = values;
+    if (!snapshot.getBoolean("aod", defaultOn("aod"))) return false;
+    switch (key) {
+      case "fixed_brightness":
+      case "running_brightness":
+      case "initial_dark":
+      case "initial_bright":
+        return AodBrightnessSettings.enabled(snapshot, key);
+      default:
+        return snapshot.getBoolean(key, defaultOn(key));
+    }
   }
 
   private static volatile String foreground = "";
@@ -317,6 +339,12 @@ final class Config {
           previewProfiles(next);
           successfulLoads++;
           loadFault = "none";
+          // A manual read may succeed before observer registration; keep its retry in that case.
+          if (observerRegistered && retryPending) {
+            handler.removeCallbacks(RETRY_LOAD);
+            retryPending = false;
+            retryCancels++;
+          }
         }
       }
       notifyListeners(listeners);
@@ -366,15 +394,9 @@ final class Config {
       loadFault = error.getClass().getSimpleName();
       // A provider unavailable during early boot must not leave system_server on defaults forever.
       if (handler != null && !retryPending) {
-        retryPending = true;
-        handler.postDelayed(
-            () -> {
-              synchronized (Config.class) {
-                retryPending = false;
-              }
-              registerAndLoad();
-            },
+        retryPending = handler.postDelayed(RETRY_LOAD,
             Math.min(30000L, 1000L << Math.min(5, failedLoads)));
+        if (retryPending) retryPosts++;
       }
     }
     android.util.Log.w("LTPO-X-COS", "Configuration load failed", error);

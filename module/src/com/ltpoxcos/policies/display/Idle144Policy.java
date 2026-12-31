@@ -16,6 +16,7 @@ final class Idle144Policy {
   private static final long FAILURE_BACKOFF_MS = 1000, MAX_FAILURE_BACKOFF_MS = 30000;
   private static final AtomicLong GEN = new AtomicLong();
   private static final AtomicBoolean INTERACTION_CHECK_PENDING = new AtomicBoolean();
+  private static final AtomicBoolean SCHEDULE_CHECK_POSTED = new AtomicBoolean();
   private static final Runnable SAMPLE_TASK = Idle144Policy::sample;
   private static final Runnable INTERACTION_CHECK = Idle144Policy::afterInteractionQuiet;
   private static volatile long interactionAt = SystemClock.elapsedRealtime();
@@ -24,7 +25,7 @@ final class Idle144Policy {
   private static volatile int pid;
   private static Handler io, main;
   private static Runnable changed;
-  private static boolean pending;
+  private static volatile boolean pending;
   private static RootFrame previous;
   private static volatile long samples, parsed, nextSampleDelayMs;
   private static volatile int failureStreak;
@@ -64,8 +65,9 @@ final class Idle144Policy {
     Handler h = io;
     if (enabled
         && h != null
-        && INTERACTION_CHECK_PENDING.compareAndSet(false, true))
-      h.postDelayed(INTERACTION_CHECK, IDLE_CONFIRM_MS);
+        && INTERACTION_CHECK_PENDING.compareAndSet(false, true)
+        && !h.postDelayed(INTERACTION_CHECK, IDLE_CONFIRM_MS))
+      INTERACTION_CHECK_PENDING.set(false);
   }
 
   static void scene(String name, int process, boolean fullTask, boolean on) {
@@ -78,7 +80,7 @@ final class Idle144Policy {
             && process > 0
             && !name.isEmpty();
     if (enabled == allow && pid == process && pkg.equals(name)) {
-      if (allow && io != null) io.post(Idle144Policy::schedule);
+      if (allow) ensureSample();
       return;
     }
     pkg = name;
@@ -110,8 +112,17 @@ final class Idle144Policy {
     return Math.max(FIRST_SAMPLE_MS, IDLE_CONFIRM_MS - quiet);
   }
 
-  private static void schedule() {
+  private static final Runnable SCHEDULE_CHECK = () -> {
+    SCHEDULE_CHECK_POSTED.set(false);
     schedule(FIRST_SAMPLE_MS);
+  };
+
+  private static void ensureSample() {
+    Handler h = io;
+    // The IO worker owns the actual sample/deadline. An unchanged scene
+    // needs no additional worker message while a sample is already queued.
+    if (h == null || pending || !SCHEDULE_CHECK_POSTED.compareAndSet(false, true)) return;
+    if (!h.post(SCHEDULE_CHECK)) SCHEDULE_CHECK_POSTED.set(false);
   }
 
   private static void schedule(long delayMs) {
@@ -119,7 +130,10 @@ final class Idle144Policy {
     if (h != null && !pending && enabled) {
       pending = true;
       nextSampleDelayMs = delayMs;
-      h.postDelayed(SAMPLE_TASK, delayMs);
+      if (!h.postDelayed(SAMPLE_TASK, delayMs)) {
+        pending = false;
+        nextSampleDelayMs = 0;
+      }
     }
   }
 
@@ -140,7 +154,8 @@ final class Idle144Policy {
     if (VideoIdlePolicy.pointerHeld() || quiet < IDLE_CONFIRM_MS) {
       long delay =
           VideoIdlePolicy.pointerHeld() ? IDLE_CONFIRM_MS : IDLE_CONFIRM_MS - quiet;
-      h.postDelayed(INTERACTION_CHECK, Math.max(1, delay));
+      if (!h.postDelayed(INTERACTION_CHECK, Math.max(1, delay)))
+        INTERACTION_CHECK_PENDING.set(false);
       return;
     }
     INTERACTION_CHECK_PENDING.set(false);

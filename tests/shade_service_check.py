@@ -137,7 +137,7 @@ subprocess.run(
     [
         "javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
         *(str(path) for path in src.rglob("*.java")),
-        str(repo / "module" / "src" / "com" / "ltpoxcos" / "DisplayRatePolicy.java"),
+        str(repo / "module" / "src" / "com" / "ltpoxcos" / "policies/display/DisplayRatePolicy.java"),
         str(repo / "module" / "src" / "com" / "ltpoxcos" / "NotificationShadeService.java"),
         str(repo / "tests" / "NotificationShadeServiceTest.java"),
     ],

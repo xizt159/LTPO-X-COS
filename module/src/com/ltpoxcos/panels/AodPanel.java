@@ -14,114 +14,106 @@ final class AodPanel {
   }
 
   void buildView() {
-    LinearLayout l = ui.group("Always-On Display");
-    ui.toggle(l, "aod", "Enable AOD features", "Independent of display and refresh adjustments", null);
+    LinearLayout l = ui.group(AodTexts.SECTION_MASTER);
+    ui.toggle(l, "aod", AodTexts.ENABLE, AodTexts.ENABLE_DESC, null);
     if (ui.on("aod")) {
-      l = ui.group("Appearance");
-      ui.toggle(l, "panoramic", "Full-screen AOD", "Enable supported panoramic AOD paths", "aod");
-      ui.toggle(
-          l,
-          "battery_only",
-          "Battery percentage only on AOD",
-          "Show only the percentage instead of the status bar; lock screen stays unchanged",
-          "aod");
+      l = ui.group(AodTexts.SECTION_APPEARANCE);
       ui.toggle(
           l,
           "hide_wallpaper",
-          "Hide AOD wallpaper",
-          "Black backdrop in all AOD modes; switch off to restore native behavior",
+          AodTexts.HIDE_WALLPAPER,
+          AodTexts.HIDE_WALLPAPER_DESC,
           "aod");
       ui.info(
           l,
-          "Full-screen keeps its design with a black backdrop like Partial, in every display mode."
-              + " The lock screen wallpaper returns on wake.");
-      l = ui.group("Behavior");
-      ui.toggle(
-          l,
-          "all_day",
-          "All-day display",
-          "Expose the all-day panoramic option in system settings",
-          "aod");
+          AodTexts.WALLPAPER_INFO);
+      int mode = AodBrightnessSettings.mode(ui.state);
+      ui.action(l, AodTexts.BRIGHTNESS_MODE + ": " + AodBrightnessSettings.label(mode),
+          AodTexts.BRIGHTNESS_MODE_DESC, true,
+          () -> ChoiceDialog.show(ui, AodTexts.BRIGHTNESS_MODE,
+              new String[] {AodTexts.MODE_SYSTEM, AodTexts.MODE_ADAPTIVE, AodTexts.MODE_FIXED}, mode, selected -> {
+                if (selected != mode) ui.write(AodBrightnessSettings.select(selected));
+              }));
+      if (mode == AodBrightnessSettings.FIXED) {
+        ui.info(l, AodTexts.FIXED_INFO);
+        slider(l, "fixed", null, false);
+      } else if (mode == AodBrightnessSettings.ADAPTIVE) {
+        ui.info(l, AodTexts.ADAPTIVE_INFO);
+        slider(l, "multiplier", "running_brightness", true);
+        slider(l, "dark", "initial_dark", false);
+        slider(l, "bright", "initial_bright", false);
+      }
+      if (mode == AodBrightnessSettings.ADAPTIVE || mode == AodBrightnessSettings.FIXED) {
+        ui.toggle(l, "partial_aod_light", AodTexts.PARTIAL_LIGHT,
+            AodTexts.PARTIAL_LIGHT_DESC,
+            "aod", CommonTexts.EXPERIMENTAL);
+      }
+      l = ui.group(AodTexts.SECTION_BEHAVIOR);
       ui.toggle(
           l,
           "dark_visible",
-          "Prevent hiding in darkness",
-          "Keep AOD visible through the low-light hiding path",
+          AodTexts.DARK_VISIBLE,
+          AodTexts.DARK_VISIBLE_DESC,
           "aod");
       ui.toggle(
           l,
           "block_tap",
-          "Two taps to reveal AOD, then one tap to lock",
-          "Once AOD is visible, the next tap wakes the lock screen without dismissing it",
+          AodTexts.TWO_STAGE_TAP,
+          AodTexts.TWO_STAGE_TAP_DESC,
           "aod");
       ui.toggle(
           l,
           "block_lift",
-          "Block lift-to-show AOD",
-          "Prevent motion from revealing AOD; tap gestures still work",
+          AodTexts.BLOCK_LIFT,
+          AodTexts.BLOCK_LIFT_DESC,
           "aod");
-      l = ui.group("Brightness");
-      ui.info(l, "100% = native brightness value of 80.");
-      ui.toggle(
-          l,
-          "fixed_brightness",
-          "Fixed AOD brightness",
-          "Overrides initial brightness and multiplier; switch off to restore your previous"
-              + " settings",
-          "aod");
-      slider(l, "fixed", "Fixed brightness level", 80, 8, 240, "");
-      ui.toggle(
-          l,
-          "initial_dark",
-          "Initial brightness (dark)",
-          "Override the native starting level in darkness",
-          "aod");
-      slider(l, "dark", "Dark brightness level", 80, 8, 240, "");
-      ui.toggle(
-          l,
-          "initial_bright",
-          "Initial brightness (light)",
-          "Override the native starting level in light",
-          "aod");
-      slider(l, "bright", "Light brightness level", 160, 8, 240, "");
-      ui.toggle(
-          l,
-          "running_brightness",
-          "Adjust running brightness",
-          "Scale normalized Android 17 values once, without multiplying forwarded calls twice",
-          "aod");
-      slider(l, "multiplier", "Brightness multiplier", 100, 25, 300, "%");
+      ui.toggle(l, "shorten_initial_aod", AodTexts.SHORTEN_INITIAL,
+          AodTexts.SHORTEN_INITIAL_DESC,
+          "aod", CommonTexts.EXPERIMENTAL);
+      l = ui.group(AodTexts.SECTION_COMPATIBILITY);
+      ui.info(l, AodTexts.COMPATIBILITY_INFO);
+      ui.toggle(l, "panoramic", AodTexts.FULL_SCREEN_SUPPORT,
+          AodTexts.FULL_SCREEN_SUPPORT_DESC,
+          "aod", CommonTexts.EXPERIMENTAL);
+      ui.toggle(l, "all_day", AodTexts.ALL_DAY_SUPPORT,
+          AodTexts.ALL_DAY_SUPPORT_DESC,
+          "aod", CommonTexts.EXPERIMENTAL);
     }
   }
 
-  private static String formatValue(int raw, String suffix) {
-    return suffix.isEmpty() ? SliderSteps.brightnessLabel(raw) : raw + suffix;
-  }
-
-  private void slider(
-      LinearLayout group, String key, String title, int def, int min, int max, String suffix) {
+  private void slider(LinearLayout group, String key, String flag, boolean multiplier) {
     LinearLayout settingCard = ui.addSettingCard(group);
-    int stored = ui.state.getInt(key, def);
-    int saved = Math.max(min, Math.min(max, stored));
-    int[] steps = suffix.isEmpty() ? SliderSteps.brightnessValues(saved) : SliderSteps.values(min, max, 10, saved);
-    TextView value = ui.text(title + ": " + formatValue(stored, suffix), 14, ui.ink);
+    boolean auto = flag != null && !multiplier;
+    String title = AodBrightnessSettings.sliderTitle(key);
+    int current = AodBrightnessSettings.profileValue(ui.state, key);
+    int neutral = auto ? 0 : 100;
+    int[] steps = multiplier
+        ? SliderSteps.values(25, 300, 10, current)
+        : SliderSteps.aodValues(current, auto);
+    int position = Arrays.binarySearch(steps, current);
+    if (position < 0) position = Math.max(0, Math.min(steps.length - 1, -position - 1));
+    current = steps[position];
+    TextView value = ui.text(title + ": " + SliderSteps.aodLabel(key, current), 14,
+        flag != null && current == neutral ? ui.muted : ui.ink);
     value.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
     settingCard.addView(value);
-    TextView defaultValue = ui.text("Default: " + (suffix.isEmpty() ? SliderSteps.brightnessPercent(def) : formatValue(def, suffix)), 12, ui.muted);
+    TextView defaultValue = ui.text(flag == null ? AodTexts.SLIDER_REFERENCE
+        : AodTexts.SLIDER_DEFAULT + (auto ? CommonTexts.AUTO : "100%"), 12, ui.muted);
     defaultValue.setPadding(ui.dp(12), 0, ui.dp(12), 0);
     settingCard.addView(defaultValue);
     SeekBar bar = new SeekBar(ui);
     bar.setPadding(ui.dp(12), bar.getPaddingTop(), ui.dp(12), bar.getPaddingBottom());
     bar.setMax(steps.length - 1);
-    bar.setProgress(Arrays.binarySearch(steps, saved));
-    bar.setContentDescription(title);
+    bar.setProgress(position);
+    bar.setContentDescription(title + ": " + SliderSteps.aodLabel(key, current));
     bar.setEnabled(ui.on("aod"));
     settingCard.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(45)));
+    final int initial = current;
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           private boolean tracking;
           private boolean changed;
-          private int savedValue = stored;
+          private int savedValue = initial;
 
           public void onStartTrackingTouch(SeekBar b) {
             tracking = true;
@@ -129,10 +121,14 @@ final class AodPanel {
           }
 
           public void onProgressChanged(SeekBar b, int n, boolean user) {
-            value.setText(title + ": " + formatValue(steps[n], suffix));
+            int selected = steps[n];
+            String label = title + ": " + SliderSteps.aodLabel(key, selected);
+            value.setText(label);
+            value.setTextColor(flag != null && selected == neutral ? ui.muted : ui.ink);
+            b.setContentDescription(label);
             if (user) {
               changed = true;
-              if (!tracking) saveValue(steps[n]);
+              if (!tracking) saveValue(selected);
             }
           }
 
@@ -144,7 +140,10 @@ final class AodPanel {
           private void saveValue(int selected) {
             if (selected == savedValue) return;
             Bundle next = new Bundle();
-            next.putInt(key, selected);
+            // Auto is a UI sentinel, never a hardware brightness value.
+            if (!auto || selected != 0) next.putInt(key, selected);
+            if (flag != null) next.putBoolean(flag, selected != neutral);
+            next.putInt(AodBrightnessSettings.MODE, AodBrightnessSettings.mode(ui.state));
             next.putString("preset", "custom");
             ui.write(next);
             savedValue = selected;

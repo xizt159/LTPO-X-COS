@@ -140,7 +140,7 @@ subprocess.run(
         "-d",
         str(classes),
         *(str(path) for path in src.rglob("*.java")),
-        str(repo / "module/src/com/ltpoxcos/DiagnosticsReporter.java"),
+        str(repo / "module/src/com/ltpoxcos/diagnostics/DiagnosticsReporter.java"),
     ],
     check=True,
 )

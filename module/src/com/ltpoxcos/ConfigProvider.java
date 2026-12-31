@@ -2,6 +2,7 @@ package com.ltpoxcos;
 
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
@@ -23,14 +24,32 @@ public final class ConfigProvider extends ContentProvider {
   };
   private static final String[] PRESERVED_PROFILE_BOOLEAN_KEYS = {
     "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift",
-    "battery_only", "dark_visible", "hide_wallpaper", "fixed_brightness", "initial_dark",
+    "dark_visible", "hide_wallpaper", "shorten_initial_aod", "partial_aod_light", "fixed_brightness", "initial_dark",
     "initial_bright", "running_brightness"
   };
   private static final String[] PRESERVED_PROFILE_INTEGER_KEYS = {
-    "fixed", "dark", "bright", "multiplier"
+    "fixed", "dark", "bright", "multiplier", AodBrightnessSettings.MODE
   };
   private android.content.SharedPreferences prefs;
   private static volatile boolean shadeOpen;
+
+  private boolean canWriteDiagnostics(String source) {
+    int uid = Binder.getCallingUid();
+    if (uid == 1000) return true;
+    String pkg =
+        "systemui".equals(source) ? "com.android.systemui"
+            : "aod".equals(source) ? "com.oplus.aod" : null;
+    if (pkg == null) return false;
+    try {
+      ApplicationInfo app = getContext().getPackageManager().getApplicationInfo(pkg, 0);
+      // OEM components may have a dedicated UID. Only their installed system package may
+      // write its own report, never a regular app or another diagnostics source.
+      return app.uid == uid
+          && (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    } catch (Exception ignored) {
+      return false;
+    }
+  }
 
   @Override
   public boolean onCreate() {
@@ -142,23 +161,56 @@ public final class ConfigProvider extends ContentProvider {
     }
     for (String key : PRESERVED_PROFILE_INTEGER_KEYS) {
       if (!prefs.contains("preset_baseline_" + key)) {
-        editor.putInt("preset_baseline_" + key, current.getInt(key));
+        editor.putInt("preset_baseline_" + key, preservedMigrationValue(key, "preset_baseline_", current));
         changed = true;
       }
       if (saved && !prefs.contains("custom_profile_" + key)) {
-        editor.putInt("custom_profile_" + key, current.getInt(key));
+        editor.putInt("custom_profile_" + key, preservedMigrationValue(key, "custom_profile_", current));
         changed = true;
       }
     }
     if (changed && !editor.commit()) throw new IllegalStateException("Cannot migrate profile settings");
   }
 
+  private int preservedMigrationValue(String key, String prefix, Bundle current) {
+    if (!AodBrightnessSettings.MODE.equals(key)) return current.getInt(key);
+    // Existing saved profiles may differ from the live flags. Migrate each independently.
+    return AodBrightnessSettings.legacyMode(
+        prefs.getBoolean(prefix + "fixed_brightness", current.getBoolean("fixed_brightness")),
+        prefs.getBoolean(prefix + "running_brightness", current.getBoolean("running_brightness")),
+        prefs.getBoolean(prefix + "initial_dark", current.getBoolean("initial_dark")),
+        prefs.getBoolean(prefix + "initial_bright", current.getBoolean("initial_bright")));
+  }
+
+  /** Raw stored brightness snapshot used for comparing the user-visible controls. */
+  private Bundle savedBrightness(Bundle current, String prefix) {
+    Bundle saved = new Bundle();
+    for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS)
+      if (AodBrightnessSettings.isStoredKey(key))
+        saved.putBoolean(key, prefs.getBoolean(prefix + key, current.getBoolean(key)));
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
+      if (AodBrightnessSettings.isStoredKey(key))
+        saved.putInt(key, prefs.getInt(prefix + key, current.getInt(key)));
+    return saved;
+  }
+
   private boolean preservedProfileMatches(Bundle current, String prefix) {
     for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
-      if (!profileBooleanMatches(current, key, prefix)) return false;
+      if (!AodBrightnessSettings.isStoredKey(key) && !profileBooleanMatches(current, key, prefix))
+        return false;
     }
-    for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
-      if (!profileIntegerMatches(current, key, prefix, false)) return false;
+    for (String key : PRESERVED_PROFILE_INTEGER_KEYS) {
+      if (!AodBrightnessSettings.isStoredKey(key) && !profileIntegerMatches(current, key, prefix, false))
+        return false;
+    }
+    if (!prefs.contains(prefix + AodBrightnessSettings.MODE)) return false;
+    int mode = AodBrightnessSettings.mode(current);
+    if (mode != AodBrightnessSettings.validMode(prefs.getInt(prefix + AodBrightnessSettings.MODE, 0)))
+      return false;
+    if (mode == AodBrightnessSettings.SYSTEM) return true;
+    Bundle saved = savedBrightness(current, prefix);
+    for (String key : AodBrightnessSettings.PROFILE_KEYS)
+      if (AodBrightnessSettings.profileChanged(saved, current, key)) return false;
     return true;
   }
 
@@ -226,14 +278,20 @@ public final class ConfigProvider extends ContentProvider {
           ? Config.validUnlockRate(value) : "animation_rate".equals(key) ? Config.validAnimationRate(value) : validSurfaceRate(value));
     }
     if (!preset || baseline) {
+      Bundle brightness = savedBrightness(current, prefix);
       for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
+        if (!baseline && AodBrightnessSettings.isStoredKey(key)
+            && !AodBrightnessSettings.restoreKey(brightness, key)) continue;
         String saved = prefix + key;
         if (baseline && !preset && "app_policies".equals(key) && prefs.contains("custom_profile_match_app_policies"))
           saved = "custom_profile_match_app_policies";
         if (prefs.contains(saved)) target.putBoolean(key, prefs.getBoolean(saved, false));
       }
-      for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
+      for (String key : PRESERVED_PROFILE_INTEGER_KEYS) {
+        if (!baseline && AodBrightnessSettings.isStoredKey(key)
+            && !AodBrightnessSettings.restoreKey(brightness, key)) continue;
         if (prefs.contains(prefix + key)) target.putInt(key, prefs.getInt(prefix + key, 0));
+      }
     }
     return target;
   }
@@ -257,9 +315,15 @@ public final class ConfigProvider extends ContentProvider {
       if (preset ? current.getInt(key) != expected.getInt(key)
           : !profileIntegerMatches(current, key, prefix, true)) appendProfileChange(changes, key);
     for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS)
-      if (!profileBooleanMatches(current, key, prefix)) appendProfileChange(changes, key);
+      if (!AodBrightnessSettings.isStoredKey(key) && !profileBooleanMatches(current, key, prefix))
+        appendProfileChange(changes, key);
     for (String key : PRESERVED_PROFILE_INTEGER_KEYS)
-      if (!profileIntegerMatches(current, key, prefix, false)) appendProfileChange(changes, key);
+      if (!AodBrightnessSettings.isStoredKey(key) && !profileIntegerMatches(current, key, prefix, false))
+        appendProfileChange(changes, key);
+    Bundle saved = savedBrightness(current, prefix);
+    for (String key : AodBrightnessSettings.PROFILE_KEYS)
+      if (AodBrightnessSettings.profileChanged(saved, current, key))
+        appendProfileChange(changes, key);
     result.putString("changes", changes.toString());
     return result;
   }
@@ -291,11 +355,17 @@ public final class ConfigProvider extends ContentProvider {
       if ("shade_rate".equals(key) && !prefs.contains(savedKey)) continue;
       editor.putInt(key, validSurfaceRate(prefs.getInt(savedKey, 0)));
     }
+    // The chosen mode restores its own controls; other modes remain remembered locally.
+    Bundle brightness = savedBrightness(call("read", null, null), "custom_profile_");
     for (String key : PRESERVED_PROFILE_BOOLEAN_KEYS) {
+      if (AodBrightnessSettings.isStoredKey(key) && !AodBrightnessSettings.restoreKey(brightness, key))
+        continue;
       String savedKey = "custom_profile_" + key;
       if (prefs.contains(savedKey)) editor.putBoolean(key, prefs.getBoolean(savedKey, false));
     }
     for (String key : PRESERVED_PROFILE_INTEGER_KEYS) {
+      if (AodBrightnessSettings.isStoredKey(key) && !AodBrightnessSettings.restoreKey(brightness, key))
+        continue;
       String savedKey = "custom_profile_" + key;
       if (prefs.contains(savedKey)) editor.putInt(key, prefs.getInt(savedKey, 0));
     }
@@ -330,6 +400,8 @@ public final class ConfigProvider extends ContentProvider {
       b.putInt("dark", prefs.getInt("dark", 80));
       b.putInt("bright", prefs.getInt("bright", 160));
       b.putInt("multiplier", prefs.getInt("multiplier", 100));
+      b.putInt(AodBrightnessSettings.MODE, AodBrightnessSettings.validMode(
+          prefs.getInt(AodBrightnessSettings.MODE, AodBrightnessSettings.mode(b))));
       b.putInt("fixed", Math.max(2, Math.min(255, prefs.getInt("fixed", 80))));
       b.putInt(
           "battery_threshold", Math.max(5, Math.min(50, prefs.getInt("battery_threshold", 20))));
@@ -371,10 +443,10 @@ public final class ConfigProvider extends ContentProvider {
       return profileChanges();
     }
     if ("diagnostics_write".equals(method)) {
-      if (Binder.getCallingUid() != 1000)
-        throw new SecurityException("Diagnostics can only be reported by system components");
       if (!"system_server".equals(arg) && !"systemui".equals(arg) && !"aod".equals(arg))
         throw new IllegalArgumentException("Unsupported diagnostics source");
+      if (!canWriteDiagnostics(arg))
+        throw new SecurityException("Diagnostics can only be reported by their system component");
       if (extras == null) throw new IllegalArgumentException("Diagnostic status is required");
       String status = extras.getString("status", null);
       if (status == null || status.isEmpty() || status.length() > 4096)
@@ -387,6 +459,7 @@ public final class ConfigProvider extends ContentProvider {
               .putString(key + "_at", Long.toString(System.currentTimeMillis()))
               .commit();
       if (!saved) throw new IllegalStateException("Cannot save diagnostic status");
+      if ("system_server".equals(arg)) BootNotification.onSystemReport(getContext(), status);
       return Bundle.EMPTY;
     }
     if ("shade_read".equals(method)) {
@@ -513,6 +586,9 @@ public final class ConfigProvider extends ContentProvider {
       e.putString("profile_baseline", extras.getString("preset", ""));
     }
     if (owner) {
+      if (extras.containsKey(AodBrightnessSettings.MODE))
+        e.putInt(AodBrightnessSettings.MODE,
+            AodBrightnessSettings.validMode(extras.getInt(AodBrightnessSettings.MODE)));
       for (String k : new String[] {"dark", "bright", "multiplier", "fixed"})
         if (extras.containsKey(k))
           e.putInt(

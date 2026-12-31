@@ -29,10 +29,6 @@ final class PanoramicStatusPolicy {
               new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam p) {
-                  if (Boolean.TRUE.equals(p.args[0]) && Config.aod("battery_only")) {
-                    p.setResult(false);
-                    return;
-                  }
                   if (suppress(
                       Config.aod("panoramic"),
                       Boolean.TRUE.equals(p.args[0]),

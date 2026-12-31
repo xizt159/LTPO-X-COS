@@ -10,19 +10,9 @@ final class AodPolicy {
       Collections.synchronizedMap(new WeakHashMap<>());
   private static final android.os.Handler MAIN =
       new android.os.Handler(android.os.Looper.getMainLooper());
-  private static final ThreadLocal<Initial> INITIAL = new ThreadLocal<>();
   private static volatile int hookAttempts, hooksInstalled, hookFailures;
   private static volatile String lastHookFailure = "none";
   private static final Map<String, String> FEATURE_BINDINGS = new LinkedHashMap<>();
-
-  private static final class Initial {
-    final int level;
-    final long at = android.os.SystemClock.elapsedRealtime();
-
-    Initial(int n) {
-      level = n;
-    }
-  }
 
   static void install(ClassLoader cl, String pkg) {
     if ("com.oplus.aod".equals(pkg)) {
@@ -44,7 +34,6 @@ final class AodPolicy {
     AodBackdropPolicy.install(cl);
     PanoramicStatusPolicy.install(cl);
     AodLiftPolicy.install(cl);
-    AodBatteryPolicy.install(cl);
     XC_MethodHook support =
         new XC_MethodHook() {
           @Override
@@ -73,58 +62,9 @@ final class AodPolicy {
                     applySupport(o);
                   }
                 }));
-    hook(
-        cl,
-        "com.oplus.systemui.aod.OplusDozeServiceExImpl",
-        "setBrightnessBeforeDozing",
-        int.class,
-        new Class<?>[0],
-        new XC_MethodHook() {
-          @Override
-          protected void afterHookedMethod(MethodHookParam p) {
-            if (p.getThrowable() == null && p.getResult() instanceof Integer) {
-              int nativeValue = (Integer) p.getResult();
-              if (Config.aod("fixed_brightness")) {
-                p.setResult(
-                    AodValues.fixedInitial(nativeValue, Config.number("fixed", 80, 2, 255)));
-                return;
-              }
-              if (!Config.aod(nativeValue < 40 ? "initial_dark" : "initial_bright")) return;
-              int n =
-                  AodValues.initial(
-                      nativeValue,
-                      Config.number("dark", 80, 1, 255),
-                      Config.number("bright", 160, 1, 255));
-              p.setResult(n);
-              INITIAL.set(new Initial(n));
-            }
-          }
-        });
-    // One terminal path only, so fallback/forwarding cannot multiply brightness twice.
-    hook(
-        cl,
-        "com.android.systemui.doze.DozeService",
-        "setDozeScreenBrightness",
-        void.class,
-        new Class<?>[] {float.class},
-        new XC_MethodHook() {
-          @Override
-          protected void beforeHookedMethod(MethodHookParam p) {
-            Initial token = INITIAL.get();
-            INITIAL.remove();
-            float value = (Float) p.args[0];
-            boolean initial =
-                token != null
-                    && android.os.SystemClock.elapsedRealtime() - token.at < 1000
-                    && Math.abs(value - (token.level - 1) / 254f) < .005f;
-            if (Config.aod("fixed_brightness")) {
-              p.args[0] = AodValues.fixed(value, Config.number("fixed", 80, 2, 255));
-              return;
-            }
-            if (!initial && Config.aod("running_brightness"))
-              p.args[0] = AodValues.scale(value, Config.number("multiplier", 100, 25, 300));
-          }
-        });
+    AodBrightnessPolicy.install(cl);
+    AodPanelLightPolicy.install(cl);
+    AodLockTransitionPolicy.install(cl);
     hook(
         cl,
         "com.oplus.systemui.aod.aodclock.off.AodUpdateManager",
@@ -205,6 +145,7 @@ final class AodPolicy {
                 ? "hook-failed:" + tapFailure
                 : tapClasses > 0 ? "signature-not-found:" + tapClasses + "-classes" : "not-found";
     recordFeatureBinding("tap-callback", tapStatus);
+    final boolean nativeClickBound = tapInstalled > 0 && tapInstalled == tapMatches;
     boolean doubleTapInstalled =
         hook(
         cl,
@@ -215,7 +156,8 @@ final class AodPolicy {
         new XC_MethodHook() {
           @Override
           protected void beforeHookedMethod(MethodHookParam p) {
-            if (AodTapPolicy.block(p.thisObject, p.args[0])) p.setResult(true);
+            if (AodTapPolicy.blockKeyguardConfirmed(p.thisObject, p.args[0], nativeClickBound))
+              p.setResult(true);
           }
         });
     recordFeatureBinding(
@@ -255,7 +197,7 @@ final class AodPolicy {
     String status = hookStatus();
     android.util.Log.i("LTPO-X-COS", "aod-hook-status pkg=" + pkg + " " + status);
     String source = "com.oplus.aod".equals(pkg) ? "aod" : "systemui";
-    MAIN.post(() -> DiagnosticsReporter.publish(Config.context(), source, status));
+    AodDiagnostics.publishWhenReady(source);
   }
 
   private static synchronized void recordHook(String type, String name, String failure) {
@@ -276,16 +218,20 @@ final class AodPolicy {
       "isSupportPanoramicAllDayByPanelFeature"
     };
     synchronized (ORIGINALS) {
+      // Keep tracking observed owners even while disabled for later config reapply.
       Map<String, Boolean> old = ORIGINALS.computeIfAbsent(o, k -> new HashMap<>());
-      for (int i = 0; i < fields.length; i++)
-        if (Config.aod(i < 2 ? "panoramic" : "all_day"))
-          try {
-            Field f = o.getClass().getDeclaredField(fields[i]);
-            f.setAccessible(true);
-            old.putIfAbsent(fields[i], f.getBoolean(o));
-            f.setBoolean(o, true);
-          } catch (Throwable ignored) {
-          }
+      for (int i = 0; i < fields.length; i++) {
+        if (!Config.aod(i < 2 ? "panoramic" : "all_day")) continue;
+        try {
+          Field f = o.getClass().getDeclaredField(fields[i]);
+          f.setAccessible(true);
+          boolean original = f.getBoolean(o);
+          old.putIfAbsent(fields[i], original);
+          f.setBoolean(o, true);
+        } catch (Throwable ignored) {
+          // A missing vendor field remains unknown; do not broaden the override.
+        }
+      }
     }
   }
 
@@ -303,7 +249,7 @@ final class AodPolicy {
     }
   }
 
-  private static boolean hook(
+  static boolean hook(
       ClassLoader cl,
       String type,
       String name,
