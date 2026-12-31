@@ -86,6 +86,24 @@ files = {
           yes(BootNotification.setEnabled(c,true));restart();report(c);Handler.drain();yes(c.manager.notifications==1);
           c.resolver.boot=4;restart();report(c);Handler.drain();yes(c.manager.notifications==2);
           Context missing=new Context();missing.resolver.boot=-1;yes(!BootNotification.setEnabled(missing,true)&&missing.packages.state==2);
+          Context permission=new Context();
+          permission.manager.allowed=false;
+          yes(!BootNotification.notificationsAllowed(permission));
+          yes(!BootNotification.setEnabled(permission,true)&&!BootNotification.enabled(permission)&&permission.packages.state==2);
+          permission.manager.allowed=true;
+          yes(BootNotification.notificationsAllowed(permission)&&BootNotification.setEnabled(permission,true));
+          yes(BootNotification.reconcileEnabled(permission)&&permission.packages.state==1);
+          permission.manager.allowed=false; // native settings revoked while preference enabled
+          yes(!BootNotification.reconcileEnabled(permission)&&!BootNotification.enabled(permission));
+          yes(permission.packages.state==2&&permission.manager.cancels==1);
+          permission.manager.allowed=true;
+          yes(!BootNotification.reconcileEnabled(permission)); // permission alone does not re-enable
+          yes(BootNotification.setEnabled(permission,true));
+          permission.manager.channel=new NotificationChannel("boot_status","Startup status",0);
+          yes(!BootNotification.notificationsAllowed(permission)&&!BootNotification.reconcileEnabled(permission));
+          yes(!BootNotification.enabled(permission)&&permission.packages.state==2);
+          permission.manager.channel.importance=2;
+          yes(BootNotification.notificationsAllowed(permission)&&!BootNotification.reconcileEnabled(permission));
           System.out.println("PASS "+checks+" boot readiness, opt-in, permission, deduplication and Monitoring intent assertions");
         }}""",
 }

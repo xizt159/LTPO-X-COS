@@ -199,6 +199,7 @@ files = {
                 master(off, "refresh");
                 off.actions.get("Open display settings").run();
                 check("settings".equals(off.last));
+                check("ROOT".equals(off.badges.get("Open display settings")));
 
                 MainActivity display = new MainActivity();
                 display.state.putBoolean("refresh", true);
@@ -216,6 +217,8 @@ files = {
                         "disable_ltpo", "ime", "video", "battery_saver_cap");
                 check("EXPERIMENTAL".equals(display.badges.get("gate144")));
                 check("ACCESSIBILITY".equals(display.badges.get("Notification shade fallback")));
+                check("ROOT".equals(display.badges.get("Open display settings")));
+                check("ROOT".equals(display.badges.get("Supported apps")));
                 display.actions.get("Default maximum: 165 Hz").run();
                 check("default".equals(display.last));
                 display.actions.get("Supported apps").run();

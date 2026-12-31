@@ -10,6 +10,26 @@ final class OverlaySwitchState {
   boolean checked() { return writing ? requested : enabled; }
   boolean interactive() { return read && !reading && !writing; }
 
+  /** Separate presentation timing: the actual read/write state is never delayed. */
+  static final class Presentation {
+    private static final long MIN_PENDING_MS = 300L;
+    private long pendingSince = -1;
+
+    /** -1 while waiting for the query, >0 while settling, 0 to show the switch. */
+    long remaining(boolean ready, long now) {
+      if (!ready) {
+        if (pendingSince < 0) pendingSince = now;
+        return -1;
+      }
+      if (pendingSince < 0) return 0;
+      long remaining = Math.max(0, MIN_PENDING_MS - (now - pendingSince));
+      if (remaining == 0) reset();
+      return remaining;
+    }
+
+    void reset() { pendingSince = -1; }
+  }
+
   void invalidate() {
     read = false;
     revision++;

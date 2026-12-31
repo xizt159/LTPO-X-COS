@@ -32,10 +32,19 @@ public final class MainActivity extends Activity {
   private AodPanel aod;
   private DiagnosticsPanel diagnostics;
   private ProfilesPanel profiles;
-  private Switch refreshRateOverlaySwitch;
+  private FeatureToggle refreshRateOverlaySwitch;
+  private ProgressBar refreshRateOverlayPending;
+  private FeatureToggle bootNotificationSwitch;
+  private final FeatureToggle.Cooldowns toggleCooldowns = new FeatureToggle.Cooldowns();
   private final OverlaySwitchState overlayState = new OverlaySwitchState();
-  private boolean refreshRateOverlaySyncing;
+  private final OverlaySwitchState.Presentation overlayPresentation =
+      new OverlaySwitchState.Presentation();
   private boolean activityStarted;
+  private final Runnable overlayReveal = () -> {
+    FeatureToggle toggle = refreshRateOverlaySwitch;
+    if (activityStarted && toggle != null && !isFinishing() && !isDestroyed())
+      updateOverlaySwitch(toggle);
+  };
   private boolean bootNotificationPermissionPending;
   private Runnable pendingToggleRefresh;
   private static final String SUPPORTED_APPS_FRAGMENT =
@@ -54,6 +63,8 @@ public final class MainActivity extends Activity {
   @Override
   protected void onStop() {
     activityStarted = false;
+    cancelOverlayReveal();
+    finishOverlayFade();
     // A real departure may allow the native Developer options to change the overlay.
     // The notification permission dialog cannot change that setting.
     if (!bootNotificationPermissionPending) overlayState.invalidate();
@@ -68,6 +79,7 @@ public final class MainActivity extends Activity {
       return;
     }
     syncRefreshRateOverlayState();
+    syncBootNotificationState();
     if (state != null) {
       boolean refreshWasEnabled = on("refresh");
       load();
@@ -516,7 +528,8 @@ public final class MainActivity extends Activity {
 
   private void render() {
     cancelPendingToggleRefresh();
-    refreshRateOverlaySwitch = null;
+    clearOverlayPresentation();
+    bootNotificationSwitch = null;
     profiles.clear();
     profileDot = null;
     profileTab = null;
@@ -659,7 +672,8 @@ public final class MainActivity extends Activity {
     body = nextBody;
     if (reapplyButton != null) reapplyButton.removeCallbacks(reapplyReady);
     reapplyButton = null;
-    refreshRateOverlaySwitch = null;
+    clearOverlayPresentation();
+    bootNotificationSwitch = null;
     profiles.clear();
     lastSettingGroup = null;
     lastSettingCard = null;
@@ -744,17 +758,18 @@ public final class MainActivity extends Activity {
 
   void toggle(LinearLayout group, String key, String title, String summary, String master,
       String requirement) {
-    Switch sw = new Switch(this);
+    FeatureToggle sw = new FeatureToggle(this, toggleCooldowns, key);
     sw.setContentDescription(title);
-    sw.setChecked(on(key));
-    sw.setEnabled(master == null || on(master));
-    sw.setOnCheckedChangeListener(
-        (button, value) -> {
+    sw.showChecked(on(key));
+    boolean available = master == null || on(master);
+    sw.setAvailable(available);
+    sw.onUserChange(
+        value -> {
           save(key, value);
           if ("refresh".equals(key) || "aod".equals(key)) scheduleToggleRefresh();
         });
     LinearLayout row = FeatureRow.addToggle(this, group, title, summary, requirement, sw);
-    if (!sw.isEnabled()) row.setAlpha(0.45f);
+    if (!available) row.setAlpha(0.45f);
   }
 
   void action(
@@ -846,25 +861,59 @@ public final class MainActivity extends Activity {
   }
 
   void bootNotificationToggle(LinearLayout group) {
-    Switch toggle = new Switch(this);
+    FeatureToggle toggle = new FeatureToggle(this, toggleCooldowns, "boot_notification");
+    bootNotificationSwitch = toggle;
     toggle.setContentDescription(MonitoringTexts.BOOT_NOTIFICATION);
-    toggle.setChecked(BootNotification.enabled(this));
-    toggle.setOnCheckedChangeListener((button, enabled) -> {
-      if (!BootNotification.setEnabled(this, enabled)) {
-        Toast.makeText(this, MonitoringTexts.BOOT_SETTING_FAILURE, Toast.LENGTH_SHORT).show();
-        renderPreservingScroll();
+    toggle.showChecked(!bootNotificationPermissionPending && BootNotification.reconcileEnabled(this));
+    toggle.setAvailable(!bootNotificationPermissionPending);
+    toggle.onUserChange(enabled -> {
+      if (enabled && !BootNotification.notificationsAllowed(this)) {
+        // Do not save an enabled preference until notifications are actually permitted.
+        syncBootNotificationState();
+        if (Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          bootNotificationPermissionPending = true;
+          toggle.setAvailable(false);
+          requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS},
+              BOOT_NOTIFICATION_PERMISSION);
+        } else {
+          showBootNotificationPermissionInfo();
+        }
         return;
       }
-      if (enabled && Build.VERSION.SDK_INT >= 33
-          && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-              != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-        bootNotificationPermissionPending = true;
-        requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS},
-            BOOT_NOTIFICATION_PERMISSION);
-      }
+      if (!BootNotification.setEnabled(this, enabled))
+        Toast.makeText(this, MonitoringTexts.BOOT_SETTING_FAILURE, Toast.LENGTH_SHORT).show();
+      syncBootNotificationState();
     });
     FeatureRow.addToggle(this, group, MonitoringTexts.BOOT_NOTIFICATION,
-        MonitoringTexts.BOOT_NOTIFICATION_DESC, null, toggle);
+        MonitoringTexts.BOOT_NOTIFICATION_DESC, CommonTexts.NOTIFICATIONS, toggle);
+  }
+
+  private void syncBootNotificationState() {
+    if (bootNotificationPermissionPending) return;
+    boolean enabled = BootNotification.reconcileEnabled(this);
+    FeatureToggle toggle = bootNotificationSwitch;
+    if (toggle == null) return;
+    toggle.showChecked(enabled);
+    toggle.setAvailable(true);
+  }
+
+  private void showBootNotificationPermissionInfo() {
+    if (isFinishing() || isDestroyed()) return;
+    new AlertDialog.Builder(this)
+        .setTitle(MonitoringTexts.BOOT_NOTIFICATION)
+        .setMessage(MonitoringTexts.BOOT_PERMISSION_INFO)
+        .setNegativeButton(CommonTexts.CANCEL, null)
+        .setPositiveButton(MonitoringTexts.BOOT_PERMISSION_SETTINGS, (dialog, which) -> {
+          try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+          } catch (RuntimeException unavailable) {
+            Toast.makeText(this, MonitoringTexts.BOOT_PERMISSION_SETTINGS_FAILURE, Toast.LENGTH_SHORT).show();
+          }
+        })
+        .show();
   }
 
   @Override
@@ -872,38 +921,79 @@ public final class MainActivity extends Activity {
     super.onRequestPermissionsResult(request, permissions, grants);
     if (request != BOOT_NOTIFICATION_PERMISSION) return;
     bootNotificationPermissionPending = false;
-    if (grants.length == 0 || grants[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+    if (grants.length > 0 && grants[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        && BootNotification.notificationsAllowed(this)) {
+      if (!BootNotification.setEnabled(this, true))
+        Toast.makeText(this, MonitoringTexts.BOOT_SETTING_FAILURE, Toast.LENGTH_SHORT).show();
+    } else {
       BootNotification.setEnabled(this, false);
-      if (tab == 2) renderPreservingScroll();
+      showBootNotificationPermissionInfo();
     }
+    syncBootNotificationState();
   }
 
   void refreshRateOverlayToggle(LinearLayout group) {
-    Switch overlay = new Switch(this);
+    FeatureToggle overlay = new FeatureToggle(this, toggleCooldowns, "refresh_rate_overlay");
     refreshRateOverlaySwitch = overlay;
+    ProgressBar pending = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+    refreshRateOverlayPending = pending;
+    pending.setContentDescription(MonitoringTexts.READ_OVERLAY);
+    pending.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent));
     overlay.setContentDescription(MonitoringTexts.SHOW_RATE);
     updateOverlaySwitch(overlay);
-    overlay.setOnCheckedChangeListener(
-        (button, enabled) -> {
-          if (!refreshRateOverlaySyncing && overlayState.interactive())
+    overlay.onUserChange(
+        enabled -> {
+          if (overlayState.interactive())
             setRefreshRateOverlay(overlay, enabled);
         });
     FeatureRow.addToggle(this, group, MonitoringTexts.SHOW_RATE,
-        MonitoringTexts.SHOW_RATE_DESC, CommonTexts.ROOT, overlay);
+        MonitoringTexts.SHOW_RATE_DESC, CommonTexts.ROOT, overlay, pending);
   }
 
-  private void updateOverlaySwitch(Switch toggle) {
-    refreshRateOverlaySyncing = true;
-    toggle.setChecked(overlayState.checked());
-    // Apply the true value before revealing the switch; no initial off-to-on animation.
-    toggle.jumpDrawablesToCurrentState();
-    toggle.setVisibility(overlayState.visible() ? View.VISIBLE : View.INVISIBLE);
-    toggle.setEnabled(overlayState.interactive());
-    refreshRateOverlaySyncing = false;
+  private void cancelOverlayReveal() {
+    if (refreshRateOverlayPending != null)
+      refreshRateOverlayPending.removeCallbacks(overlayReveal);
+  }
+
+  private void finishOverlayFade() {
+    if (refreshRateOverlaySwitch != null && refreshRateOverlayPending != null)
+      refreshRateOverlaySwitch.finishReveal(refreshRateOverlayPending);
+  }
+
+  private void clearOverlayPresentation() {
+    cancelOverlayReveal();
+    finishOverlayFade();
+    overlayPresentation.reset();
+    refreshRateOverlaySwitch = null;
+    refreshRateOverlayPending = null;
+  }
+
+  @Override
+  protected void onDestroy() {
+    clearOverlayPresentation();
+    super.onDestroy();
+  }
+
+  private void updateOverlaySwitch(FeatureToggle toggle) {
+    cancelOverlayReveal();
+    long remaining = overlayPresentation.remaining(overlayState.visible(), SystemClock.uptimeMillis());
+    boolean visible = remaining == 0;
+    boolean interactive = visible && overlayState.interactive();
+    // Resolve checked state and enabled styling before making the real control visible.
+    // Avoid reapplying identical state (and its drawable animations) on ordinary resumes.
+    toggle.showChecked(overlayState.checked());
+    toggle.setAvailable(interactive);
+    if (!visible || toggle.getVisibility() != View.VISIBLE || !toggle.isAttachedToWindow())
+      toggle.jumpDrawablesToCurrentState();
+    if (refreshRateOverlayPending != null) {
+      toggle.showResolved(visible, refreshRateOverlayPending, activityStarted);
+      if (remaining > 0 && activityStarted)
+        refreshRateOverlayPending.postDelayed(overlayReveal, remaining);
+    }
   }
 
   void syncRefreshRateOverlayState() {
-    Switch toggle = refreshRateOverlaySwitch;
+    FeatureToggle toggle = refreshRateOverlaySwitch;
     if (toggle == null || isFinishing() || isDestroyed()) return;
     updateOverlaySwitch(toggle);
     if (!overlayState.needsRead()) return;
@@ -923,7 +1013,7 @@ public final class MainActivity extends Activity {
               runOnUiThread(
                   () -> {
                     boolean currentResult = overlayState.finishRead(ticket, enabled);
-                    Switch current = refreshRateOverlaySwitch;
+                    FeatureToggle current = refreshRateOverlaySwitch;
                     if (isFinishing() || isDestroyed() || current == null) return;
                     if (!currentResult) {
                       if (activityStarted) syncRefreshRateOverlayState();
@@ -943,10 +1033,10 @@ public final class MainActivity extends Activity {
         .start();
   }
 
-  private void setRefreshRateOverlay(Switch toggle, boolean enabled) {
+  private void setRefreshRateOverlay(FeatureToggle toggle, boolean enabled) {
     if (!overlayState.interactive()) return;
     long ticket = overlayState.beginWrite(enabled);
-    toggle.setEnabled(false);
+    toggle.setAvailable(false);
     new Thread(
             () -> {
               String failure = null;
@@ -959,7 +1049,7 @@ public final class MainActivity extends Activity {
               runOnUiThread(
                   () -> {
                     boolean currentResult = overlayState.finishWrite(ticket, error == null);
-                    Switch current = refreshRateOverlaySwitch;
+                    FeatureToggle current = refreshRateOverlaySwitch;
                     if (isFinishing() || isDestroyed() || current == null) return;
                     if (!currentResult) {
                       if (activityStarted) syncRefreshRateOverlayState();

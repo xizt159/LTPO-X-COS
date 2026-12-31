@@ -97,6 +97,10 @@ def main():
         check=True,
     )
     subprocess.run(
+        [sys.executable, str(root / "tests" / "feature_toggle_check.py"), str(output / "feature-toggle")],
+        check=True,
+    )
+    subprocess.run(
         [sys.executable, str(root / "tests" / "monitoring_panel_check.py"), str(output / "monitoring-panel")],
         check=True,
     )

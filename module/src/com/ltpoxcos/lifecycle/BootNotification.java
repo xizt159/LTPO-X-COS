@@ -37,6 +37,26 @@ final class BootNotification {
     return prefs(context).getBoolean(ENABLED, false);
   }
 
+  /** App-wide permission and any existing startup channel must both allow delivery. */
+  static boolean notificationsAllowed(Context context) {
+    try {
+      NotificationManager manager = context.getSystemService(NotificationManager.class);
+      if (manager == null || !manager.areNotificationsEnabled()) return false;
+      NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+      return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    } catch (RuntimeException unavailable) {
+      return false;
+    }
+  }
+
+  /** Reconcile only in the foreground. Do not observe settings or poll in the background. */
+  static boolean reconcileEnabled(Context context) {
+    if (!enabled(context)) return false;
+    if (notificationsAllowed(context)) return true;
+    setEnabled(context, false); // Also disables the optional boot receiver.
+    return false;
+  }
+
   private static int bootCount(Context context) {
     return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
   }
@@ -48,6 +68,7 @@ final class BootNotification {
       if (p.getBoolean(ENABLED, false) == enabled) return true;
       SharedPreferences.Editor edit = p.edit().putBoolean(ENABLED, enabled);
       if (enabled) {
+        if (!notificationsAllowed(context)) return false;
         int count = bootCount(context);
         if (count < 0) return false;
         edit.putInt(HANDLED_BOOT, count);

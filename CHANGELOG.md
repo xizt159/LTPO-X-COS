@@ -1,42 +1,41 @@
 # Changelog
 
-## v1.1.0 — Unreleased
+## v1.1.0 — 2026-12-31
 
 ### Added
 
 - Balanced profile alongside updated Battery, Performance and saved Custom profiles.
-- Independently configurable unlock refresh rate and performance boost, with an Off option.
-- AOD brightness modes: System default, Adaptive (running multiplier and optional initial overrides) and Fixed. Experimental native two-level partial-AOD brightness on supported firmware.
-- Experimental **Shorten initial AOD** for the supported partial/power-saving AOD power-button transition.
-- Optional once-per-boot notification after confirmed settings loading, independent of profiles, off by default.
+- Independent unlock refresh-rate and performance boost setting, including Off.
+- Experimental partial-AOD brightness control using two native brightness levels on supported firmware.
+- Experimental **Shorten initial AOD** for partial/power-saving AOD after locking with the power button.
+- Optional once-per-boot **Boot notification** after confirmed settings loading, off by default and independent of profiles.
 
 ### Changed
 
-- Simplified per-app policies to Follow default, System and adaptive 60–165 Hz ceilings. Existing fixed selections migrate to adaptive policies.
-- Native notification shade detection, with accessibility retained as an optional compatibility fallback.
-- Renamed Diagnostics to **Monitoring**, moved Show refresh rate there, introduced collapsed summaries, consistent actions, build-matched diagnostic reports and complete timestamped TXT exports.
-- Reorganized Display and AOD sections, unified shared UI components and wording, and labeled firmware-specific experimental features.
-- Consolidated AOD Appearance and brightness controls; use the native system setting for battery percentage.
-- Refined adaptive idle, passive-video, keyboard and unlock callback lifecycles; coalesced configuration recovery and redundant sampling requests without changing native safety guards.
-- Removed temporary observation-only AOD traces and unnecessary logging; reorganized source folders without changing Java package or Xposed entry-point names.
+- Simplified per-app policies to Follow default, System and adaptive 60–165 Hz ceilings; legacy fixed selections migrate automatically.
+- Native notification shade detection, with Accessibility retained as an optional compatibility fallback.
+- Consolidated AOD brightness controls into System default, Adaptive and Fixed modes.
+- Reworked the settings interface with consistent cards, controls, permission/experimental badges and a brief cooldown to prevent repeated toggle actions.
+- **Monitoring** combines the refresh-rate overlay and collapsible diagnostics, with complete timestamped TXT exports and loaded-build information.
+- Improved profile-change summaries, including active-mode-only AOD brightness comparisons.
+- Reduced redundant configuration loads, refresh-policy recalculations, idle sampling, background callbacks and logging to minimize unnecessary work.
 
 ### Fixed
 
-- Refresh-rate restriction and configuration restoration paths after boot and transitions.
-- Native app restrictions preventing selected refresh rates from being reached, including 120, 144 and 165 Hz.
-- App-to-Recents animation ceilings and restoration of the previous rate after transitions.
-- Notification shade ceilings being overridden by launcher animation rates, and Android Settings inheriting the launcher rate.
+- Refresh-rate restriction and restoration paths after boot and transitions.
+- Native restrictions preventing selected refresh rates from being reached, including 120, 144 and 165 Hz.
+- Refresh-rate handling during Recents animations, notification shade transitions and Android Settings.
 - Per-app selectors and labels in the supported-apps list and search results.
-- Two-stage tap wake with native Double-tap to wake disabled; full-screen AOD brightness adapters; inactive brightness modes excluded from profile-change comparisons.
-- Refresh-rate overlay switch no longer initially animates from a guessed Off state; avoids unnecessary resynchronization during notification permission prompts.
+- Two-stage tap wake when native Double-tap to wake is disabled, and full-screen AOD brightness control.
 
 ### Removed
 
-- Obsolete module-specific AOD battery percentage overlay; native system AOD battery indicators remain available.
+- Module-specific AOD battery percentage overlay; the native system AOD battery indicator remains available.
 
 ### Compatibility
 
-- Feature tests on OnePlus 15 CPH2747, OxygenOS 16.1.0 (16.0.10.601(EX01)); final stability, standby and wider firmware regression testing pending. Experimental features may fail closed on unsupported firmware.
+- Targets OxygenOS 16 and ColorOS 16/17. Feature-tested on OnePlus 15 CPH2747, OxygenOS 16.1.0 (16.0.10.601(EX01)); wider firmware regression testing and standby/deep-sleep measurements remain pending.
+- Experimental features are firmware-dependent. Earlier development builds exhibited occasional display/boot freezes; recent device tests passed, but the cause has not been conclusively isolated. Disable the module and reboot if instability occurs.
 - No quantified battery-saving claim. Native restrictions, thermal limits and biometric safety remain applicable.
 - Version code: `1001000`. Updates require the same signing key as the installed APK and a reboot.
 

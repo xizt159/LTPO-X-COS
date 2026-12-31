@@ -4,6 +4,7 @@ package com.ltpoxcos;
 final class CommonTexts {
   static final String ACCESSIBILITY = "ACCESSIBILITY";
   static final String EXPERIMENTAL = "EXPERIMENTAL";
+  static final String NOTIFICATIONS = "NOTIFICATIONS";
   static final String AUTO = "Auto";
   static final String OFF = "Off";
   static final String AUTOMATIC = "Automatic";

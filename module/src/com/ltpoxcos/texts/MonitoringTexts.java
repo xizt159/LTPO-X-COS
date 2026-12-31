@@ -8,10 +8,14 @@ final class MonitoringTexts {
   static final String SECTION_REFRESH = "Refresh Rate";
   static final String SECTION_STARTUP = "Startup";
   static final String BOOT_NOTIFICATION = "Boot notification";
-  static final String BOOT_NOTIFICATION_DESC = "Show a quiet notification when LTPO-X has loaded its settings after the next reboot.";
+  static final String BOOT_NOTIFICATION_DESC = "Show a quiet notification when LTPO-X has loaded its settings after the next reboot. Requires notification permission.";
   static final String BOOT_CHANNEL = "Startup status";
   static final String BOOT_NOTIFICATION_TITLE = "LTPO-X is ready";
   static final String BOOT_NOTIFICATION_MESSAGE = "Settings loaded. Tap to open Monitoring.";
+  static final String BOOT_PERMISSION_INFO = "Allow LTPO-X notifications in Android settings to use this feature. Then turn Boot notification on again.";
+  static final String BOOT_PERMISSION_SETTINGS = "Notification settings";
+  static final String BOOT_PERMISSION_SETTINGS_FAILURE = "Could not open notification settings.";
+  static final String READ_OVERLAY = "Checking refresh-rate overlay";
   static final String BOOT_SETTING_FAILURE = "Could not change the boot notification setting.";
   static final String SECTION_DIAGNOSTICS = "Diagnostics";
   static final String RATE_INFO = "Reported limits, not measured panel Hz. Opening LTPO-X may change the scene.";

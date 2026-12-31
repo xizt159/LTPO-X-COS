@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -22,9 +23,24 @@ final class FeatureRow {
 
   static LinearLayout addToggle(MainActivity ui, LinearLayout group, String title,
       String subtitle, String requirement, Switch toggle) {
+    return addToggle(ui, group, title, subtitle, requirement, toggle, null);
+  }
+
+  /** Optional pending indicator occupies the same control slot, without shifting the labels. */
+  static LinearLayout addToggle(MainActivity ui, LinearLayout group, String title,
+      String subtitle, String requirement, Switch toggle, View pending) {
     LinearLayout row = add(ui, group, title, subtitle, requirement);
     toggle.setPadding(ui.dp(12), 0, 0, 0);
-    row.addView(toggle);
+    if (pending == null) {
+      row.addView(toggle);
+    } else {
+      FrameLayout slot = new FrameLayout(ui);
+      slot.addView(toggle, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.RIGHT));
+      FrameLayout.LayoutParams indicator = new FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER);
+      indicator.leftMargin = ui.dp(12);
+      slot.addView(pending, indicator);
+      row.addView(slot);
+    }
     row.setOnClickListener(v -> {
       if (toggle.isEnabled()) toggle.setChecked(!toggle.isChecked());
     });

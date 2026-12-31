@@ -19,6 +19,7 @@ final class DisplayPanel {
         DisplayTexts.OPEN_SETTINGS,
         DisplayTexts.OPEN_SETTINGS_DESC,
         false,
+        CommonTexts.ROOT,
         ui::openRefreshRateSettings);
     if (enabled) {
       ui.action(
@@ -44,6 +45,7 @@ final class DisplayPanel {
           DisplayTexts.SUPPORTED_APPS,
           DisplayTexts.SUPPORTED_APPS_DESC,
           false,
+          CommonTexts.ROOT,
           ui::openSupportedApps);
       l = ui.group(DisplayTexts.SECTION_SURFACES);
       ui.info(

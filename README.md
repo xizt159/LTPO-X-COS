@@ -2,7 +2,7 @@
 
 Adaptive refresh-rate and Always-On Display (AOD) controls designed specifically for OnePlus and OPPO devices running OxygenOS 16 or ColorOS 16/17. LTPO-X combines smooth interaction with native LTPO downshifting to balance responsiveness and battery efficiency.
 
-**Development version:** `1.1.0` (unreleased) · **Package:** `com.ltpoxcos`
+**Version:** `1.1.0` · **Package:** `com.ltpoxcos`
 
 [Download latest release](https://github.com/xizt159/LTPO-X-COS/releases/latest) · [Releases](https://github.com/xizt159/LTPO-X-COS/releases) · [Changelog](CHANGELOG.md)
 
@@ -77,11 +77,11 @@ Full-screen brightness control is verified on the tested device. Partial AOD bri
 
 ### Monitoring
 
-- **Show refresh rate:** Toggle Android’s refresh-rate overlay (root required); the switch waits for the current system state instead of assuming it is off.
-- **Startup → Boot notification:** Optional, off by default and independent of profiles. Allow notifications before rebooting; a quiet, dismissible message appears after confirmed settings loading, at most once per boot. Tap it to open Monitoring.
+- **Show refresh rate:** Toggle Android’s refresh-rate overlay (root required); a small loading indicator is shown until the current system state is available.
+- **Startup → Boot notification:** Optional, off by default and independent of profiles. Allow notifications before rebooting; a quiet, dismissible message appears after confirmed settings loading, at most once per boot. Tap it to open Monitoring. If notification permission or the startup channel is disabled, the toggle turns off when the app returns to the foreground. Allow notifications in Android settings and explicitly enable the feature again.
 - **Diagnostics:** View rate limits, active policies, hook status and loaded build identity without root. **Refresh** reloads stored reports; **Export** saves a complete timestamped TXT file. No extra panel polling is started by Refresh.
 
-The interface supports Material You colors on Android 12 and newer.
+The interface supports Material You colors on Android 12 and newer, consistent feature rows and a short per-switch cooldown to prevent accidental repeated changes. Badges identify features needing direct root access, Accessibility or notification permission, and experimental features.
 
 ## Installation
 
@@ -98,7 +98,7 @@ The interface supports Material You colors on Android 12 and newer.
 
 Notification shade detection is native on compatible firmware. If unavailable, enable **LTPO-X - Notification shade** in Android Accessibility settings as an optional fallback. It uses window metadata, not notification contents.
 
-**Restart scopes** requires root and does not restart `system_server`; it is not a substitute for rebooting after an APK update. Root is also required for the Android refresh-rate overlay control.
+**Restart scopes** requires root and does not restart `system_server`; it is not a substitute for rebooting after an APK update. Root is also required for the Android refresh-rate overlay control and for opening the dedicated native refresh-rate and Supported apps screens directly. If direct opening fails, LTPO-X falls back to general Display settings.
 
 ## Known limitations
 
@@ -106,6 +106,7 @@ Notification shade detection is native on compatible firmware. If unavailable, e
 - Selected rates are ceilings, not guaranteed frame rates. Thermal limits, video playback and native display restrictions may lower them.
 - Some video surfaces, transitions and AOD features may not be recognized on every firmware.
 - Rendered frame rate and physical panel refresh can differ. Diagnostics reports policy limits, not physical panel measurements.
+- Earlier development builds exhibited occasional display/boot freezes. Recent device tests passed, but the cause has not been conclusively isolated; longer-term stability testing is pending.
 - Avoid overlapping refresh-rate or AOD controls from other modules. The standby optimizations reduce unnecessary work; actual battery and deep-sleep improvements have not yet been quantified.
 
 ## Troubleshooting and reporting issues
