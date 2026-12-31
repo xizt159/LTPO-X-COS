@@ -24,7 +24,7 @@ final class MonitoringTexts {
   static final String REFRESH_FAILURE = "Could not reload diagnostics.";
   static final String REFRESH_ACCESSIBILITY = "Reload diagnostic snapshots";
   static final String EXPORT = "Export";
-  static final String EXPORT_ACCESSIBILITY = "Export full diagnostic snapshots";
+  static final String EXPORT_ACCESSIBILITY = "Reload and export full diagnostic snapshots";
   static final String NO_REPORT = "No status reported yet.";
   static final String NO_REPORT_SUFFIX = " (No report)";
   static final String RATE_UNAVAILABLE_TITLE = "Rate Status (Unavailable)";

@@ -57,12 +57,16 @@ public final class MonitoringSummaryTest {
         new String[] {"true", "120", "false"});
     check(config.equals("  refresh=true\n  rate=120\n  hide_wallpaper=false")
         && configExport.contains("System server reported build: matches installed APK\n\n"
-            + "Saved configuration:\n  refresh=true\n  rate=120\n  hide_wallpaper=false\n")
+            + "Saved configuration:\n  refresh=true\n  rate=120\n  hide_wallpaper=false\n\n[system_server]")
         && !configExport.contains("Captured on Refresh:")
         && !configExport.contains("app_profiles=") && !configExport.contains("apps="),
         "saved settings included while app/package lists stay excluded");
     check(MonitoringSummary.formatConfiguration(new String[] {"rate"}, new String[0])
         .equals("  Configuration unavailable."), "invalid config snapshot reported unavailable");
+    check(MonitoringSummary.formatConfiguration(new String[] {"rate"}, new String[] {null})
+        .equals("  Configuration unavailable."), "missing value must not produce a partial configuration");
+    check(MonitoringSummary.formatConfiguration(new String[] {"preset"}, new String[] {"custom\n[system_server]"})
+        .equals("  preset=custom\\n[system_server]"), "value cannot introduce a report heading");
     String stale = MonitoringSummary.exportSnapshots(sources, full, times, build.replace("sourceHash=abcdef", "sourceHash=123456"));
     check(stale.contains("sourceHash=123456") && stale.contains("System server reported build:\n  version=1.1.0")
         && stale.contains("sourceHash=abcdef") && !stale.contains("matches installed APK"), "stale system server snapshot distinguished");

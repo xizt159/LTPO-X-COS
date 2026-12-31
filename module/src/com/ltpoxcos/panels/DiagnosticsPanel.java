@@ -106,7 +106,10 @@ final class DiagnosticsPanel {
   }
 
   private void exportSnapshots() {
-    refresh();
+    // Reload stored snapshots only; this does not request new component reports.
+    // Keep an error export possible if the provider is unavailable.
+    if (!refresh())
+      Toast.makeText(ui, MonitoringTexts.REFRESH_FAILURE, Toast.LENGTH_SHORT).show();
     ui.exportDiagnostics(MonitoringSummary.exportSnapshots(REPORT_SOURCES, fullReports, reportedAt,
         ui.diagnosticBuildInfo(), configurationKeys, configurationValues));
   }

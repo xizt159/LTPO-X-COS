@@ -87,6 +87,14 @@ files = {
                 TextView refresh=(TextView)actions.children.get(0),export=(TextView)actions.children.get(1);
                 check(refresh.text.equals("Refresh")&&!refresh.primary&&export.text.equals("Export")&&export.primary,"secondary Refresh and primary Export");
                 int reads=ui.resolver.reads;refresh.click();check(ui.resolver.reads==reads+1&&!refresh.primary,"Refresh works and stays secondary");
+                // Change provider data after Refresh. Export must read exactly once and use the newer data.
+                reads=ui.resolver.reads;
+                snapshots.putStringArray("configuration_values",new String[]{"true","90"});
+                snapshots.putString("system_server_at","1000");
+                export.click();check(ui.resolver.reads==reads+1,"Export reads exactly once");
+                check(ui.exported.contains("Last reported: 1970-01-01T00:00:01Z")&&ui.exported.contains("  rate=90")&&!ui.exported.contains("  rate=120"),"Export reloads current settings and report timestamps");
+                snapshots.putStringArray("configuration_values",new String[]{"true","120"});
+                snapshots.putString("system_server_at","0");
                 export.click();check(ui.exported.contains("Last reported: 1970-01-01T00:00:00Z\\n\\n")&&ui.exported.contains("adaptivePicker=raw-only")&&ui.exported.contains("123456789abc")&&ui.exported.contains("brightness-terminal=bound:int+named-float")&&ui.exported.contains("\\n\\nSaved configuration:\\n  refresh=true\\n  rate=120")&&!ui.exported.contains("Captured on Refresh:"),"full export includes indented saved config without redundant timestamp");
                 heading.click();check(details.visibility==View.VISIBLE,"expand rate details");
                 Bundle saved=new Bundle();panel.saveState(saved);
@@ -94,7 +102,10 @@ files = {
                 new DiagnosticsPanel(restored,saved).buildView();
                 check(card(restored).children.get(1).visibility==View.VISIBLE,"expanded state restored");
                 heading.click();check(details.visibility==View.GONE,"collapse rate details");
-                ui.resolver.data=null;check(!panel.refresh(),"unavailable report handled");export.click();check(ui.exported.contains("Unable to load diagnostics"),"error export preserved");
+                snapshots.putStringArray("configuration_values",null);
+                export.click();check(ui.exported.contains("Configuration unavailable.")&&ui.exported.contains("adaptivePicker=raw-only"),"configuration failure preserves reports");
+                ui.resolver.data=null;reads=ui.resolver.reads;export.click();
+                check(ui.resolver.reads==reads+1&&ui.exported.contains("Unable to load diagnostics")&&ui.exported.contains("Configuration unavailable.")&&!ui.exported.contains("adaptivePicker=raw-only")&&!ui.exported.contains("  rate=120"),"failed Export reload never presents stale data");
                 System.out.println("PASS Monitoring collapsed state, action order, refresh and complete export assertions");
             }
         }""",

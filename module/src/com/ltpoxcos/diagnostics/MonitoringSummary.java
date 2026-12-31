@@ -99,13 +99,13 @@ final class MonitoringSummary {
       return "  " + MonitoringTexts.CONFIGURATION_UNAVAILABLE;
     StringBuilder result = new StringBuilder();
     for (int i = 0; i < keys.length; i++) {
-      if (keys[i] == null || values[i] == null) continue;
+      if (keys[i] == null || values[i] == null)
+        return "  " + MonitoringTexts.CONFIGURATION_UNAVAILABLE;
       if (result.length() > 0) result.append('\n');
-      result.append("  ").append(keys[i]).append('=').append(values[i]);
+      result.append("  ").append(keys[i]).append('=')
+          .append(values[i].replace("\r", "\\r").replace("\n", "\\n"));
     }
-    return result.length() == 0
-        ? "  " + MonitoringTexts.CONFIGURATION_UNAVAILABLE
-        : result.toString();
+    return result.toString();
   }
 
   static String exportSnapshots(String[] sources, String[] fullReports, String[] reportedAt,
@@ -134,6 +134,6 @@ final class MonitoringSummary {
             : loaded.values.isEmpty() ? " " + MonitoringTexts.BUILD_UNAVAILABLE : "\n" + loaded.lines());
     String configuration = "\n\n" + MonitoringTexts.CONFIGURATION + "\n"
         + formatConfiguration(configKeys, configValues) + "\n";
-    return header + configuration + "\n" + snapshot;
+    return header + configuration + snapshot;
   }
 }
