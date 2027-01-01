@@ -81,6 +81,8 @@ public final class Hook implements IXposedHookLoadPackage {
     return RateProfile.rateId(rate, ids, standard == null ? highRateId : standard);
   }
 
+  static boolean mappedRate(int rate) { return rateIds.containsKey(rate); }
+
   static int configuredRateId() {
     return rateId(AdaptivePolicy.configuredSceneRate());
   }
@@ -396,10 +398,16 @@ public final class Hook implements IXposedHookLoadPackage {
               AppProfiles.Rule appRule = Config.profile(selectedPkg);
               // Only ordinary foreground windows with no explicit window rate request.
               // Keep OEM low-rate exceptions and never change global boot mappings.
-              if (Config.foregroundOwner(selectedPkg))
-                AdaptivePolicy.highPickerObserved(selectedPkg,
-                    AdaptivePolicy.highAppRateAllowed(selectedPkg)
-                        && candidateWindowRequestRate(selectedPicker) == 0);
+              if (Config.foregroundOwner(selectedPkg)) {
+                boolean eligible = AdaptivePolicy.highAppRateAllowed(selectedPkg)
+                    && candidateWindowRequestRate(selectedPicker) == 0;
+                // COS17 default app correction must not override an explicit OEM
+                // user app setting or an unknown picker source.
+                if (eligible && AdaptivePolicy.cos17App90Target(selectedPkg, Config.effectiveRate()))
+                  eligible = explicitUserOverrideRate(p.thisObject, selectedPkg, mode) == 0
+                      && (picked == 1 || picked == 3 || picked == rateId(Config.effectiveRate()));
+                AdaptivePolicy.highPickerObserved(selectedPkg, eligible);
+              }
               if (picked == 3 && Config.effectiveRate() > 120
                   && AdaptivePolicy.highAppRateAllowed(selectedPkg)
                   && !STOCK_LOW_RATE_PACKAGES.contains(selectedPkg)
