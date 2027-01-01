@@ -28,6 +28,14 @@ final class OpFrameRequest {
     private static volatile long retryAfter;
     private static final java.util.concurrent.atomic.AtomicLong switches = new java.util.concurrent.atomic.AtomicLong();
     private static volatile String lastSwitch = "none";
+    // Temporary exact-build evidence only: naturally occurring system app-switch calls.
+    private static final java.util.concurrent.atomic.AtomicLong nativeStarts = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong nativeHighAccepted = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong nativeEnds = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong nativeEndAccepted = new java.util.concurrent.atomic.AtomicLong();
+    private static volatile long nativeLastHighMs = -1, nativeLastAcceptedEndMs = -1;
+    private static volatile String nativeLastStart = "none", nativeLastEnd = "none";
+
 
     static boolean supportedRate(int i) {
         return i == 60 || i == 90 || i == 120 || i == 165;
@@ -180,6 +188,9 @@ final class OpFrameRequest {
 
                 @Override // com.ltpoxcos.xp.XC_MethodHook
                 protected void afterHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) {
+                    // Observe the actual native return even when no bundle rewrite occurred.
+                    // Keep this separate from policy error/retry handling.
+                    if (COS17_TEST && !z) observeNativeSwitch(methodHookParam);
                     String str;
                     try {
                         if (methodHookParam.getExtra() instanceof Integer) {
@@ -217,6 +228,37 @@ final class OpFrameRequest {
             }
         } catch (LinkageError | ReflectiveOperationException | RuntimeException e) {
             reportBinding(z, "adapter-error:" + e.getClass().getSimpleName());
+        }
+    }
+
+    private static void observeNativeSwitch(XC_MethodHook.MethodHookParam p) {
+        try {
+            if (p.args.length != 5 || p.args[1] != null || p.args[0] == null
+                || !"com.android.server.wm.OplusRefreshRatePolicyImpl".equals(p.args[0].getClass().getName())
+                || !Integer.valueOf(SWITCH).equals(p.args[2])) return;
+            boolean start = Integer.valueOf(-1).equals(p.args[3]);
+            if (!start && !Integer.valueOf(-2).equals(p.args[3])) return;
+            String result = p.getThrowable() != null ? "error"
+                : Boolean.TRUE.equals(p.getResult()) ? "accepted" : "rejected";
+            long now = SystemClock.elapsedRealtime();
+            if (start) {
+                nativeStarts.incrementAndGet();
+                int rate = p.args[4] instanceof Bundle ? ((Bundle) p.args[4]).getInt(FRAME_KEY, 0) : 0;
+                nativeLastStart = rate + "/" + result + "@" + now;
+                if (rate == 165 && "accepted".equals(result)) {
+                    nativeHighAccepted.incrementAndGet();
+                    nativeLastHighMs = now;
+                }
+            } else {
+                nativeEnds.incrementAndGet();
+                nativeLastEnd = result + "@" + now;
+                if ("accepted".equals(result)) {
+                    nativeEndAccepted.incrementAndGet();
+                    nativeLastAcceptedEndMs = now;
+                }
+            }
+        } catch (LinkageError | RuntimeException ignored) {
+            // Diagnostics must not change native results or policy retry behavior.
         }
     }
 
@@ -293,6 +335,10 @@ final class OpFrameRequest {
     }
 
     static String status() {
-        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult + ",requests:" + requests.get() + ",switches:" + switches.get() + ",lastSwitch:" + lastSwitch;
+        return "binding:" + binding + ",lastTarget:" + String.valueOf(lastTarget > 0 ? Integer.valueOf(lastTarget) : "none") + ",result:" + lastResult + ",requests:" + requests.get() + ",switches:" + switches.get() + ",lastSwitch:" + lastSwitch
+            + (COS17_TEST ? ",nativeStarts:" + nativeStarts.get() + ",nativeHighAccepted:" + nativeHighAccepted.get()
+                + ",nativeEnds:" + nativeEnds.get() + ",nativeEndAccepted:" + nativeEndAccepted.get()
+                + ",nativeLastStart:" + nativeLastStart + ",nativeLastEnd:" + nativeLastEnd
+                + ",nativeLastHighMs:" + nativeLastHighMs + ",nativeLastAcceptedEndMs:" + nativeLastAcceptedEndMs : "");
     }
 }

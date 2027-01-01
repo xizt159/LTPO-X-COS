@@ -114,6 +114,21 @@ public final class Cos17FrameRequestTest {
         Config.animationHz=165;systemCall(caller,90,90,"non-120 native request");
         systemCall(new Object(),120,120,"wrong caller");
         call(caller,20201,-2,bundle(0));yes(rate()==0&&nativeApi.lastVelocity==-2,"release");
+        yes(OpFrameRequest.status().contains("nativeStarts:5")
+            && OpFrameRequest.status().contains("nativeHighAccepted:1")
+            && OpFrameRequest.status().contains("nativeEnds:1")
+            && OpFrameRequest.status().contains("nativeEndAccepted:1"),"natural starts/releases only; wrong caller ignored");
+        nativeApi.accept=false;
+        call(caller,20201,-2,bundle(0));
+        yes(OpFrameRequest.status().contains("nativeEnds:2")
+            && OpFrameRequest.status().contains("nativeEndAccepted:1")
+            && OpFrameRequest.status().contains("nativeLastEnd:rejected@"),"rejected release observed without manufacturing retry");
+        nativeApi.accept=true;
+        Config.animationHz=165;
+        systemCall(caller,120,165,"new accepted high after rejected end");
+        yes(OpFrameRequest.status().contains("nativeHighAccepted:2")
+            && OpFrameRequest.status().contains("nativeLastStart:165/accepted@"),"high native start result");
+
         call(caller,20202,-1,bundle(120));yes(rate()==120,"system unlock untouched");
         put(AnimationPolicy.class,"thermalMax",120f);systemCall(caller,120,120,"thermal vote");
         put(AnimationPolicy.class,"thermalMax",Float.POSITIVE_INFINITY);
@@ -124,6 +139,9 @@ public final class Cos17FrameRequestTest {
         Config.flags.put("refresh",false);systemCall(caller,120,120,"master off");
       }
     }
+    if (mode.equals("cos17-launcher")) yes(OpFrameRequest.status().contains("nativeStarts:0")
+        && OpFrameRequest.status().contains("nativeEnds:0"),"launcher-only callback never recorded as system");
+    else if (!mode.equals("cos17-system")) yes(!OpFrameRequest.status().contains("nativeStarts:"),"controls unchanged");
     System.out.println("PASS "+checks+" COS17 dynamic-frame assertions ("+mode+")");
   }
 }

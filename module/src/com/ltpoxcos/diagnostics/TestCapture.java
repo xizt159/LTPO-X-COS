@@ -31,6 +31,7 @@ final class TestCapture {
   // Bounded commands only, no user-controlled shell input.
   static final String DISPLAY = "dumpsys -t 10 display";
   static final String VRR = "dumpsys -t 10 oplus_vrr_service";
+  static final String SF_VSYNC = "dumpsys -t 5 SurfaceFlinger --vsync";
   static final String LOGS = "logcat -d -t 6000 -v threadtime LTPO-X-COS:V LSPosed-Bridge:I "
       + "OplusRefreshRateCore:V OplusRefreshRatePolicyImpl:V DynamicFrameRateManagerImpl:V "
       + "OPlusExternalRefreshRateManager:V OPlusSurfaceFlingerController:V DisplayModeDirector:V AnimFrameRateHelper:V '*:S'";
@@ -45,6 +46,56 @@ final class TestCapture {
       + "echo SystemUI; pm path com.android.systemui; echo Classpaths; printenv BOOTCLASSPATH SYSTEMSERVERCLASSPATH; "
       + "for d in /system/framework /system_ext/framework /product/framework /vendor/framework /my_product/framework "
       + "/my_company/framework; do if [ -d $d ]; then echo ===$d===; ls $d/*.jar 2>/dev/null; fi; done";
+
+  // Boot metadata hint only: never return command-line/bootconfig contents. Missing,
+  // conflicting or unrecognized tokens cannot authorize a panel policy.
+  static final String PANEL_HINT =
+      "for kind in cmdline bootconfig; do p=/proc/$kind; "
+      + "if [ ! -e \"$p\" ]; then echo \"$kind=absent\"; continue; fi; "
+      + "v=$(LC_ALL=C timeout 2 awk '"
+      + "{bytes+=length($0)+1; if(bytes>65536){bad=1;exit 1} "
+      + "n=split($0,t,/[^A-Za-z0-9]+/); for(i=1;i<=n;i++){"
+      + "if(t[i]==\"AA601\") a=1; if(t[i]==\"AD296\") d=1; if(t[i]==\"AC180\") c=1}} "
+      + "END{if(bad) exit 1; if(a+d+c>1) print \"ambiguous\"; "
+      + "else if(a) print \"AA601\"; else if(d) print \"AD296\"; "
+      + "else if(c) print \"AC180\"; else print \"none\"}' \"$p\" 2>/dev/null) "
+      + "|| v=unavailable; printf '%s=%s\\n' \"$kind\" \"$v\"; done";
+
+  // Exact paths only; no partition/device-tree or register access. Hash static regular files
+  // after scene capture, not during rate sampling. Presence/hash is identity, not qualification.
+  static final String PANEL_FILES =
+      "total=0; for p in /my_product/vendor/etc/multimedia_display_adfr2minfps_config.xml "
+      + "/data/system/multimedia_display_adfr2minfps_config.xml "
+      + "/my_product/etc/oplus_vrr_config.json /data/system/oplus_vrr_config.json "
+      + "/odm/lib64/libdisplayadfr2minfps_qcom.so /system/bin/surfaceflinger "
+      + "/vendor/lib/modules/msm_drm.ko; do "
+      + "if [ ! -f \"$p\" ] || [ ! -r \"$p\" ] || [ -L \"$p\" ]; then printf '%s unavailable\\n' \"$p\"; continue; fi; "
+      + "n=$(stat -Lc '%s' \"$p\" 2>/dev/null) || n=; "
+      + "case \"$n\" in ''|*[!0-9]*) printf '%s size-unavailable\\n' \"$p\"; continue;; esac; "
+      + "if [ \"$n\" -le 0 ] || [ \"$n\" -gt 33554432 ]; then printf '%s size-out-of-range\\n' \"$p\"; continue; fi; "
+      + "if [ $((total+n)) -gt 67108864 ]; then printf '%s total-budget-exceeded\\n' \"$p\"; continue; fi; total=$((total+n)); "
+      + "h=$(timeout 3 sha256sum \"$p\" 2>/dev/null) || h=; h=${h%% *}; "
+      + "case \"$h\" in ''|*[!0-9a-f]*) h=unavailable;; esac; "
+      + "if [ \"${#h}\" != 64 ]; then h=unavailable; fi; "
+      + "printf '%s bytes=%s sha256=%s\\n' \"$p\" \"$n\" \"$h\"; done";
+
+  static String panelHint(String output, boolean complete) {
+    if (!complete || output == null) return "Unknown";
+    String cmd = null, boot = null;
+    for (String line : output.trim().split("\\r?\\n")) {
+      if (line.startsWith("cmdline=") && cmd == null) cmd = line.substring(8);
+      else if (line.startsWith("bootconfig=") && boot == null) boot = line.substring(11);
+      else return "Unknown";
+    }
+    if (!("none".equals(cmd) || family(cmd))
+        || !("absent".equals(boot) || "none".equals(boot) || family(boot))) return "Unknown";
+    if (family(cmd) && family(boot) && !cmd.equals(boot)) return "Unknown";
+    return family(cmd) ? cmd : family(boot) ? boot : "Unknown";
+  }
+
+  private static boolean family(String value) {
+    return "AA601".equals(value) || "AD296".equals(value) || "AC180".equals(value);
+  }
 
   static final TestCapture INSTANCE = new TestCapture(TestCapture::rootCommand, () -> Thread.sleep(20000));
   private final Runner runner;
@@ -101,10 +152,15 @@ final class TestCapture {
       Result display = appendResult(report, "Native display dump", DISPLAY, 1024 * 1024, 15);
       Result vrr = appendResult(report, "Native VRR service dump", VRR, 1024 * 1024, 15);
       boolean complete = display.complete && vrr.complete;
+      complete &= append(report, "SurfaceFlinger scheduler snapshot (not physical panel residency)", SF_VSYNC, 128 * 1024, 8);
       complete &= append(report, "Recent filtered animation logs", LOGS, 256 * 1024, 12);
       complete &= append(report, "Firmware, refresh settings and thermal", CONTEXT, 64 * 1024, 12);
       complete &= append(report, "Launcher/SystemUI and framework paths", INVENTORY, 64 * 1024, 12);
-      String evidence = NativeDisplayEvidence.summarize(display.output, display.complete, vrr.output, vrr.complete);
+      Result panel = appendResult(report, "Panel family hints (filtered boot metadata)", PANEL_HINT, 4096, 8);
+      complete &= panel.complete;
+      complete &= append(report, "OEM ADFR2 component fingerprints (identity only)", PANEL_FILES, 8192, 25);
+      String evidence = NativeDisplayEvidence.summarize(display.output, display.complete, vrr.output, vrr.complete)
+          + "\nPanel family hint (boot metadata, not hardware qualification): " + panelHint(panel.output, panel.complete);
       report.append("\n\n[").append(MonitoringTexts.NATIVE_SNAPSHOT_TITLE).append("]\n").append(evidence);
       report.append("\nCapture completed: ").append(DiagnosticExportFormat.timestamp(System.currentTimeMillis()));
       publish(complete ? Stage.READY : Stage.PARTIAL, report.toString(), evidence);
@@ -129,6 +185,11 @@ final class TestCapture {
     // dumpsys may report a missing service yet exit successfully. Require the native header.
     if (VRR.equals(command) && !result.output.contains("OPlusRefreshRateService:")) {
       report.append("\n[Native VRR service unavailable or expected header missing.]");
+      complete = false;
+    }
+    if (SF_VSYNC.equals(command) && (result.output.trim().isEmpty()
+        || result.output.contains("Can't find service: SurfaceFlinger"))) {
+      report.append("\n[SurfaceFlinger scheduler snapshot unavailable.]");
       complete = false;
     }
     if (!complete) report.append("\n[Capture incomplete: command failed, timed out or output limit reached.]");

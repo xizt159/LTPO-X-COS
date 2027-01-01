@@ -85,7 +85,7 @@ final class MonitoringTexts {
   static final String NATIVE_SNAPSHOT_TITLE = "Native display evidence";
   static final String NATIVE_SNAPSHOT_NOTE = "Last explicit capture, not live. Display and VRR snapshots are consecutive, not atomic. Switches indicate configuration, not physical idle.";
   static final String TEST_SECTION = "Test diagnostics";
-  static final String TEST_INFO = "Root required. Start capture, then switch to the affected screen within 20 seconds. For idle, leave it still for at least 10 seconds. For animation, repeat the transition until capture starts. Stay on the test screen until collection finishes, then return here to export. Includes native display and VRR dumps plus a read-only evidence summary. Captures contain technical app/window names; review before sharing. A new capture replaces the previous one.";
+  static final String TEST_INFO = "Root required. Start capture, then switch to the affected screen within 20 seconds. For idle, leave it still for at least 10 seconds. For animation, repeat the transition until capture starts. Stay on the test screen until collection finishes, then return here to export. Includes native display, VRR and scheduler snapshots, filtered panel-family hints, OEM file fingerprints and a read-only evidence summary. Captures contain technical app/window names; review before sharing. A new capture replaces the previous one.";
   static final String TEST_CAPTURE = "Capture";
   static final String TEST_EXPORT = "Export capture";
   static final String TEST_EMPTY = "No test capture yet.";
