@@ -161,7 +161,8 @@ final class DiagnosticsPanel {
       case FAILED: status = MonitoringTexts.TEST_FAILED; break;
       default: status = MonitoringTexts.TEST_EMPTY;
     }
-    testStatus.setText(status);
+    testStatus.setText(status + (capture.evidence == null ? ""
+        : "\n\n" + MonitoringTexts.NATIVE_SNAPSHOT_TITLE + "\n" + capture.evidence));
     CardActionButton.setState(ui, captureButton, !capture.busy(), !capture.available());
     CardActionButton.setState(ui, captureExportButton, capture.available(), true);
   }

@@ -74,12 +74,35 @@ public final class CaptureHarness {
     check(missing.state().stage == TestCapture.Stage.PARTIAL && missing.state().available()
         && missing.state().report.contains("Native VRR service unavailable"), "missing service with exit zero");
     check(missing.state().report.contains("[Recent filtered animation logs]"), "missing vendor service does not stop capture");
+    check(capture.state().evidence != null && report.contains("[Native display evidence]")
+        && capture.state().evidence.contains("Physical panel idle / residency: Unverified"), "capture exposes evidence without claiming panel rate");
+    check(missing.state().evidence.contains("VRR dump incomplete.")
+        && missing.state().evidence.contains("Touch-idle global / HW / SW / ADFR: Unknown"), "missing service stays unknown");
+    String display = "  DisplayDeviceInfo{\"Built-in Screen\": uniqueId=\"local:123456\", modeId 5, renderFrameRate 60.000004, hasArrSupport false, supportedModes [{id=1, parentModeId=-1, fps=120.0, vsync=120.0}, {id=5, parentModeId=-1, fps=165.0, vsync=165.0}], colorMode 0, type INTERNAL, state ON, FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY, FLAG_SECURE}";
+    String vrr = "  OPlusRefreshRateService:\n  OPlusExternalRefreshRateManager:\n    TouchIdle switch: true hw: false sw: true adfr: false\n      IsDarkMode:true\n      TouchIdleHwBacklightEnough: false\n      TouchIdleSpecialTimeOut: 4000\n      TouchIdleBean: TouchIdleBean{mEnable=true, mHwEnable=false, mSwEnable=true, mAdfrEnable=false, mTimeOut=4000, mContentGapMs=500, mNitLimit=30, mPwmNitLimit=30, mLowestRate=60, mSpecialFps=-1, mBlackList=[private.app], mTimeOut=9999}\n  OtherService:\n      TouchIdleHwBacklightEnough: true";
+    String summary = NativeDisplayEvidence.summarize(display,true,vrr,true);
+    check(summary.contains("Display mode ID: 5") && summary.contains("nominal rate: 165 Hz") && summary.contains("render rate: 60 Hz"), "separate mode and render");
+    check(NativeDisplayEvidence.summarize(display.replace("Built-in Screen","Integrierter Bildschirm"),true,vrr,true).contains("nominal rate: 165 Hz"), "localized internal screen");
+    check(NativeDisplayEvidence.summarize(display.replace("local:123456","virtual:123456"),true,vrr,true).contains("mode ID: Unknown"), "non-local display ignored");
+    check(NativeDisplayEvidence.summarize(display.replace("FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY","FLAG_OTHER"),true,vrr,true).contains("mode ID: Unknown"), "non-default internal display ignored");
+    check(summary.contains("global / HW / SW / ADFR: true / false / true / false")
+        && summary.contains("Dark mode: true") && summary.contains("Backlight sufficient: false") && summary.contains("timeout (ms): 4000"), "confirmed native fields");
+    check(summary.contains("Native bean timeout / content gap (ms): 4000 / 500")
+        && summary.contains("Native bean enable / HW / SW / ADFR: true / false / true / false")
+        && !summary.contains("private.app") && !summary.contains("9999"), "bean scalar prefix only");
+    check(summary.contains("Histogram enabled: Unknown") && !summary.contains("local:123456"), "unknown and no identifiers");
+    check(NativeDisplayEvidence.summarize(display,false,vrr,false).contains("nominal rate: Unknown"), "incomplete display not interpreted");
+    check(NativeDisplayEvidence.summarize(display+"\n"+display.replace("renderFrameRate 60.000004","renderFrameRate 165.0"),true,vrr,true).contains("mode ID: Unknown"), "conflicting display records fail closed");
+    check(NativeDisplayEvidence.summarize(display.replace("type INTERNAL","type EXTERNAL"),true,"TouchIdle switch: true hw: true sw: true adfr: true",true).contains("mode ID: Unknown"), "other display ignored");
+    check(NativeDisplayEvidence.summarize(display,true,vrr.replace("IsDarkMode:true","IsDarkMode:true\n      IsDarkMode:false"),true).contains("Dark mode: Unknown"), "conflicting flags fail closed");
     check(TestCapture.VRR.equals("dumpsys -t 10 oplus_vrr_service"), "no vendor debug arguments");
     System.out.println("PASS "+checks+" read-only delayed capture state, command bounds, duplicate and partial-result assertions");
   }
 }
 ''', encoding="utf-8")
 sources = [repo/"module/src/com/ltpoxcos/diagnostics/TestCapture.java",
+           repo/"module/src/com/ltpoxcos/diagnostics/NativeDisplayEvidence.java",
+           repo/"module/src/com/ltpoxcos/diagnostics/DiagnosticRate.java",
            repo/"module/src/com/ltpoxcos/diagnostics/DiagnosticExportFormat.java",
            repo/"module/src/com/ltpoxcos/texts/MonitoringTexts.java", harness]
 subprocess.run(["javac","--release","11","-encoding","UTF-8","-d",str(out),*map(str,sources)],check=True)

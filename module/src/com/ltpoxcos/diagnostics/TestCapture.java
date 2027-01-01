@@ -11,7 +11,11 @@ final class TestCapture {
   static final class State {
     final Stage stage;
     final String report;
-    State(Stage stage, String report) { this.stage = stage; this.report = report; }
+    final String evidence;
+    State(Stage stage, String report) { this(stage, report, null); }
+    State(Stage stage, String report, String evidence) {
+      this.stage = stage; this.report = report; this.evidence = evidence;
+    }
     boolean busy() { return stage == Stage.ROOT || stage == Stage.WAITING || stage == Stage.COLLECTING; }
     boolean available() { return report != null && !busy(); }
   }
@@ -66,7 +70,11 @@ final class TestCapture {
   }
 
   private void publish(Stage stage, String report) {
-    state = new State(stage, report);
+    publish(stage, report, null);
+  }
+
+  private void publish(Stage stage, String report, String evidence) {
+    state = new State(stage, report, evidence);
     Runnable changed = observer;
     if (changed != null) {
       try { changed.run(); } catch (RuntimeException ignored) {}
@@ -90,13 +98,16 @@ final class TestCapture {
           .append("\nDelay: 20 seconds. Display and VRR dumps are consecutive momentary snapshots; logs may include earlier events.\n\n")
           .append("Configuration/report snapshots at capture request (before leaving LTPO-X):\n")
           .append(configuration == null ? "Unavailable" : configuration).append('\n');
-      boolean complete = append(report, "Native display dump", DISPLAY, 1024 * 1024, 15);
-      complete &= append(report, "Native VRR service dump", VRR, 1024 * 1024, 15);
+      Result display = appendResult(report, "Native display dump", DISPLAY, 1024 * 1024, 15);
+      Result vrr = appendResult(report, "Native VRR service dump", VRR, 1024 * 1024, 15);
+      boolean complete = display.complete && vrr.complete;
       complete &= append(report, "Recent filtered animation logs", LOGS, 256 * 1024, 12);
       complete &= append(report, "Firmware, refresh settings and thermal", CONTEXT, 64 * 1024, 12);
       complete &= append(report, "Launcher/SystemUI and framework paths", INVENTORY, 64 * 1024, 12);
+      String evidence = NativeDisplayEvidence.summarize(display.output, display.complete, vrr.output, vrr.complete);
+      report.append("\n\n[").append(MonitoringTexts.NATIVE_SNAPSHOT_TITLE).append("]\n").append(evidence);
       report.append("\nCapture completed: ").append(DiagnosticExportFormat.timestamp(System.currentTimeMillis()));
-      publish(complete ? Stage.READY : Stage.PARTIAL, report.toString());
+      publish(complete ? Stage.READY : Stage.PARTIAL, report.toString(), evidence);
     } catch (InterruptedException error) {
       Thread.currentThread().interrupt();
       publish(Stage.FAILED, null);
@@ -106,6 +117,10 @@ final class TestCapture {
   }
 
   private boolean append(StringBuilder report, String heading, String command, int limit, int seconds) {
+    return appendResult(report, heading, command, limit, seconds).complete;
+  }
+
+  private Result appendResult(StringBuilder report, String heading, String command, int limit, int seconds) {
     report.append("\n\n[").append(heading).append("]\n")
         .append("Started: ").append(DiagnosticExportFormat.timestamp(System.currentTimeMillis())).append('\n');
     Result result = runner.run(command, limit, seconds);
@@ -117,7 +132,7 @@ final class TestCapture {
       complete = false;
     }
     if (!complete) report.append("\n[Capture incomplete: command failed, timed out or output limit reached.]");
-    return complete;
+    return new Result(result.output, complete);
   }
 
   /** Drain concurrently with waitFor; cap retained output, even for an oversized vendor dump. */
