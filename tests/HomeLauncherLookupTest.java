@@ -38,6 +38,78 @@ public final class HomeLauncherLookupTest {
     f.setAccessible(true);
     f.set(null, value);
   }
+  static final class RenderVote {
+    final Range mRefreshRateVote;
+    RenderVote(float min, float max) { mRefreshRateVote = new Range(min,max); }
+  }
+  static final class Range {
+    final float mMinRefreshRate, mMaxRefreshRate;
+    Range(float min,float max){mMinRefreshRate=min;mMaxRefreshRate=max;}
+  }
+  static final class BaseModeRefreshRateVote {
+    final float mAppRequestBaseModeRefreshRate;
+    BaseModeRefreshRateVote(float rate){mAppRequestBaseModeRefreshRate=rate;}
+  }
+  private static void thermal(float max, boolean known) throws Exception {
+    for (String name : new String[]{"thermalHook","thermalKnown","thermalMax"}) {
+      java.lang.reflect.Field f=AnimationPolicy.class.getDeclaredField(name);f.setAccessible(true);
+      if(name.equals("thermalMax"))f.setFloat(null,max);
+      else f.setBoolean(null,name.equals("thermalHook") || known);
+    }
+  }
+  private static void voteChecks() throws Exception {
+    // Match the exact Test 4 shape in the director's own native vote storage.
+    com.android.server.display.mode.DisplayModeDirector director=new com.android.server.display.mode.DisplayModeDirector();
+    setField("director",director);setField("appRenderPriority",7);setField("appBasePriority",6);
+    java.lang.reflect.Method getVotes=director.mVotesStorage.getClass().getDeclaredMethod("getVotes",int.class);
+    RenderVote nativeRender=new RenderVote(0f,90f);
+    BaseModeRefreshRateVote nativeBase=new BaseModeRefreshRateVote(90f);
+    Object thermalVote=new Object(),fodVote=new Object(),userPeak=new Object();
+    director.mVotesStorage.votes.put(6,nativeBase);director.mVotesStorage.votes.put(7,nativeRender);
+    director.mVotesStorage.votes.put(9,userPeak);director.mVotesStorage.votes.put(21,thermalVote);director.mVotesStorage.votes.put(24,fodVote);
+    // Balanced: default and launcher equal 120. No existing high-surface path.
+    Config.hz=120;
+    java.lang.reflect.Method recompute=AdaptivePolicy.class.getDeclaredMethod("recompute");recompute.setAccessible(true);recompute.invoke(null);
+    thermal(Float.POSITIVE_INFINITY,true);
+    yes(field("launcher120VoteOwner").equals(THIRD),"verified default launcher eligible at 120");
+    android.util.SparseArray<?> copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7) instanceof com.android.server.display.mode.RateVote,"native render copy raised");
+    com.android.server.display.mode.RateVote raised=(com.android.server.display.mode.RateVote)copy.get(7);
+    yes(raised.min==0&&raised.max==120f,"min remains adaptive, max120");
+    yes(((BaseModeRefreshRateVote)copy.get(6)).mAppRequestBaseModeRefreshRate==120f,"matching base preference");
+    yes(copy.get(9)==userPeak && copy.get(21)==thermalVote && copy.get(24)==fodVote,"user physical peak and safety votes preserved");
+    yes(director.mVotesStorage.votes.get(6)==nativeBase&&director.mVotesStorage.votes.get(7)==nativeRender,"native storage untouched");
+    thermal(90f,true);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==nativeRender&&copy.get(6)==nativeBase,"live thermal cap blocks");
+    thermal(Float.POSITIVE_INFINITY,false);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==nativeRender,"unknown thermal blocks");
+    thermal(Float.POSITIVE_INFINITY,true);
+    RenderVote fixed=new RenderVote(90f,90f);director.mVotesStorage.votes.put(7,fixed);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==fixed&&copy.get(6)==nativeBase,"explicit nonzero min preserved");
+    director.mVotesStorage.votes.put(7,nativeRender);
+    BaseModeRefreshRateVote mismatch=new BaseModeRefreshRateVote(60f);director.mVotesStorage.votes.put(6,mismatch);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==nativeRender&&copy.get(6)==mismatch,"nonmatching base not changed");
+    director.mVotesStorage.votes.put(6,nativeBase);
+    setField("rawIme",true);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==nativeRender,"IME guard");
+    setField("rawIme",false);
+    setField("recentsProtectedSurface",true);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==nativeRender,"protected scene guard");
+    setField("recentsProtectedSurface",false);
+    Config.flags.put("refresh",false);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,0);
+    yes(copy.get(7)==nativeRender,"master disabled");
+    Config.flags.put("refresh",true);
+    copy=(android.util.SparseArray<?>)com.ltpoxcos.xp.XposedBridge.call(getVotes,director.mVotesStorage,1);
+    yes(copy.get(7)==nativeRender,"other display unchanged");
+    Config.hz=90;recompute.invoke(null);
+  }
   private static void integration(ResolveInfo stock, ResolveInfo third) throws Exception {
     android.os.Build.MODEL="CPH2747";
     android.os.Build.DISPLAY="CPH2747_17.0.2.301(EX01)";
@@ -66,6 +138,7 @@ public final class HomeLauncherLookupTest {
     worker.until(android.os.SystemClock.now);
     yes(AdaptivePolicy.isLauncherPackage(THIRD) && (Integer)field("cap")==120, "role change applies launcher policy to same foreground without reboot");
     yes(((String)field("reason")).contains("launcher=120"), "launcher reason");
+    voteChecks();
     int reads=PackageManager.reads;
     for(int i=0;i<20;i++) com.ltpoxcos.xp.XposedBridge.call(focus,display,0,true,0);
     worker.until(android.os.SystemClock.now);

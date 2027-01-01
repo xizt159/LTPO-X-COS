@@ -25,10 +25,12 @@ final class HomeLauncherLookup {
     final Set<String> packages;
     final String status;
     final boolean resolved;
-    Result(Set<String> packages, String status, boolean resolved) {
+    final String defaultHome;
+    Result(Set<String> packages, String status, String defaultHome) {
       this.packages = Collections.unmodifiableSet(new HashSet<>(packages));
       this.status = status;
-      this.resolved = resolved;
+      this.defaultHome = defaultHome;
+      this.resolved = !defaultHome.isEmpty();
     }
   }
 
@@ -57,7 +59,7 @@ final class HomeLauncherLookup {
     Set<String> found = new HashSet<>();
     try {
       int user = activeUser();
-      if (user < 0) return new Result(found, "no-active-user", false);
+      if (user < 0) return new Result(found, "no-active-user", "");
       Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
       PackageManager pm = context.getPackageManager();
       Set<String> candidates = new HashSet<>();
@@ -104,12 +106,12 @@ final class HomeLauncherLookup {
         }
         if (verified) found.add(resolved);
       }
-      if (activeUser() != user) return new Result(Collections.emptySet(), "user-changed", false);
+      if (activeUser() != user) return new Result(Collections.emptySet(), "user-changed", "");
       boolean verified = !"none".equals(verification);
       return new Result(found, "user:" + user + ",default:" + (verified ? resolved : "unverified")
-          + ",via:" + verification, verified);
+          + ",via:" + verification, verified ? resolved : "");
     } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-      return new Result(Collections.emptySet(), "unavailable:" + error.getClass().getSimpleName(), false);
+      return new Result(Collections.emptySet(), "unavailable:" + error.getClass().getSimpleName(), "");
     }
   }
 

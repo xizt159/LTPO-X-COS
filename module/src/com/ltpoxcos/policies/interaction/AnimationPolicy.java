@@ -27,6 +27,10 @@ final class AnimationPolicy {
   private static volatile int appTransitionRate, appTransitionPriority;
   private static volatile long recentsOwner, recentsUntil, recentsStarts, recentsEnds, recentsAccepted;
   private static volatile String recentsBinding = "not-attempted";
+  // Reuse the live native thermal80 observation; no service query in the vote hook.
+  static boolean thermalAllowsLauncher120() {
+    return thermalHook && thermalKnown && thermalMax >= 120f;
+  }
   static String recentsStatus() {
     return "binding:" + recentsBinding + ",starts:" + recentsStarts + ",ends:" + recentsEnds
         + ",accepted:" + recentsAccepted
