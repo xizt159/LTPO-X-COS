@@ -36,6 +36,38 @@ final class AdaptivePolicy {
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
   private static volatile String launcherLookupStatus = "not-loaded";
+  private static boolean homeObserversReady, homeDefaultResolved;
+  private static long lastHomeLookupMs = -1;
+  private static final long HOME_LOOKUP_COOLDOWN_MS = 2000;
+  private static boolean cos17HomeLookup() {
+    return OpFrameRequest.cos17TestBuild(android.os.Build.MODEL, android.os.Build.DISPLAY,
+        android.os.Build.VERSION.SDK_INT);
+  }
+  // Existing focus callbacks run on the adaptive worker, never the WM lock.
+  private static void refreshHomeLookup() {
+    HomeLauncherLookup.Result result = HomeLauncherLookup.read(context);
+    launcherPackages = result.packages;
+    homeDefaultResolved = result.resolved;
+    lastHomeLookupMs = SystemClock.elapsedRealtime();
+    launcherLookupStatus = "packages:" + result.packages + "," + result.status
+        + ",observers:" + homeObserversReady;
+  }
+  private static final Runnable homeChanged = () -> {
+    Set<String> before = launcherPackages;
+    refreshHomeLookup();
+    if (!before.equals(launcherPackages)) {
+      AnimationPolicy.refresh();
+      recompute(RecomputeSource.STATE);
+    } else publishRateStatusIfChanged();
+  };
+  private static void maybeRefreshHomeOnFocus() {
+    // Recovery only after a real foreground package change, if the default
+    // remains unresolved or role observation could not bind. No recurring timer.
+    if (!cos17HomeLookup() || (homeDefaultResolved && homeObserversReady)) return;
+    long now = SystemClock.elapsedRealtime();
+    if (lastHomeLookupMs < 0 || now - lastHomeLookupMs >= HOME_LOOKUP_COOLDOWN_MS)
+      refreshHomeLookup();
+  }
   private static AppOpsManager.OnOpActiveChangedListener cameraOpListener;
   private static volatile int cap;
   // Only the adaptive worker writes these two records. Reuse them rather than
@@ -676,7 +708,10 @@ final class AdaptivePolicy {
     Config.initForSystemServer(context);
     AnimationPolicy.registerShellRecents(context, worker);
     watchCameraActivity(context);
-    loadLauncherPackages(context);
+    if (cos17HomeLookup()) {
+      homeObserversReady = HomeLauncherLookup.listen(context, worker, homeChanged);
+      refreshHomeLookup();
+    } else loadLauncherPackages(context);
     registerDisplayListener(context);
     Idle144Policy.start(worker, () -> recompute(RecomputeSource.IDLE_144));
     VideoIdlePolicy.start(context, worker, () -> recompute(RecomputeSource.VIDEO));
@@ -821,7 +856,10 @@ final class AdaptivePolicy {
       return;
     }
     nativeShade = s.shade;
-    if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
+    if (!Objects.equals(pkg, s.pkg)) {
+      maybeRefreshHomeOnFocus();
+      AnimationPolicy.refresh();
+    }
     rawIme = Config.refresh("ime") && s.ime;
     imeBounds = rawIme ? s.imeBounds : null;
     if (rawIme) lastImeBoundsStatus = imeBounds == null ? "unavailable" : "available";

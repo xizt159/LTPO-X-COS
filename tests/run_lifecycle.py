@@ -273,9 +273,37 @@ files['android/os/PowerManager.java'] = files['android/os/PowerManager.java'].re
 files['android/app/KeyguardManager.java'] = files['android/app/KeyguardManager.java'].replace(
  'public boolean isKeyguardLocked(){return false;}', 'public static boolean locked;public boolean isKeyguardLocked(){return locked;}')
 
+# Test 4 hidden Android APIs: mock current-user HOME resolution and role observation.
+files['android/app/ActivityManager.java']='package android.app;public class ActivityManager {public static int user; public static int getCurrentUser(){return user;}}'
+files['android/os/UserHandle.java']='package android.os;public class UserHandle {public final int id;private UserHandle(int id){this.id=id;}public static UserHandle of(int id){return new UserHandle(id);}}'
+files['android/app/role/OnRoleHoldersChangedListener.java']='package android.app.role;public interface OnRoleHoldersChangedListener {void onRoleHoldersChanged(String name,android.os.UserHandle user);}'
+files['android/app/role/RoleManager.java']="""package android.app.role;
+public class RoleManager {
+ public static final RoleManager INSTANCE=new RoleManager();
+ public static java.util.Map<Integer,java.util.List<String>> holders=new java.util.HashMap<>();
+ public static OnRoleHoldersChangedListener listener; public static java.util.concurrent.Executor executor;
+ public static boolean failRead, failListener; public static int observedUser=99;
+ public java.util.List<String> getRoleHoldersAsUser(String name,android.os.UserHandle u){
+  if(failRead)throw new IllegalStateException();return holders.getOrDefault(u.id,java.util.Collections.emptyList());}
+ public void addOnRoleHoldersChangedListenerAsUser(java.util.concurrent.Executor e,OnRoleHoldersChangedListener l,android.os.UserHandle u){
+  if(failListener)throw new IllegalStateException();executor=e;listener=l;observedUser=u.id;}
+ public static void emit(String role,int user){executor.execute(()->listener.onRoleHoldersChanged(role,android.os.UserHandle.of(user)));}
+}"""
+files['android/content/Context.java']=files['android/content/Context.java'].replace('public Object getSystemService(String s){','public Object getSystemService(String s){if(s.equals("role"))return android.app.role.RoleManager.INSTANCE;')
+files['android/content/IntentFilter.java']=files['android/content/IntentFilter.java'].replace('public class IntentFilter {','public class IntentFilter {public void addDataScheme(String scheme){}')
+files['android/content/pm/ActivityInfo.java']=files['android/content/pm/ActivityInfo.java'].replace('public String name;', 'public String name;public boolean enabled=true,exported=true;')
+files['android/content/pm/PackageManager.java']=files['android/content/pm/PackageManager.java'].replace('public class PackageManager {',"""public class PackageManager {
+ public static java.util.Map<Integer,java.util.List<ResolveInfo>> homeCandidates=new java.util.HashMap<>();
+ public static java.util.Map<Integer,ResolveInfo> homeDefaults=new java.util.HashMap<>();
+ public static int reads,legacyReads;public static boolean failQuery,failResolve,switchDuringResolve;
+ public java.util.List<ResolveInfo> queryIntentActivitiesAsUser(android.content.Intent i,int flags,int user) {
+  reads++;if(failQuery)throw new IllegalStateException();return homeCandidates.getOrDefault(user,java.util.Collections.emptyList());}
+ public ResolveInfo resolveActivityAsUser(android.content.Intent i,int flags,int user) {
+  reads++;if(failResolve)throw new IllegalStateException();if(switchDuringResolve)android.app.ActivityManager.user++;return homeDefaults.get(user);}
+""").replace('queryIntentActivities(android.content.Intent i,int flags){return','queryIntentActivities(android.content.Intent i,int flags){legacyReads++;return')
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
-actual=[repo/'module/src/com/ltpoxcos'/name for name in ['config/AppProfiles.java','policies/display/Idle144Policy.java','ui/RootFrame.java','policies/aod/AodAccess.java','policies/aod/AodTapSequence.java','policies/aod/AodTapPolicy.java','diagnostics/AodDiagnostics.java','policies/aod/AodLockTransitionPolicy.java','policies/aod/AodBackdropPolicy.java','policies/aod/PanoramicStatusPolicy.java','lifecycle/SystemVersion.java','lifecycle/ScopeRestart.java','policies/aod/AodPolicy.java','policies/aod/AodBrightnessPolicy.java','policies/aod/AodPanelLightPolicy.java','policies/aod/AodValues.java','policies/aod/AodLiftPolicy.java','policies/display/NativeTables.java','policies/display/AdfrVersion.java','policies/display/VideoIdlePolicy.java','policies/display/VideoFrameEvidence.java','policies/display/NativeReservePolicy.java','policies/display/AdaptivePolicy.java','policies/display/AdaptiveState.java','policies/interaction/ImeLatch.java','policies/display/NativeIdlePolicy.java','policies/interaction/AnimationPolicy.java','diagnostics/DiagnosticsReporter.java','config/RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
+actual=[repo/'module/src/com/ltpoxcos'/name for name in ['config/AppProfiles.java','policies/display/Idle144Policy.java','ui/RootFrame.java','policies/aod/AodAccess.java','policies/aod/AodTapSequence.java','policies/aod/AodTapPolicy.java','diagnostics/AodDiagnostics.java','policies/aod/AodLockTransitionPolicy.java','policies/aod/AodBackdropPolicy.java','policies/aod/PanoramicStatusPolicy.java','lifecycle/SystemVersion.java','lifecycle/ScopeRestart.java','policies/aod/AodPolicy.java','policies/aod/AodBrightnessPolicy.java','policies/aod/AodPanelLightPolicy.java','policies/aod/AodValues.java','policies/aod/AodLiftPolicy.java','policies/display/NativeTables.java','policies/display/AdfrVersion.java','policies/display/VideoIdlePolicy.java','policies/display/VideoFrameEvidence.java','policies/display/NativeReservePolicy.java','policies/display/AdaptivePolicy.java','policies/display/HomeLauncherLookup.java','policies/display/AdaptiveState.java','policies/interaction/ImeLatch.java','policies/display/NativeIdlePolicy.java','policies/interaction/AnimationPolicy.java','diagnostics/DiagnosticsReporter.java','config/RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
 actual.extend(repo/"module/src/com/ltpoxcos/policies/aod"/n for n in ["AodTapSettingPolicy.java","NativeTapOverride.java","AodClockColorPolicy.java","AodLockTransitionTrace.java"])
 actual.append(repo/"module/src/com/ltpoxcos/policies/display/BatteryDisplayPolicy.java")
 actual.append(repo/"module/src/com/ltpoxcos/policies/interaction/LockCameraPolicy.java")
@@ -298,8 +326,10 @@ actual.append(repo/"tests/SystemVersionTest.java")
 actual.append(repo/"tests/BatteryDisplayPolicyTest.java")
 actual.append(repo/"tests/AodClockColorTest.java")
 actual.append(repo/"tests/Cos17FrameRequestTest.java")
+actual.append(repo/"tests/HomeLauncherLookupTest.java")
 out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.HomeLauncherLookupTest"],check=True)
 for mode in ("cos17-system", "cos17-launcher", "oos16", "unsupported"):
  subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Cos17FrameRequestTest",mode],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.UnlockBoostTest'],check=True)
