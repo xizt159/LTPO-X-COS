@@ -26,9 +26,10 @@ final class TestCapture {
 
   // Bounded commands only, no user-controlled shell input.
   static final String DISPLAY = "dumpsys -t 10 display";
-  static final String LOGS = "logcat -d -t 1200 -v threadtime LTPO-X-COS:V LSPosed-Bridge:I "
+  static final String VRR = "dumpsys -t 10 oplus_vrr_service";
+  static final String LOGS = "logcat -d -t 6000 -v threadtime LTPO-X-COS:V LSPosed-Bridge:I "
       + "OplusRefreshRateCore:V OplusRefreshRatePolicyImpl:V DynamicFrameRateManagerImpl:V "
-      + "OPlusExternalRefreshRateManager:V OPlusSurfaceFlingerController:V DisplayModeDirector:V '*:S'";
+      + "OPlusExternalRefreshRateManager:V OPlusSurfaceFlingerController:V DisplayModeDirector:V AnimFrameRateHelper:V '*:S'";
   static final String CONTEXT = "echo SDK; getprop ro.build.version.sdk; "
       + "echo Incremental; getprop ro.build.version.incremental; "
       + "echo ROM; getprop ro.build.version.oplusrom; "
@@ -86,10 +87,11 @@ final class TestCapture {
       StringBuilder report = new StringBuilder("Test diagnostics (read-only)\nCountdown started: ")
           .append(DiagnosticExportFormat.timestamp(start))
           .append("\nCapture started: ").append(DiagnosticExportFormat.timestamp(System.currentTimeMillis()))
-          .append("\nDelay: 20 seconds. Display dump is a momentary snapshot; logs may include earlier events.\n\n")
+          .append("\nDelay: 20 seconds. Display and VRR dumps are consecutive momentary snapshots; logs may include earlier events.\n\n")
           .append("Configuration/report snapshots at capture request (before leaving LTPO-X):\n")
           .append(configuration == null ? "Unavailable" : configuration).append('\n');
       boolean complete = append(report, "Native display dump", DISPLAY, 1024 * 1024, 15);
+      complete &= append(report, "Native VRR service dump", VRR, 1024 * 1024, 15);
       complete &= append(report, "Recent filtered animation logs", LOGS, 256 * 1024, 12);
       complete &= append(report, "Firmware, refresh settings and thermal", CONTEXT, 64 * 1024, 12);
       complete &= append(report, "Launcher/SystemUI and framework paths", INVENTORY, 64 * 1024, 12);
@@ -108,8 +110,14 @@ final class TestCapture {
         .append("Started: ").append(DiagnosticExportFormat.timestamp(System.currentTimeMillis())).append('\n');
     Result result = runner.run(command, limit, seconds);
     report.append(result.output);
-    if (!result.complete) report.append("\n[Capture incomplete: command failed, timed out or output limit reached.]");
-    return result.complete;
+    boolean complete = result.complete;
+    // dumpsys may report a missing service yet exit successfully. Require the native header.
+    if (VRR.equals(command) && !result.output.contains("OPlusRefreshRateService:")) {
+      report.append("\n[Native VRR service unavailable or expected header missing.]");
+      complete = false;
+    }
+    if (!complete) report.append("\n[Capture incomplete: command failed, timed out or output limit reached.]");
+    return complete;
   }
 
   /** Drain concurrently with waitFor; cap retained output, even for an oversized vendor dump. */

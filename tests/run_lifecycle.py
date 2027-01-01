@@ -258,6 +258,21 @@ public class ClockPlugin extends KeyguardPlugin {
  public com.oplus.keyguard.IOplusKeyguardStyle render(){return null;}
 }
 '''
+# COS17 dynamic-frame adapter: exact inspected method and launcher helper signatures.
+files['com/oplus/dynamicframerate/DynamicFrameRateManagerImpl.java'] = """package com.oplus.dynamicframerate;
+public class DynamicFrameRateManagerImpl {
+ public android.os.Bundle lastBundle; public int lastScene,lastVelocity,calls; public boolean accept=true;
+ public boolean setFrameRateNoContextInner(Object caller, android.view.SurfaceControl.Transaction transaction,int scene,int velocity,android.os.Bundle options){
+  calls++;lastBundle=options;lastScene=scene;lastVelocity=velocity;return accept;
+ }
+}"""
+files['lf.java'] = 'public class lf {public static void a(int velocity,int scene){}}'
+files['android/os/PowerManager.java'] = files['android/os/PowerManager.java'].replace(
+ 'public boolean isPowerSaveMode(){return false;}public int getCurrentThermalStatus(){return 0;}',
+ 'public static boolean powerSave;public static int thermal;public boolean isPowerSaveMode(){return powerSave;}public int getCurrentThermalStatus(){return thermal;}')
+files['android/app/KeyguardManager.java'] = files['android/app/KeyguardManager.java'].replace(
+ 'public boolean isKeyguardLocked(){return false;}', 'public static boolean locked;public boolean isKeyguardLocked(){return locked;}')
+
 for name,text in files.items():
  f=src/name;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text,encoding='utf-8')
 actual=[repo/'module/src/com/ltpoxcos'/name for name in ['config/AppProfiles.java','policies/display/Idle144Policy.java','ui/RootFrame.java','policies/aod/AodAccess.java','policies/aod/AodTapSequence.java','policies/aod/AodTapPolicy.java','diagnostics/AodDiagnostics.java','policies/aod/AodLockTransitionPolicy.java','policies/aod/AodBackdropPolicy.java','policies/aod/PanoramicStatusPolicy.java','lifecycle/SystemVersion.java','lifecycle/ScopeRestart.java','policies/aod/AodPolicy.java','policies/aod/AodBrightnessPolicy.java','policies/aod/AodPanelLightPolicy.java','policies/aod/AodValues.java','policies/aod/AodLiftPolicy.java','policies/display/NativeTables.java','policies/display/AdfrVersion.java','policies/display/VideoIdlePolicy.java','policies/display/VideoFrameEvidence.java','policies/display/NativeReservePolicy.java','policies/display/AdaptivePolicy.java','policies/display/AdaptiveState.java','policies/interaction/ImeLatch.java','policies/display/NativeIdlePolicy.java','policies/interaction/AnimationPolicy.java','diagnostics/DiagnosticsReporter.java','config/RateProfile.java','Hook.java','xp/IXposedHookLoadPackage.java','xp/callbacks/XC_LoadPackage.java']]
@@ -282,8 +297,11 @@ actual.append(repo/"tests/PolicyRecomputeTest.java")
 actual.append(repo/"tests/SystemVersionTest.java")
 actual.append(repo/"tests/BatteryDisplayPolicyTest.java")
 actual.append(repo/"tests/AodClockColorTest.java")
+actual.append(repo/"tests/Cos17FrameRequestTest.java")
 out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
+for mode in ("cos17-system", "cos17-launcher", "oos16", "unsupported"):
+ subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Cos17FrameRequestTest",mode],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.UnlockBoostTest'],check=True)
 subprocess.run(['java','-cp',str(out),'com.ltpoxcos.LifecycleTest'],check=True)
 

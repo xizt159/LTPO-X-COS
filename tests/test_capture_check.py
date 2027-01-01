@@ -28,7 +28,7 @@ public final class CaptureHarness {
     TestCapture capture = new TestCapture((cmd,limit,seconds) -> {
       commands.add(cmd);
       check(limit > 0 && limit <= 1024*1024 && seconds > 0 && seconds <= 25, "bounded command");
-      return new TestCapture.Result(cmd.equals("id -u") ? "0\n" : "fixture output", true);
+      return new TestCapture.Result(cmd.equals("id -u") ? "0\n" : cmd.equals(TestCapture.VRR) ? "  OPlusRefreshRateService:\nfixture output" : "fixture output", true);
     }, () -> {waiting.countDown(); if (!go.await(5,TimeUnit.SECONDS)) throw new InterruptedException();});
     check(capture.state().stage == TestCapture.Stage.EMPTY && !capture.state().available(), "initial state");
     check(capture.start("saved settings fixture", () -> {if (!capture.state().busy()) done.countDown();}), "start");
@@ -44,12 +44,12 @@ public final class CaptureHarness {
     waitFor(replacement);
     check(done.getCount() == 1, "new observer receives completion instead of old panel");
     check(capture.state().stage == TestCapture.Stage.READY && capture.state().available(), "ready");
-    check(commands.size() == 5 && commands.get(1).equals(TestCapture.DISPLAY)
-        && commands.get(2).equals(TestCapture.LOGS), "display first after delay; bounded logs next");
+    check(commands.size() == 6 && commands.get(1).equals(TestCapture.DISPLAY)
+        && commands.get(2).equals(TestCapture.VRR) && commands.get(3).equals(TestCapture.LOGS), "display and VRR first after delay; bounded logs next");
     String report = capture.state().report;
     check(report.contains("saved settings fixture") && report.contains("Capture started:")
         && report.contains("Capture completed:") && report.contains("[Native display dump]"), "export evidence");
-    check(report.contains("[Recent filtered animation logs]") && report.contains("[Launcher/SystemUI and framework paths]")
+    check(report.contains("[Native VRR service dump]") && report.contains("OPlusRefreshRateService:") && report.contains("[Recent filtered animation logs]") && report.contains("[Launcher/SystemUI and framework paths]")
         && !report.contains("overwrite"), "inventory and no overlap");
     CountDownLatch failed = new CountDownLatch(1);
     TestCapture denied = new TestCapture((cmd,limit,seconds) -> new TestCapture.Result("2000",true),
@@ -65,6 +65,16 @@ public final class CaptureHarness {
     check(incomplete.state().stage == TestCapture.Stage.PARTIAL && incomplete.state().available()
         && incomplete.state().report.contains("Capture incomplete"), "partial export");
     check(incomplete.state().report.contains("[Launcher/SystemUI and framework paths]"), "subsequent commands retained");
+    CountDownLatch missingDone = new CountDownLatch(1);
+    TestCapture missing = new TestCapture((cmd,limit,seconds) ->
+        new TestCapture.Result(cmd.equals("id -u") ? "0" : cmd.equals(TestCapture.VRR)
+            ? "Can't find service: oplus_vrr_service" : "fixture output", true), () -> {});
+    missing.start("settings", () -> {if (!missing.state().busy()) missingDone.countDown();});
+    waitFor(missingDone);
+    check(missing.state().stage == TestCapture.Stage.PARTIAL && missing.state().available()
+        && missing.state().report.contains("Native VRR service unavailable"), "missing service with exit zero");
+    check(missing.state().report.contains("[Recent filtered animation logs]"), "missing vendor service does not stop capture");
+    check(TestCapture.VRR.equals("dumpsys -t 10 oplus_vrr_service"), "no vendor debug arguments");
     System.out.println("PASS "+checks+" read-only delayed capture state, command bounds, duplicate and partial-result assertions");
   }
 }

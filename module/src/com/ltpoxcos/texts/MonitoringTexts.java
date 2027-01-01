@@ -83,7 +83,7 @@ final class MonitoringTexts {
 
   // Temporary COS17 tester build only.
   static final String TEST_SECTION = "Test diagnostics";
-  static final String TEST_INFO = "Root required. Start capture, then switch to the affected screen within 20 seconds. For idle, leave it still for at least 10 seconds. For animation, repeat the transition until capture starts. Return here to export. Captures contain technical app/window names; review before sharing. A new capture replaces the previous one.";
+  static final String TEST_INFO = "Root required. Start capture, then switch to the affected screen within 20 seconds. For idle, leave it still for at least 10 seconds. For animation, repeat the transition until capture starts. Stay on the test screen until collection finishes, then return here to export. Includes native display and VRR dumps. Captures contain technical app/window names; review before sharing. A new capture replaces the previous one.";
   static final String TEST_CAPTURE = "Capture";
   static final String TEST_EXPORT = "Export capture";
   static final String TEST_EMPTY = "No test capture yet.";
