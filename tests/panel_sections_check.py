@@ -88,7 +88,7 @@ files = {
             static java.util.function.IntConsumer listener;
             static int selected;
             static void show(MainActivity ui, String title, String[] choices, int current, java.util.function.IntConsumer callback) {
-                if (!title.equals("Brightness mode") || choices.length != 3) throw new AssertionError("mode choices");
+                if (!(title.equals("Brightness mode") || title.equals("Video refresh rate")) || choices.length != 3) throw new AssertionError("mode choices");
                 selected = current; listener = callback;
             }
         }
@@ -110,6 +110,7 @@ files = {
             final Map<String, String> titles = new LinkedHashMap<>();
             final Map<String, Runnable> actions = new LinkedHashMap<>();
             String last, infoOwner;
+            final Map<String, List<String>> infos = new LinkedHashMap<>();
             int compatibilityInfoCount, tapInfoCount;
             Bundle written;
             int writes;
@@ -142,9 +143,11 @@ files = {
             void action(LinearLayout g, String title, String summary, boolean selection, String badge, Runnable click) {
                 if (badge != null) badges.put(title, badge);
                 actions.put(title, click);
+                summaries.put(title, summary);
                 record(g, title);
             }
             void info(LinearLayout g, String message) {
+                infos.computeIfAbsent(infoOwner, key -> new ArrayList<>()).add(message);
                 if ("Compatibility".equals(g.name)) {
                     if (!controls.get(g.name).isEmpty())
                         throw new AssertionError("Section-wide Compatibility note must precede controls");
@@ -216,10 +219,10 @@ files = {
                 controls(display, "Surface & Animation Rates", "lock_rate", "unlock_rate",
                         "launcher_rate", "animation_rate", "camera_rate", "shade_rate", "Notification shade fallback");
                 controls(display, "LTPO & Interactions", "low_light", "tables", "gate144", "fast_idle",
-                        "disable_ltpo", "ime", "video");
+                        "disable_ltpo", "ime", "Video refresh rate: Battery");
                 controls(display, "Battery Saver", "battery_saver_cap");
                 master(display, "refresh", "app_policies", "low_light", "tables", "gate144", "fast_idle",
-                        "disable_ltpo", "ime", "video", "battery_saver_cap");
+                        "disable_ltpo", "ime", "battery_saver_cap");
                 check("EXPERIMENTAL".equals(display.badges.get("gate144")));
                 check("ACCESSIBILITY".equals(display.badges.get("Notification shade fallback")));
                 check("ROOT".equals(display.badges.get("Open display settings")));
@@ -233,7 +236,21 @@ files = {
                 check(display.writes == 0);
                 check(DisplayTexts.LOW_LIGHT.equals(display.titles.get("low_light")));
                 check(DisplayTexts.KEYBOARD.equals(display.titles.get("ime")));
-                check(DisplayTexts.VIDEO.equals(display.titles.get("video")));
+                check(display.summaries.get("Video refresh rate: Battery").equals(DisplayTexts.VIDEO_DESC));
+                check(display.infos.get("Video refresh rate: Battery").equals(Arrays.asList(DisplayTexts.VIDEO_INFO)));
+                check(DisplayTexts.VIDEO_INFO.contains("• System default:") && DisplayTexts.VIDEO_INFO.contains("• Battery:")
+                        && DisplayTexts.VIDEO_INFO.contains("• Cinema (experimental):") && DisplayTexts.VIDEO_INFO.contains("Touch restores"));
+                check(DisplayTexts.VIDEO_INFO.startsWith("Available modes:\\n\\n• "));
+                check(DisplayTexts.UNLOCK_INFO.startsWith("Available options:\\n\\n• "));
+                check(DisplayTexts.ANIMATION_INFO.startsWith("Available options:\\n\\n• "));
+                check(display.infos.get("unlock_rate").equals(Arrays.asList(DisplayTexts.UNLOCK_INFO)));
+                check(display.infos.get("animation_rate").equals(Arrays.asList(DisplayTexts.ANIMATION_INFO)));
+                check(!DisplayTexts.ANIMATION_DESC.contains("Off") && !DisplayTexts.UNLOCK_DESC.contains("Off"));
+                display.actions.get("Video refresh rate: Battery").run();
+                check(ChoiceDialog.selected == VideoMode.BATTERY);
+                ChoiceDialog.listener.accept(VideoMode.CINEMA);
+                check(display.written.getInt(VideoMode.KEY, -1) == VideoMode.CINEMA);
+
 
                 MainActivity disabledAod = new MainActivity();
                 disabledAod.state.putBoolean("refresh", true);
@@ -248,6 +265,12 @@ files = {
                 groups(aod, "Always-On Display", "Appearance", "Behavior", "Compatibility");
                 controls(aod, "Appearance", "hide_wallpaper", "Brightness mode: System default");
                 check(AodTexts.ENABLE.equals(aod.titles.get("aod")));
+                check(aod.summaries.get("Brightness mode: System default").equals(AodTexts.BRIGHTNESS_MODE_DESC));
+                check(aod.infos.get("Brightness mode: System default").equals(Arrays.asList(AodTexts.BRIGHTNESS_MODE_INFO)));
+                check(AodTexts.BRIGHTNESS_MODE_INFO.startsWith("Available modes:\\n\\n• "));
+                check(AodTexts.BRIGHTNESS_MODE_INFO.contains("• System default:") && AodTexts.BRIGHTNESS_MODE_INFO.contains("• Adaptive:")
+                        && AodTexts.BRIGHTNESS_MODE_INFO.contains("• Fixed:") && AodTexts.BRIGHTNESS_MODE_INFO.contains("level 80"));
+
                 controls(aod, "Behavior", "dark_visible", "block_tap", "block_lift", "shorten_initial_aod");
                 controls(aod, "Compatibility", "panoramic", "all_day");
                 check(aod.compatibilityInfoCount == 1);
@@ -280,6 +303,7 @@ files = {
                 new AodPanel(adaptive).buildView();
                 groups(adaptive, "Always-On Display", "Appearance", "Behavior", "Compatibility");
                 controls(adaptive, "Appearance", "hide_wallpaper", "Brightness mode: Adaptive", "partial_aod_light");
+                check(adaptive.infos.get("Brightness mode: Adaptive").equals(Arrays.asList(AodTexts.BRIGHTNESS_MODE_INFO)));
                 check("EXPERIMENTAL".equals(adaptive.badges.get("partial_aod_light")));
                 check(!adaptive.summaries.get("partial_aod_light").contains("OnePlus"));
                 check("aod".equals(adaptive.masters.get("partial_aod_light")));
@@ -312,6 +336,7 @@ files = {
                 new AodPanel(fixed).buildView();
                 groups(fixed, "Always-On Display", "Appearance", "Behavior", "Compatibility");
                 controls(fixed, "Appearance", "hide_wallpaper", "Brightness mode: Fixed", "partial_aod_light");
+                check(fixed.infos.get("Brightness mode: Fixed").equals(Arrays.asList(AodTexts.BRIGHTNESS_MODE_INFO)));
                 check("EXPERIMENTAL".equals(fixed.badges.get("partial_aod_light")));
                 check("aod".equals(fixed.masters.get("partial_aod_light")));
                 check(!fixed.summaries.get("partial_aod_light").contains("OnePlus"));
@@ -334,7 +359,7 @@ for name, contents in files.items():
     path.write_text(contents, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 base = repo / "module/src/com/ltpoxcos"
-actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "ui/SliderSteps.java", "config/AodBrightnessSettings.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java")]
+actual = [base / name for name in ("panels/DisplayPanel.java", "panels/AodPanel.java", "ui/SliderSteps.java", "config/VideoMode.java", "config/AodBrightnessSettings.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java")]
 subprocess.run(
     ["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
      *(str(path) for path in src.rglob("*.java")), *(str(path) for path in actual)],

@@ -75,6 +75,8 @@ public final class Hook implements IXposedHookLoadPackage {
     return configuredRateId();
   }
 
+  static boolean hasExactRate(int rate) { return rateIds.containsKey(rate); }
+
   static int rateId(int rate) {
     java.util.Map<Integer, Integer> ids = rateIds;
     Integer standard = ids.get(60);
@@ -382,9 +384,22 @@ public final class Hook implements IXposedHookLoadPackage {
               if (VideoIdlePolicy.watching()) {
                 Object candidate = field(p.thisObject, "mPickRefreshRateData");
                 if (VideoIdlePolicy.watchingPackage(candidatePackage(candidate))) {
-                  if (picked == 1 || picked == 3 || picked == 4 || picked == 7) {
-                    p.args[0] = Integer.valueOf(2);
-                    videoCandidates++;
+                  int target = VideoIdlePolicy.targetRate();
+                  if (Config.videoMode() == VideoMode.BATTERY) {
+                    if (picked == 1 || picked == 3 || picked == 4 || picked == 7) {
+                      p.args[0] = Integer.valueOf(2);
+                      videoCandidates++;
+                    }
+                  } else if (target > 0 && candidateWindowRequestRate(candidate) == 0) {
+                    // Cinema can only lower a known OEM candidate; never promote an OEM vote.
+                    Map<Integer, Integer> ids = rateIds;
+                    Integer targetId = ids.get(target);
+                    for (Map.Entry<Integer, Integer> entry : ids.entrySet())
+                      if (targetId != null && entry.getValue() == picked && entry.getKey() > target) {
+                        p.args[0] = targetId;
+                        videoCandidates++;
+                        break;
+                      }
                   }
                   return;
                 }

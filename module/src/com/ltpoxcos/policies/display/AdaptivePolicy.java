@@ -981,6 +981,7 @@ final class AdaptivePolicy {
       }
     }
     int next = 0;
+    int videoTarget = VideoIdlePolicy.targetRate();
     boolean imeScrollOverride = ime && IME.scrolling(SystemClock.elapsedRealtime());
     syncImeSettlement(SystemClock.elapsedRealtime());
     if (ready && Config.snapshotReady() && Config.on("refresh")) {
@@ -988,9 +989,9 @@ final class AdaptivePolicy {
         next =
             Math.min(
                 requestedRate,
-                ime && !imeScrollOverride || VideoIdlePolicy.watching()
+                ime && !imeScrollOverride
                     ? 60
-                    : Idle144Policy.active() ? 120 : requestedRate);
+                    : videoTarget > 0 ? videoTarget : Idle144Policy.active() ? 120 : requestedRate);
       } else if (lockActive
           && wakeLock
           && panelState != WakeGate.PanelState.DOZE
@@ -1006,7 +1007,7 @@ final class AdaptivePolicy {
     else if (BatteryDisplayPolicy.capEnabled() && next == 60) reason = "Battery Saver";
     else if (unlock > 0) reason = "unlock animation";
     else if (ime && !imeScrollOverride) reason = "keyboard";
-    else if (VideoIdlePolicy.watching()) reason = "video idle";
+    else if (videoTarget > 0) reason = "video " + VideoMode.label(Config.videoMode()) + " ceiling " + videoTarget + " Hz";
     else if (Idle144Policy.active()) reason = "144 Hz idle";
     else if (specialRateActive) {
       StringBuilder active = new StringBuilder("surface:");
@@ -1173,7 +1174,9 @@ final class AdaptivePolicy {
         .append(Hook.adaptivePickerStatus()).append(':')
         .append(lastImeBoundsStatus).append(':')
         .append(Config.loadFault()).append(':')
-        .append(baseModeStatus);
+        .append(baseModeStatus).append(':')
+        .append(Config.videoMode()).append(':')
+        .append(VideoIdlePolicy.reportEvaluationSample());
   }
 
   // String form retained for the regression harness; production comparisons
@@ -1564,6 +1567,8 @@ final class AdaptivePolicy {
         + Hook.bindingStatus()
         + ",animation={"
         + AnimationPolicy.status()
+        + "},videoPolicy={" + VideoIdlePolicy.status()
+        + "," + Hook.videoCandidateStatus()
         + "},rateStatus{requestedDefaultMax="
         + Config.rate()
         + ";effectiveAppRate="

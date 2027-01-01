@@ -15,7 +15,7 @@ final class ProfilesPanel {
   private static final String[] NAMES = {ProfileTexts.BATTERY, ProfileTexts.BALANCED, ProfileTexts.PERFORMANCE, ProfileTexts.CUSTOM};
   private static final String[] ICONS = {"🔋︎", "⚖︎", "ϟ", "☷"};
   private static final String[] DESCRIPTIONS = {ProfileTexts.BATTERY_DESC, ProfileTexts.BALANCED_DESC, ProfileTexts.PERFORMANCE_DESC, ProfileTexts.CUSTOM_DESC};
-  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", "video", "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", "shorten_initial_aod", "partial_aod_light", AodBrightnessSettings.MODE, "fixed", "multiplier", "dark", "bright"};
+  private static final String[] KEYS = {"rate", "launcher_rate", "animation_rate", "unlock_rate", "lock_rate", "shade_rate", "camera_rate", "ime", "fast_idle", "tables", "low_light", VideoMode.KEY, "disable_ltpo", "battery_saver_cap", "gate144", "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift", "dark_visible", "hide_wallpaper", "shorten_initial_aod", "partial_aod_light", AodBrightnessSettings.MODE, "fixed", "multiplier", "dark", "bright"};
 
   ProfilesPanel(MainActivity ui) {
     this.ui = ui;
@@ -161,7 +161,7 @@ final class ProfilesPanel {
       case "fast_idle": return DisplayTexts.FAST_IDLE;
       case "tables": return DisplayTexts.IDLE_TABLES;
       case "low_light": return DisplayTexts.LOW_LIGHT;
-      case "video": return DisplayTexts.VIDEO;
+      case VideoMode.KEY: return DisplayTexts.VIDEO;
       case "ime": return DisplayTexts.KEYBOARD;
       case "disable_ltpo": return DisplayTexts.DISABLE_LTPO;
       case "battery_saver_cap": return DisplayTexts.BATTERY_CAP;
@@ -193,6 +193,7 @@ final class ProfilesPanel {
 
   private String changeValue(Bundle state, String key) {
     switch (key) {
+      case VideoMode.KEY: return VideoMode.label(VideoMode.mode(state));
       case "rate": return state.getInt(key) + " Hz";
       case "animation_rate":
       case "unlock_rate":

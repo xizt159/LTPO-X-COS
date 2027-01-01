@@ -17,6 +17,11 @@ final class VideoIdlePolicy {
   private static volatile int pid;
   private static volatile boolean full, enabled, inputHook, held, playing, active;
   private static volatile long lastInput, lease;
+  private static volatile int mode, targetRate;
+  private static android.hardware.display.DisplayManager displays;
+  private static double priorCadence;
+  private static final VideoMode.CadenceWindow CADENCE_WINDOW = new VideoMode.CadenceWindow();
+  private static long priorCadenceGeneration = -1;
   private static final java.util.concurrent.atomic.AtomicLong GENERATION =
       new java.util.concurrent.atomic.AtomicLong();
   private static final java.util.concurrent.atomic.AtomicBoolean INPUT_SCHEDULE_POSTED =
@@ -35,6 +40,47 @@ final class VideoIdlePolicy {
   private static long previousAt;
   private static volatile long snapshots, engaged;
   private static volatile double uiFps = -1, videoFps = -1;
+  // Temporary M6.2 diagnosis: retain just the most recent existing sampler evaluation,
+  // even after foreground changes clear the live lease. No extra reads, report triggers,
+  // package names, history, or influence on policy; remove if no longer needed.
+  private static volatile Evaluation lastEvaluation;
+  // The existing status publisher sees a new evaluation at scene boundaries,
+  // not every sample. Reusing the sequence as a key avoids per-sample reports.
+  private static volatile long reportEvaluationSample;
+
+  static long reportEvaluationSample() {
+    return reportEvaluationSample;
+  }
+
+
+  private static final class Evaluation {
+    final long at, sample;
+    final int mode, target;
+    final double fps, ui;
+    final String outcome, surfaceEvidence, cadenceEvidence;
+
+    Evaluation(long at, long sample, int mode, int target, double fps, double ui, String outcome, String surfaceEvidence, String cadenceEvidence) {
+      this.at = at;
+      this.sample = sample;
+      this.mode = mode;
+      this.target = target;
+      this.fps = fps;
+      this.ui = ui;
+      this.outcome = outcome;
+      this.surfaceEvidence = surfaceEvidence;
+      this.cadenceEvidence = cadenceEvidence;
+    }
+
+    String status() {
+      return "sample:" + sample + ",ageMs:" + Math.max(0, SystemClock.elapsedRealtime() - at)
+          + ",mode:" + VideoMode.label(mode) + ",ceilingHz:" + target
+          + ",videoFps:" + Math.round(fps * 10d) / 10d
+          + ",uiFps:" + Math.round(ui * 10d) / 10d + ",outcome:" + outcome
+          + ",surfaceEvidence:{" + surfaceEvidence + "}"
+          + ",cadenceWindow:{" + cadenceEvidence + "}";
+    }
+  }
+
   private static volatile float imeTouchSlopSquared = -1;
   private static int imePointerId = -1;
   private static float imeTouchX, imeTouchY;
@@ -144,6 +190,9 @@ final class VideoIdlePolicy {
     } catch (RuntimeException error) {
       android.util.Log.w("LTPO-X-COS", "Keyboard scroll threshold unavailable", error);
     }
+    try {
+      displays = (android.hardware.display.DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+    } catch (RuntimeException ignored) { displays = null; }
     main = handler;
     changed = onChanged;
     HandlerThread t = new HandlerThread("LTPO-X-COSVideoEvidence");
@@ -181,7 +230,7 @@ final class VideoIdlePolicy {
     io.post(() -> initialize(c));
   }
 
-  private static boolean registered;
+  private static volatile boolean registered;
 
   private static void initialize(Context c) {
     try {
@@ -205,8 +254,13 @@ final class VideoIdlePolicy {
   }
 
   static void scene(String next, int process, boolean fullscreen, boolean on) {
-    on = on && Config.refresh("video");
-    if (Objects.equals(pkg, next) && pid == process && full == fullscreen && enabled == on) return;
+    int nextMode = Config.videoMode();
+    on = on && nextMode != VideoMode.SYSTEM;
+    if (Objects.equals(pkg, next) && pid == process && full == fullscreen && enabled == on
+        && mode == nextMode) return;
+    Evaluation evaluation = lastEvaluation;
+    if (evaluation != null) reportEvaluationSample = evaluation.sample;
+    mode = nextMode;
     pkg = next;
     pid = process;
     full = fullscreen;
@@ -335,11 +389,43 @@ final class VideoIdlePolicy {
   }
 
   static boolean watching() {
-    return Config.refresh("video")
+    return Config.videoMode() == mode && mode != VideoMode.SYSTEM
+        && targetRate > 0 && targetRate <= Config.effectiveRate()
         && active
         && eligible()
         && !recentInteraction()
         && SystemClock.elapsedRealtime() < lease;
+  }
+
+  static int targetRate() {
+    return watching() ? targetRate : 0;
+  }
+
+  // Read only from the existing IO sampler, never from picker/WM hot paths.
+  private static int cinemaTarget(double cadence) {
+    if (cadence <= 0 || displays == null) return 0;
+    try {
+      Display display = displays.getDisplay(Display.DEFAULT_DISPLAY);
+      if (display == null || display.getState() != Display.STATE_ON) return 0;
+      Display.Mode current = display.getMode();
+      if (current == null) return 0;
+      int best = 0, cap = Config.effectiveRate();
+      for (Display.Mode candidate : display.getSupportedModes()) {
+        float hz = candidate.getRefreshRate();
+        int rounded = Math.round(hz);
+        if (Math.abs(hz - rounded) > 0.1f || rounded > cap
+            || !Hook.hasExactRate(rounded) || !VideoMode.matches(hz, cadence)
+            || candidate.getPhysicalWidth() != current.getPhysicalWidth()
+            || candidate.getPhysicalHeight() != current.getPhysicalHeight()) continue;
+        boolean seamless = candidate.getModeId() == current.getModeId();
+        for (float alternative : current.getAlternativeRefreshRates())
+          if (Math.abs(alternative - hz) <= 0.1f) seamless = true;
+        if (seamless && (best == 0 || rounded < best)) best = rounded;
+      }
+      return best;
+    } catch (Throwable unavailable) {
+      return 0;
+    }
   }
 
   // IO-worker-owned queue operations. A screen-off request is posted to IO,
@@ -388,10 +474,12 @@ final class VideoIdlePolicy {
     final long token = GENERATION.get();
     final String owner = pkg;
     final int process = pid;
+    final int evaluatedMode = mode;
     long delay = 1000;
+    VideoFrameEvidence.Inspection inspection = new VideoFrameEvidence.Inspection();
     try {
       VideoFrameEvidence.Sample current =
-          VideoFrameEvidence.parse(SurfaceSnapshot.read(), owner, process);
+          VideoFrameEvidence.parse(SurfaceSnapshot.read(), owner, process, inspection);
       long now = SystemClock.elapsedRealtime();
       snapshots++;
       if (token != GENERATION.get()
@@ -404,13 +492,15 @@ final class VideoIdlePolicy {
         return;
       }
       long elapsed = now - previousAt;
+      long videoDelta = 0;
       if (previous != null
           && current != null
           && elapsed > 0
           && previous.ui == current.ui
           && previous.video == current.video) {
         uiFps = (current.uiFrame - previous.uiFrame) * 1000d / elapsed;
-        videoFps = (current.videoFrame - previous.videoFrame) * 1000d / elapsed;
+        videoDelta = current.videoFrame - previous.videoFrame;
+        videoFps = videoDelta * 1000d / elapsed;
       } else {
         uiFps = -1;
         videoFps = -1;
@@ -427,11 +517,41 @@ final class VideoIdlePolicy {
         if (first) delay = 500;
       }
       if (good) {
-        renewLease(token, now);
-      } else invalidate(current == null ? "no-visible-video" : "ui-moving-or-unconfirmed");
+        int target = 60;
+        String outcome = "confirmed";
+        String cadenceEvidence = "not-used";
+        if (mode == VideoMode.CINEMA) {
+          double cadence = CADENCE_WINDOW.add(token, videoDelta, elapsed);
+          cadenceEvidence = CADENCE_WINDOW.status(cadence);
+          target = priorCadenceGeneration == token && cadence == priorCadence
+              ? cinemaTarget(cadence) : 0;
+          if (!CADENCE_WINDOW.ready()) outcome = "cadence-window-warming";
+          else if (cadence <= 0) outcome = "cadence-unclassified";
+          else if (priorCadenceGeneration != token || cadence != priorCadence)
+            outcome = "cadence-awaiting-confirmation";
+          else if (target == 0) outcome = "no-compatible-ceiling";
+          priorCadence = cadence;
+          priorCadenceGeneration = token;
+        }
+        // Keep sampling, but yield immediately if the cadence or seamless mode is unknown.
+        // Do not advance the generation here: the next good sample can confirm cadence.
+        renewLease(token, now, target);
+        int applied = targetRate();
+        if (target > 0 && applied != target) outcome = "lease-not-active";
+        lastEvaluation = new Evaluation(now, snapshots, evaluatedMode, applied,
+            videoFps, uiFps, outcome, inspection.status(), cadenceEvidence);
+      } else {
+        String outcome = current == null ? "no-visible-video"
+            : first ? "first-sample" : "ui-moving-or-unconfirmed";
+        invalidate(current == null ? "no-visible-video" : "ui-moving-or-unconfirmed");
+        lastEvaluation = new Evaluation(now, snapshots, evaluatedMode, 0,
+            videoFps, uiFps, outcome, inspection.status(), "not-used");
+      }
     } catch (Throwable ignored) {
       previous = null;
       invalidate("evidence-unavailable");
+      lastEvaluation = new Evaluation(SystemClock.elapsedRealtime(), snapshots,
+          evaluatedMode, 0, -1, -1, "evidence-unavailable", inspection.status(), "not-used");
       delay = missingEvidenceDelay();
     }
     schedule(delay);
@@ -452,6 +572,7 @@ final class VideoIdlePolicy {
         leaseExpiry = null;
         expired = active;
         active = false;
+        targetRate = 0;
         lease = 0;
         reason = "evidence-expired";
       }
@@ -464,28 +585,39 @@ final class VideoIdlePolicy {
     leaseExpiry = null;
   }
 
-  private static void renewLease(long token, long now) {
+  private static void renewLease(long token, long now, int target) {
     boolean notify = false;
     synchronized (LEASE_LOCK) {
       // Input and scene changes can invalidate the evidence after SF was read.
       if (token != GENERATION.get() || !eligible() || recentInteraction()) return;
       boolean was = active;
+      int oldTarget = targetRate;
       cancelExpiryLocked();
-      lease = now + LEASE_MS;
-      LeaseExpiry expiry = new LeaseExpiry(lease);
-      leaseExpiry = expiry;
-      if (main == null || !main.postDelayed(expiry, LEASE_MS + 1)) {
-        leaseExpiry = null;
+      if (target == 0) {
         active = false;
+        targetRate = 0;
         lease = 0;
-        reason = "expiry-schedule-failed";
+        reason = "cadence-or-mode-unconfirmed";
         notify = was;
       } else {
-        active = true;
-        reason = "verified-idle-playback";
-        if (!was) {
-          engaged++;
-          notify = true;
+        lease = now + LEASE_MS;
+        LeaseExpiry expiry = new LeaseExpiry(lease);
+        leaseExpiry = expiry;
+        if (main == null || !main.postDelayed(expiry, LEASE_MS + 1)) {
+          leaseExpiry = null;
+          active = false;
+          targetRate = 0;
+          lease = 0;
+          reason = "expiry-schedule-failed";
+          notify = was;
+        } else {
+          targetRate = target;
+          active = true;
+          reason = "verified-idle-playback";
+          if (!was) {
+            engaged++;
+            notify = true;
+          } else if (oldTarget != target) notify = true;
         }
       }
     }
@@ -498,6 +630,7 @@ final class VideoIdlePolicy {
       GENERATION.incrementAndGet();
       was = active;
       active = false;
+      targetRate = 0;
       lease = 0;
       reason = why;
       cancelExpiryLocked();
@@ -512,8 +645,14 @@ final class VideoIdlePolicy {
   }
 
   static String status() {
-    return "input:"
+    Evaluation evaluation = lastEvaluation;
+    return "mode:" + VideoMode.label(Config.videoMode()) + ",targetHz:" + targetRate()
+        + ",input:"
         + inputHook
+        + ",mediaObserverRegistered:"
+        + registered
+        + ",eligible:"
+        + eligible()
         + ",playing:"
         + playing
         + ",full:"
@@ -529,6 +668,7 @@ final class VideoIdlePolicy {
         + ",videoFps:"
         + Math.round(videoFps * 10d) / 10d
         + ",reason:"
-        + reason;
+        + reason
+        + ",lastEvaluation:{" + (evaluation == null ? "none" : evaluation.status()) + "}";
   }
 }

@@ -122,6 +122,11 @@ final class Config {
     return values.getBoolean(key, defaultOn(key));
   }
 
+  static int videoMode() {
+    Bundle snapshot = values;
+    return snapshot.getBoolean("refresh", defaultOn("refresh")) ? VideoMode.mode(snapshot) : VideoMode.SYSTEM;
+  }
+
   static boolean refresh(String key) {
     return on("refresh") && on(key);
   }

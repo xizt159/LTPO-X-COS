@@ -23,12 +23,14 @@ final class AodTexts {
   static final String TWO_STAGE_TAP_INFO = "Temporarily disables native Double-tap to wake on supported firmware. The previous setting is restored when this feature is disabled, unless you changed it. If automatic management is unavailable, turn off native Double-tap to wake manually.";
   static final String BLOCK_LIFT_DESC = "Prevent motion from revealing AOD; tap gestures still work";
   static final String SHORTEN_INITIAL_DESC = "Try a shorter transition after power-button lock in partial, power-saving AOD on supported firmware.";
-  static final String BRIGHTNESS_MODE_DESC = "Choose native, adaptive or constant AOD brightness";
+  static final String BRIGHTNESS_MODE_DESC = "Choose how AOD brightness is controlled";
   static final String MODE_SYSTEM = "System default";
   static final String MODE_ADAPTIVE = "Adaptive";
   static final String MODE_FIXED = "Fixed";
-  static final String FIXED_INFO = "Fixed brightness overrides both initial and adaptive brightness. 100% = level 80. Partial AOD may not visibly respond on some firmware.";
-  static final String ADAPTIVE_INFO = "Running brightness scales the native level. Initial brightness overrides the starting level only. Partial AOD may not visibly respond on some firmware.";
+  static final String BRIGHTNESS_MODE_INFO = "Available modes:\n\n• " + MODE_SYSTEM + ": Uses native brightness.\n"
+              + "• " + MODE_ADAPTIVE + ": Running brightness scales the native level; initial brightness overrides the starting level only.\n"
+              + "• " + MODE_FIXED + ": Overrides both initial and adaptive brightness. 100% = level 80.\n\n"
+              + "Partial AOD may not visibly respond to brightness adjustments on some firmware.";
   static final String PARTIAL_LIGHT_DESC = "Use native dark/light levels in partial AOD on supported firmware. Not a continuous adjustment.";
   static final String SECTION_COMPATIBILITY = "Compatibility";
   static final String COMPATIBILITY_INFO = "These overrides may have no visible effect if the firmware already supports the feature.";

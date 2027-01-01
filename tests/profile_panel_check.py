@@ -10,6 +10,7 @@ files = {
     "android/os/Bundle.java": """package android.os; import java.util.*;
         public class Bundle {
           final Map<String,Object> m=new HashMap<>();
+          public boolean containsKey(String k){return m.containsKey(k);}
           public void putInt(String k,int v){m.put(k,v);}
           public int getInt(String k){return getInt(k,0);}
           public int getInt(String k,int d){return (Integer)m.getOrDefault(k,d);}
@@ -120,11 +121,11 @@ files = {
               check(find(card,"Unsaved changes (4)")!=null,"partial light change counted");
               check(find(card,AodTexts.PARTIAL_LIGHT+":  Off  →  On")!=null,"shared partial light label");
               ui.state.putBoolean("low_light",true);ui.state.putBoolean("ime",true);
-              ui.state.putBoolean("video",true);ui.state.putBoolean("aod",true);panel.refresh();
+              ui.state.putInt(VideoMode.KEY,VideoMode.CINEMA);ui.state.putBoolean("aod",true);panel.refresh();
               check(find(card,"Unsaved changes (8)")!=null,"all shared feature changes counted");
               check(find(card,DisplayTexts.LOW_LIGHT+":  Off  →  On")!=null,"shared low light label");
               check(find(card,DisplayTexts.KEYBOARD+":  Off  →  On")!=null,"shared keyboard label");
-              check(find(card,DisplayTexts.VIDEO+":  Off  →  On")!=null,"shared video label");
+              check(find(card,DisplayTexts.VIDEO+":  Battery  →  Cinema")!=null,"shared video label");
               check(find(card,AodTexts.ENABLE+":  Off  →  On")!=null,"shared AOD master label");
               System.out.println("PASS mode-aware Profiles panel labels, counts, collapsed state and actions");
             }
@@ -136,7 +137,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/ProfilesPanel.java", "config/AodBrightnessSettings.java", "ui/SliderSteps.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java", "texts/ProfileTexts.java")]
+          ("panels/ProfilesPanel.java", "config/VideoMode.java", "config/AodBrightnessSettings.java", "ui/SliderSteps.java", "texts/AodTexts.java", "texts/DisplayTexts.java", "texts/CommonTexts.java", "texts/ProfileTexts.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

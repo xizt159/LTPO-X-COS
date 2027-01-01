@@ -9,6 +9,7 @@ public final class MonitoringSummaryTest {
     String build = "version=1.1.0,versionCode=1001000,buildCommit=123456789abc,buildTime=2026-12-30T19:19:06+00:00,sourceHash=abcdef";
     String raw = build + ",processId=101,policyRecompute={runs=99;changed=1},"
         + "ready=true,voteHook=true,sceneHook=false,focusHook=true,rateMap=ready:highRateId=7,"
+        + "videoPolicy={mode:Cinema,targetHz:0,snapshots:7,lastEvaluation:{sample:7,ageMs:500,mode:Cinema,ceilingHz:120,videoFps:24.0,uiFps:1.0,outcome:confirmed}},"
         + "rateStatus{requestedDefaultMax=165;effectiveAppRate=120;systemPolicyCap=none;capReason=surface: lock=90;"
         + "resolvedPhysicalMax=119.999;resolvedRenderMax=60;animationRate=90;animationVotes=launcher:none;"
         + "adaptivePicker=not observed;imeBounds=old;configStatus=loads:5;panelRate=unverified}";
@@ -49,6 +50,12 @@ public final class MonitoringSummaryTest {
         && body.contains("[systemui]\nLast reported: " + DiagnosticExportFormat.timestamp(times[1]) + "\n\naodDiagnostics=4")
         && body.contains("[aod]\nLast reported: unknown\n\nNo status reported yet."), "uniform report timestamp and blank line");
     check(body.contains("policyRecompute") && body.contains("adaptivePicker") && body.contains("exactHooks=8/9\nfailures=1\nlastFailure=example:NoSuchMethodException") && body.contains("features={\n  brightness-terminal=bound:int+named-float\n  tap-callback=bound:3/3\n}") && body.contains("\n\naodTrace=1\nevents=2/240\n\ncounts={\n  one=1\n  two=1\n}\n\ncapture=0/3\naod=true\nrun=false:100\n\nfollowup (same relative ms):\n123ms hide-alarm [] fromAwake=0"), "full forensic details and consistent trace layout");
+    check(body.contains("videoPolicy={\n  mode:Cinema\n  targetHz:0")
+        && body.contains("lastEvaluation:{") && body.contains("ceilingHz:120")
+        && body.contains("videoFps:24.0") && body.contains("outcome:confirmed"),
+        "retained video evaluation reaches normal TXT export");
+    check(!server.contains("lastEvaluation") && !rates.contains("lastEvaluation"),
+        "compact Monitoring views remain unchanged");
     String config = MonitoringSummary.formatConfiguration(
         new String[] {"refresh", "rate", "hide_wallpaper"},
         new String[] {"true", "120", "false"});

@@ -18,15 +18,15 @@ Adaptive refresh-rate and Always-On Display (AOD) controls designed specifically
 
 ### Display
 
-| Feature                   | Description                                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Default maximum           | Adaptive ceiling of 60, 90, 120, 144 or 165 Hz (185 Hz where supported).                                                           |
-| Surface & Animation Rates | Independent rates for the launcher, lock screen, active camera, notification shade and supported animations, including Recents.    |
-| Unlock boost              | Optional temporary refresh-rate and performance boost after authentication; Off leaves native behavior intact.                     |
-| LTPO & Interactions       | Native adaptive idle, shorter idle timeout, low-brightness idle, keyboard 60 Hz ceiling and passive-video 30–60 Hz ceiling.        |
-| Experimental 144 Hz idle  | Temporarily uses the native 120 Hz timing for low idle rates, then restores 144 Hz on interaction.                                 |
-| Battery Saver Cap         | Optional 60 Hz ceiling while Android Battery Saver is active. Native Battery Saver may enforce a cap even when this option is off. |
-| Per-app policies          | Individual adaptive ceilings or native system behavior.                                                                            |
+| Feature                   | Description                                                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Default maximum           | Adaptive ceiling of 60, 90, 120, 144 or 165 Hz (185 Hz where supported).                                                                        |
+| Surface & Animation Rates | Independent rates for the launcher, lock screen, active camera, notification shade and supported animations, including Recents.                 |
+| Unlock boost              | Optional temporary refresh-rate and performance boost after authentication; Off leaves native behavior intact.                                  |
+| LTPO & Interactions       | Native adaptive idle, shorter idle timeout, low-brightness idle, keyboard 60 Hz ceiling and System / Battery / Cinema video refresh-rate modes. |
+| Experimental 144 Hz idle  | Temporarily uses the native 120 Hz timing for low idle rates, then restores 144 Hz on interaction.                                              |
+| Battery Saver Cap         | Optional 60 Hz ceiling while Android Battery Saver is active. Native Battery Saver may enforce a cap even when this option is off.              |
+| Per-app policies          | Individual adaptive ceilings or native system behavior.                                                                                         |
 
 Explicit app and surface rates can exceed the default maximum. Thermal, biometric and other native safety restrictions remain applicable. Recents browsing follows the launcher rate; supported entry animations follow the animation rate.
 
@@ -104,6 +104,7 @@ Notification shade detection is native on compatible firmware. If unavailable, e
 
 - Native LTPO downshifting depends on content, brightness and firmware. A 1 Hz idle rate is not guaranteed; 144 Hz to 1 Hz remains experimental, and 165 Hz has a firmware-dependent idle floor.
 - Selected rates are ceilings, not guaranteed frame rates. Thermal limits, video playback and native display restrictions may lower them.
+- Video modes: System default adds no video-specific ceiling; Battery keeps the original up-to-60 Hz idle playback policy; experimental Cinema chooses a cadence-compatible ceiling from confirmed seamless physical modes. Unsupported or uncertain cadence falls back to normal policy; native limits and touch restoration still apply.
 - Some video surfaces, transitions and AOD features may not be recognized on every firmware.
 - Rendered frame rate and physical panel refresh can differ. Diagnostics reports policy limits, not physical panel measurements.
 - Earlier development builds exhibited occasional display/boot freezes. Recent device tests passed, but the cause has not been conclusively isolated; longer-term stability testing is pending.

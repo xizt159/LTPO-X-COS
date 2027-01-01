@@ -17,7 +17,7 @@ public class VideoPolicyTest {
         set(VideoIdlePolicy.class,"pkg","com.google.android.youtube");set(VideoIdlePolicy.class,"pid",42);
         set(VideoIdlePolicy.class,"full",true);set(VideoIdlePolicy.class,"enabled",true);set(VideoIdlePolicy.class,"playing",true);
         set(VideoIdlePolicy.class,"held",false);set(VideoIdlePolicy.class,"lastInput",SystemClock.now-10000L);
-        set(VideoIdlePolicy.class,"active",true);set(VideoIdlePolicy.class,"lease",SystemClock.now+1800);
+        set(VideoIdlePolicy.class,"mode",VideoMode.BATTERY);set(VideoIdlePolicy.class,"targetRate",60);set(VideoIdlePolicy.class,"active",true);set(VideoIdlePolicy.class,"lease",SystemClock.now+1800);
     }
     public static void main(String[]args)throws Exception{
         String fixture=Files.readString(Path.of(args[0]));
@@ -27,6 +27,40 @@ public class VideoPolicyTest {
         yes(VideoFrameEvidence.parse(fixture,"com.google.android.youtube",99)==null);
         yes(VideoFrameEvidence.parse("Permission denied","com.google.android.youtube",42)==null);
         yes(VideoFrameEvidence.parse(fixture.replace("isOpaque=true","isOpaque=false"),"com.google.android.youtube",42)==null);
+        VideoFrameEvidence.Inspection info=new VideoFrameEvidence.Inspection();
+        yes(VideoFrameEvidence.parse(fixture,"com.google.android.youtube",42,info)!=null);
+        yes(info.result.equals("matched")&&info.videoAccepted==1&&info.uiAccepted==1);
+        yes(info.surfaceNames>0&&info.surfaceOwner>0&&info.yuvNames>0&&info.surfaceBlend>0);
+        info=new VideoFrameEvidence.Inspection();
+        yes(VideoFrameEvidence.parse(fixture,"com.google.android.youtube",99,info)==null);
+        yes(info.surfaceNames>0&&info.surfaceOwner==0&&info.videoAccepted==0);
+        info=new VideoFrameEvidence.Inspection();
+        yes(VideoFrameEvidence.parse(fixture.replace("isOpaque=true","isOpaque=false"),"com.google.android.youtube",42,info)==null);
+        yes(info.surfaceYuv>0&&info.surfaceOpaque==0&&info.videoAccepted==0);
+        info=new VideoFrameEvidence.Inspection();
+        yes(VideoFrameEvidence.parse(fixture.replace("VRI-com.google.android.youtube/","Other-com.google.android.youtube/"),"com.google.android.youtube",42,info)==null);
+        yes(info.videoAccepted==1&&info.uiAccepted==0);
+        yes(!info.status().contains("com.google.android.youtube"));
+        // Synthetic alternate naming fixture, not a captured VLC dump.
+        String activityFixture=fixture.replace("VRI-com.google.android.youtube/","com.google.android.youtube/");
+        info=new VideoFrameEvidence.Inspection();
+        VideoFrameEvidence.Sample alternate=VideoFrameEvidence.parse(activityFixture,"com.google.android.youtube",42,info);
+        yes(alternate!=null&&alternate.ui==293&&alternate.video==306);
+        yes(info.uiNames==0&&info.activityUiAccepted==1&&info.uiPath.equals("activity-window"));
+        yes(VideoFrameEvidence.parse(activityFixture.replace("HomeActivity#293","HomeActivity(BLAST)#293"),"com.google.android.youtube",42)!=null);
+        yes(VideoFrameEvidence.parse(activityFixture.replace("HomeActivity#293","OtherActivity#293"),"com.google.android.youtube",42)==null);
+        yes(VideoFrameEvidence.parse(activityFixture.replaceFirst("ownerPid=42","ownerPid=99"),"com.google.android.youtube",42)==null);
+        yes(VideoFrameEvidence.parse(activityFixture.replaceFirst("isVisible=true","isVisible=false"),"com.google.android.youtube",42)==null);
+        yes(VideoFrameEvidence.parse(activityFixture.replaceFirst("visible reason= buffer=87209310950210","visible reason= no-buffer"),"com.google.android.youtube",42)==null);
+        yes(VideoFrameEvidence.parse(activityFixture.replaceFirst("alpha=1.000000","alpha=0.500000"),"com.google.android.youtube",42)==null);
+        String extraUi=activityFixture.substring(0,activityFixture.indexOf("  Layer [306]")).replace("[293]","[294]").replace("#293","#294");
+        info=new VideoFrameEvidence.Inspection();
+        yes(VideoFrameEvidence.parse(activityFixture+"\n"+extraUi,"com.google.android.youtube",42,info)==null);
+        yes(info.activityUiAccepted==2);
+        // Original VRI match still wins; overlapping fallback doesn't override it.
+        info=new VideoFrameEvidence.Inspection();
+        yes(VideoFrameEvidence.parse(fixture+"\n"+extraUi,"com.google.android.youtube",42,info)!=null&&info.uiPath.equals("vri"));
+        yes(VideoFrameEvidence.stablePlayback(alternate,VideoFrameEvidence.parse(activityFixture.replace("frame=5540","frame=5564"),"com.google.android.youtube",42),1000));
         String photosFixture=fixture.replace("com.google.android.youtube","com.google.android.apps.photos");
         VideoFrameEvidence.Sample photos=VideoFrameEvidence.parse(photosFixture,"com.google.android.apps.photos",42);
         yes(photos!=null&&photos.videoFrame==5540);
@@ -150,8 +184,18 @@ public class VideoPolicyTest {
         SurfaceSnapshot.dump=fixture;sample();yes(io.tasks.firstKey()==SystemClock.now+500);
         SurfaceSnapshot.dump=fixture.replace("frame=5540","frame=5555").replace("frame=1062","frame=1063");
         io.until(SystemClock.now+500);yes(VideoIdlePolicy.watching());
+        String evaluated = VideoIdlePolicy.status();
+        yes(evaluated.contains("lastEvaluation:{sample:"));
+        yes(evaluated.contains(",mode:Battery,ceilingHz:60,videoFps:30.0"));
+        yes(evaluated.contains("outcome:confirmed"));
+        // Live lease can vanish when leaving playback; previous evaluation stays observable.
+        int lastSamples = (int)(long)(Long)get(VideoIdlePolicy.class,"snapshots");
+        call("invalidate",new Class<?>[]{String.class},"test-foreground-switch");
+        yes(!VideoIdlePolicy.watching());
+        yes(VideoIdlePolicy.status().contains("lastEvaluation:{sample:" + lastSamples + ",ageMs:0,mode:Battery,ceilingHz:60"));
         SurfaceSnapshot.dump="Permission denied";
         io.until(SystemClock.now+1000);yes(!VideoIdlePolicy.watching());yes(io.tasks.firstKey()==SystemClock.now+1000);
+        yes(VideoIdlePolicy.status().contains("outcome:no-visible-video,surfaceEvidence:{result:layer-count-mismatch,headers:0"));
         io.until(SystemClock.now+1000);yes(io.tasks.firstKey()==SystemClock.now+2000);
         io.until(SystemClock.now+2000);yes(io.tasks.firstKey()==SystemClock.now+4000);
         io.until(SystemClock.now+4000);yes(io.tasks.firstKey()==SystemClock.now+4000);
@@ -168,11 +212,11 @@ public class VideoPolicyTest {
         arm();set(VideoIdlePolicy.class,"active",false);
         long now=SystemClock.now;
         long token=((java.util.concurrent.atomic.AtomicLong)get(VideoIdlePolicy.class,"GENERATION")).get();
-        call("renewLease",new Class<?>[]{long.class,long.class},token,now);
+        call("renewLease",new Class<?>[]{long.class,long.class,int.class},token,now,60);
         Runnable oldExpiry=(Runnable)get(VideoIdlePolicy.class,"leaseExpiry");
         yes(oldExpiry!=null && main.tasks.get(now+VideoIdlePolicy.LEASE_MS+1).contains(oldExpiry));
         SystemClock.now=now+1000;
-        call("renewLease",new Class<?>[]{long.class,long.class},token,SystemClock.now);
+        call("renewLease",new Class<?>[]{long.class,long.class,int.class},token,SystemClock.now,60);
         Runnable newExpiry=(Runnable)get(VideoIdlePolicy.class,"leaseExpiry");
         yes(newExpiry!=oldExpiry && main.tasks.values().stream().noneMatch(list->list.contains(oldExpiry)));
         SystemClock.now=now+VideoIdlePolicy.LEASE_MS+1;
@@ -181,7 +225,7 @@ public class VideoPolicyTest {
         yes(get(VideoIdlePolicy.class,"leaseExpiry")==null);
 
         // A pause or screen-off cancels delayed surface reads and expiry timers.
-        arm();call("renewLease",new Class<?>[]{long.class,long.class},token,SystemClock.now);
+        arm();call("renewLease",new Class<?>[]{long.class,long.class,int.class},token,SystemClock.now,60);
         call("schedule",new Class<?>[]{long.class},1000L);
         Runnable sampleTask=(Runnable)get(VideoIdlePolicy.class,"SAMPLE_TASK");
         yes(io.tasks.values().stream().anyMatch(list->list.contains(sampleTask)));
@@ -189,11 +233,122 @@ public class VideoPolicyTest {
         yes(io.tasks.values().stream().noneMatch(list->list.contains(sampleTask)));
         yes(get(VideoIdlePolicy.class,"leaseExpiry")==null && !VideoIdlePolicy.watching());
         arm();token=((java.util.concurrent.atomic.AtomicLong)get(VideoIdlePolicy.class,"GENERATION")).get();
-        call("renewLease",new Class<?>[]{long.class,long.class},token,SystemClock.now);
+        call("renewLease",new Class<?>[]{long.class,long.class,int.class},token,SystemClock.now,60);
         call("schedule",new Class<?>[]{long.class},1000L);
         VideoIdlePolicy.screen(false);io.until(SystemClock.now);
         yes(io.tasks.values().stream().noneMatch(list->list.contains(sampleTask)));
         yes(get(VideoIdlePolicy.class,"leaseExpiry")==null && !VideoIdlePolicy.watching());
-        System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate assertions");
+        // Cinema mode is opt-in and requires cadence + physical timing + exact OEM ID.
+        yes(VideoMode.cadence(23.976)==24 && VideoMode.cadence(25)==25);
+        yes(VideoMode.cadence(29.97)==30 && VideoMode.cadence(59.94)==60);
+        yes(VideoMode.cadence(24.5)==0 && VideoMode.cadence(0)==0);
+        VideoMode.CadenceWindow window=new VideoMode.CadenceWindow();
+        // 23.4 fps from one interval: ambiguous alone, but pooled cadence resolves to 24.
+        yes(window.add(1,12,500)==0);
+        yes(window.add(1,24,1026)==0);
+        yes(window.add(1,24,974)==24);
+        yes(window.add(1,24,1000)==24);
+        yes(window.status(24).contains("samples:3"));
+        yes(window.add(1,30,1000)==0&&!window.ready());
+        yes(window.add(1,30,1000)==0);
+        yes(window.add(1,30,1000)==30);
+        yes(window.add(2,24,1000)==0&&!window.ready());
+        yes(window.add(2,25,1000)==0);
+        yes(window.add(2,25,1000)==25);
+        window.reset(3);
+        yes(window.add(3,24,1000)==0);
+        yes(window.add(3,25,1000)==0);
+        yes(window.add(3,24,980)==0); // 24.497 fps, between families.
+        window.reset(4);
+        yes(window.add(4,23,983)==0);
+        yes(window.add(4,23,983)==0);
+        yes(window.add(4,23,983)==0); // persistently 23.4 is not assumed to be 24.
+        yes(window.add(4,0,1000)==0&&!window.ready());
+        yes(VideoMode.matches(120,24) && !VideoMode.matches(60,24));
+        yes(VideoMode.matches(60,30) && VideoMode.matches(60,60));
+        yes(!VideoMode.matches(120,25) && !VideoMode.matches(144,50));
+        set(VideoIdlePolicy.class,"displays",new android.hardware.display.DisplayManager());
+        set(Hook.class,"rateIds",java.util.Map.of(60,2,90,1,120,3,144,4,165,7));
+        yes((Integer)call("cinemaTarget",new Class<?>[]{double.class},24d)==120);
+        yes((Integer)call("cinemaTarget",new Class<?>[]{double.class},30d)==60);
+        yes((Integer)call("cinemaTarget",new Class<?>[]{double.class},25d)==0);
+        yes((Integer)call("cinemaTarget",new Class<?>[]{double.class},50d)==0);
+        // A 120-Hz ceiling may lower a 165-Hz candidate but must never promote 60/90.
+        arm();set(Config.class,"selectedVideoMode",VideoMode.CINEMA);
+        set(VideoIdlePolicy.class,"mode",VideoMode.CINEMA);
+        set(VideoIdlePolicy.class,"targetRate",120);
+        policy.mPickRefreshRateData.reqRate=0;
+        yes((Integer)XposedBridge.call(candidate,policy,7)==3);
+        yes((Integer)XposedBridge.call(candidate,policy,2)==2);
+        yes((Integer)XposedBridge.call(candidate,policy,1)==1);
+        yes((Integer)XposedBridge.call(candidate,policy,6)==6);
+        policy.mPickRefreshRateData.reqRate=3;
+        yes((Integer)XposedBridge.call(candidate,policy,7)==7);
+        policy.mPickRefreshRateData.reqRate=-1;
+        call("invalidate",new Class<?>[]{String.class},"cinema-test");
+        yes(!VideoIdlePolicy.watching());
+        set(Config.class,"selectedVideoMode",VideoMode.BATTERY);
+        set(Config.class,"hz",90);
+        yes((Integer)call("cinemaTarget",new Class<?>[]{double.class},24d)==0);
+        set(Config.class,"hz",165);
+        set(Hook.class,"rateIds",java.util.Map.of(60,2,90,1,165,7));
+        yes((Integer)call("cinemaTarget",new Class<?>[]{double.class},24d)==0);
+        // Verify the ordinary Provider diagnostic snapshot, not only the dumpsys status.
+        // A new sampler result alone must not make the report key change.
+        Method snapshot = AdaptivePolicy.class.getDeclaredMethod("diagnosticSnapshot");
+        snapshot.setAccessible(true);
+        Method reportKey = AdaptivePolicy.class.getDeclaredMethod("rateStatusKey");
+        reportKey.setAccessible(true);
+        arm();
+        String before = (String) reportKey.invoke(null);
+        long oldReportSample = VideoIdlePolicy.reportEvaluationSample();
+        set(VideoIdlePolicy.class,"active",false);
+        set(VideoIdlePolicy.class,"previous",null);
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        SurfaceSnapshot.dump=fixture;sample();
+        SurfaceSnapshot.dump=fixture.replace("frame=5540","frame=5555").replace("frame=1062","frame=1063");
+        io.until(SystemClock.now+500);
+        yes(VideoIdlePolicy.reportEvaluationSample()==oldReportSample);
+        yes(before.equals((String)reportKey.invoke(null)));
+        String during = (String) snapshot.invoke(null);
+        yes(during.contains("videoPolicy={mode:Battery,targetHz:60"));
+        yes(during.contains("lastEvaluation:{sample:"));
+        yes(during.contains("ceilingHz:60,videoFps:30.0"));
+        // Direct foreground change: normal recompute can publish the last sample once,
+        // even when rate policy has not otherwise changed.
+        VideoIdlePolicy.scene("com.example.monitoring",43,true,true);
+        yes(VideoIdlePolicy.reportEvaluationSample()>oldReportSample);
+        yes(!before.equals((String)reportKey.invoke(null)));
+        String afterKey = (String)reportKey.invoke(null);
+        VideoIdlePolicy.scene("com.example.monitoring",43,true,true);
+        yes(afterKey.equals((String)reportKey.invoke(null)));
+        String after = (String)snapshot.invoke(null);
+        yes(after.contains("videoPolicy={mode:Battery,targetHz:0"));
+        yes(after.contains("ceilingHz:60,videoFps:30.0"));
+        yes(after.contains("surfaceEvidence:{result:matched,headers:"));
+        yes(after.contains("videoAccepted:1,uiAccepted:1"));
+        yes(after.contains("mediaObserverRegistered:") && after.contains("candidate"));
+        call("invalidate",new Class<?>[]{String.class},"alternate-ui-reset");
+        set(Hook.class,"rateIds",java.util.Map.of(60,2,90,1,120,3,144,4,165,7));
+        io.tasks.clear();main.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        arm();set(Config.class,"selectedVideoMode",VideoMode.CINEMA);
+        set(VideoIdlePolicy.class,"mode",VideoMode.CINEMA);
+        set(VideoIdlePolicy.class,"active",false);set(VideoIdlePolicy.class,"previous",null);
+        SurfaceSnapshot.dump=activityFixture;sample();
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5552");
+        io.until(SystemClock.now+500);yes(VideoIdlePolicy.targetRate()==0);
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5575");
+        io.until(SystemClock.now+1000);yes(VideoIdlePolicy.targetRate()==0);
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5600");
+        io.until(SystemClock.now+1000);yes(VideoIdlePolicy.targetRate()==0);
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5624");
+        io.until(SystemClock.now+1000);
+        yes(VideoIdlePolicy.targetRate()==120);
+        yes(VideoIdlePolicy.status().contains("uiPath:activity-window"));
+        yes(VideoIdlePolicy.status().contains("ceilingHz:120,videoFps:24.0"));
+        yes(VideoIdlePolicy.status().contains("cadenceWindow:{samples:3,durationMs:3000,fps:24.0,family:24.0}"));
+        XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN));
+        yes(VideoIdlePolicy.targetRate()==0);
+        System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate/export assertions");
     }
 }

@@ -201,8 +201,55 @@ public final class ProfileSettingsTest {
     System.out.println("PASS mode-aware profile comparison, Auto, identity multiplier and active-only restore");
   }
 
+  private static void verifyVideoModes() {
+    ConfigProvider legacy = new ConfigProvider();
+    legacy.getContext().prefs.edit().putBoolean("video", false).commit();
+    check(legacy.onCreate(), "legacy video provider");
+    check(read(legacy).getInt(VideoMode.KEY) == VideoMode.SYSTEM, "legacy Off migrates to System");
+    check(!unsaved(read(legacy)), "migration preserves clean profile");
+    legacy.call("write", null, VideoMode.select(VideoMode.CINEMA));
+    check(read(legacy).getInt(VideoMode.KEY) == VideoMode.CINEMA, "Cinema persists");
+    check(legacy.onCreate() && read(legacy).getInt(VideoMode.KEY) == VideoMode.CINEMA,
+        "migration is idempotent");
+    Config.previewProfiles(read(legacy));
+    check(Config.videoMode() == VideoMode.CINEMA, "Cinema snapshot");
+    writeBoolean(legacy, "refresh", false);
+    Config.previewProfiles(read(legacy));
+    check(Config.videoMode() == VideoMode.SYSTEM, "master off disables video override");
+    ConfigProvider fresh = new ConfigProvider();
+    check(fresh.onCreate() && read(fresh).getInt(VideoMode.KEY) == VideoMode.BATTERY,
+        "fresh install uses legacy default Battery");
+    String[] presets = {"battery", "balanced", "performance"};
+    int[] modes = {VideoMode.BATTERY, VideoMode.CINEMA, VideoMode.SYSTEM};
+    for (int i = 0; i < presets.length; i++) {
+      String preset = presets[i];
+      int mode = modes[i];
+      Bundle definition = Config.preset(preset);
+      check(definition.getInt(VideoMode.KEY) == mode, preset + " video mode definition");
+      Bundle preview = fresh.call("profile_preview", preset, null);
+      check(preview.getInt(VideoMode.KEY) == mode, preset + " preview");
+      check(preview.getBoolean("video") == (mode != VideoMode.SYSTEM), preset + " preview legacy flag");
+      fresh.call("write", null, definition);
+      check(read(fresh).getInt(VideoMode.KEY) == mode, preset + " applied mode");
+      check(read(fresh).getBoolean("video") == (mode != VideoMode.SYSTEM), preset + " legacy flag");
+      check(!unsaved(read(fresh)), preset + " baseline is clean");
+      check(fresh.onCreate() && read(fresh).getInt(VideoMode.KEY) == mode, preset + " survives provider restart");
+    }
+    // Updating the APK must not silently overwrite an existing user's selected video mode.
+    fresh.call("write", null, VideoMode.select(VideoMode.BATTERY));
+    check(fresh.onCreate() && read(fresh).getInt(VideoMode.KEY) == VideoMode.BATTERY,
+        "existing explicit preference retained until preset reapplied");
+    check(changes(fresh).contains(VideoMode.KEY), "existing preset mismatch is visible");
+    fresh.call("write", null, Config.preset("performance"));
+    check(read(fresh).getInt(VideoMode.KEY) == VideoMode.SYSTEM && !unsaved(read(fresh)),
+        "reapplying performance restores System default");
+    writeInt(fresh, VideoMode.KEY, 99);
+    check(read(fresh).getInt(VideoMode.KEY) == VideoMode.SYSTEM, "invalid mode yields System");
+  }
+
   public static void main(String[] args) {
     verifyBrightnessModes();
+    verifyVideoModes();
     verifyActiveBrightnessComparison();
     ConfigProvider unlockLegacy = new ConfigProvider();
     unlockLegacy.getContext().prefs.edit().putInt("rate", 144).putString("app_profiles", "com.test.one=f165;com.test.two=v90").commit();
@@ -254,7 +301,7 @@ public final class ProfileSettingsTest {
     String[] booleans = {
       "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap",
       "block_lift", "dark_visible", "hide_wallpaper", "fast_idle", "tables",
-      "low_light", "video", "ime", "disable_ltpo", "battery_saver_cap", "gate144"
+      "low_light", "ime", "disable_ltpo", "battery_saver_cap", "gate144"
     };
     for (String key : booleans) {
       boolean original = read(provider).getBoolean(key);
@@ -275,6 +322,16 @@ public final class ProfileSettingsTest {
       check(!unsaved(read(provider)) && changes(provider).isEmpty(),
           key + " should disappear after reverting");
     }
+    int video = read(provider).getInt(VideoMode.KEY);
+    writeInt(provider, VideoMode.KEY, VideoMode.CINEMA);
+    check(unsaved(read(provider)) && changes(provider).equals(VideoMode.KEY), "Cinema is a single profile change");
+    provider.call("save_custom_profile", null, null);
+    writeInt(provider, VideoMode.KEY, VideoMode.SYSTEM);
+    check(!read(provider).getBoolean("video"), "System mode disables legacy video");
+    check(provider.call("load_custom_profile", null, null).getInt(VideoMode.KEY) == VideoMode.CINEMA,
+        "Custom profile restores Cinema");
+    writeInt(provider, VideoMode.KEY, video);
+    provider.call("save_custom_profile", null, null);
     writeInt(provider, "animation_rate", 120);
     provider.call("save_custom_profile", null, null);
     writeInt(provider, "animation_rate", 90);

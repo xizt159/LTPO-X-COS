@@ -23,7 +23,7 @@ final class ProfilePresets {
     b.putBoolean("tables", true);
     b.putBoolean("fast_idle", true);
     b.putBoolean("ime", true);
-    b.putBoolean("video", true);
+    b.putInt(VideoMode.KEY, battery ? VideoMode.BATTERY : balanced ? VideoMode.CINEMA : VideoMode.SYSTEM);
     b.putBoolean("gate144", !battery);
     return b;
   }

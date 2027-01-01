@@ -57,12 +57,14 @@ final class DisplayPanel {
           DisplayTexts.LOCK,
           DisplayTexts.LOCK_DESC);
       ui.unlockRate(l);
+      ui.info(l, DisplayTexts.UNLOCK_INFO);
       ui.displayRate(
           l,
           "launcher_rate",
           DisplayTexts.LAUNCHER,
           DisplayTexts.LAUNCHER_DESC);
       ui.animationRate(l);
+      ui.info(l, DisplayTexts.ANIMATION_INFO);
       ui.displayRate(
           l,
           "camera_rate",
@@ -121,12 +123,15 @@ final class DisplayPanel {
           DisplayTexts.KEYBOARD,
           DisplayTexts.KEYBOARD_DESC,
           "refresh");
-      ui.toggle(
-          l,
-          "video",
-          DisplayTexts.VIDEO,
-          DisplayTexts.VIDEO_DESC,
-          "refresh");
+      int videoMode = VideoMode.mode(ui.state);
+      ui.action(l, DisplayTexts.VIDEO + ": " + VideoMode.label(videoMode),
+          DisplayTexts.VIDEO_DESC, true,
+          () -> ChoiceDialog.show(ui, DisplayTexts.VIDEO,
+              new String[] {VideoMode.label(0), VideoMode.label(1), VideoMode.label(2)},
+              videoMode, selected -> {
+                if (selected != videoMode) ui.write(VideoMode.select(selected));
+              }));
+      ui.info(l, DisplayTexts.VIDEO_INFO);
       l = ui.group(DisplayTexts.SECTION_BATTERY);
       ui.toggle(
           l,

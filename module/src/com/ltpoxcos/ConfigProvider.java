@@ -13,14 +13,13 @@ public final class ConfigProvider extends ContentProvider {
     "fast_idle",
     "tables",
     "low_light",
-    "video",
     "ime",
     "disable_ltpo",
     "battery_saver_cap",
     "gate144"
   };
   private static final String[] CUSTOM_PROFILE_INTEGER_KEYS = {
-    "rate", "animation_rate", "unlock_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate"
+    "rate", "animation_rate", "unlock_rate", "lock_rate", "camera_rate", "shade_rate", "launcher_rate", VideoMode.KEY
   };
   private static final String[] PRESERVED_PROFILE_BOOLEAN_KEYS = {
     "refresh", "app_policies", "aod", "panoramic", "all_day", "block_tap", "block_lift",
@@ -33,7 +32,7 @@ public final class ConfigProvider extends ContentProvider {
   // Explicit allowlist of saved display/AOD settings and derived profile flags.
   // Never export app lists or transient shade state as saved configuration.
   private static final String[] DIAGNOSTIC_CONFIG_KEYS = {
-    "refresh", "low_light", "tables", "fast_idle", "ime", "video", "menu", "disable_ltpo",
+    "refresh", "low_light", "tables", "fast_idle", "ime", "video", VideoMode.KEY, "menu", "disable_ltpo",
     "bulk_apps", "gate144", "aod", "panoramic", "all_day", "block_tap", "dark_visible",
     "initial_dark", "initial_bright", "running_brightness", "hide_wallpaper", "block_lift",
     "fixed_brightness", "app_policies", "refresh_cap", "battery_saver_cap", "lock_camera_120",
@@ -70,6 +69,7 @@ public final class ConfigProvider extends ContentProvider {
     migrateAnimationRate();
     migrateSurfaceRates();
     migrateUnlockAndAppRates();
+    migrateVideoMode();
     migrateCustomProfile();
     migratePreservedProfileSettings();
     return true;
@@ -123,6 +123,24 @@ public final class ConfigProvider extends ContentProvider {
     if (!e.commit()) throw new IllegalStateException("Cannot migrate unlock/app rates");
   }
 
+  private void migrateVideoMode() {
+    SharedPreferences.Editor e = prefs.edit();
+    for (String prefix : new String[] {"", "custom_profile_"}) {
+      if (!prefix.isEmpty() && !prefs.getBoolean("custom_profile_saved", false)) continue;
+      if (!prefs.contains(prefix + VideoMode.KEY))
+        e.putInt(prefix + VideoMode.KEY, prefs.getBoolean(prefix + "video", true)
+            ? VideoMode.BATTERY : VideoMode.SYSTEM);
+    }
+    if (!e.commit()) throw new IllegalStateException("Cannot migrate video mode");
+  }
+
+  private void writeVideoMode(SharedPreferences.Editor editor, int value) {
+    int mode = VideoMode.valid(value);
+    editor.putInt(VideoMode.KEY, mode);
+    // Keep the legacy boolean synchronized for older APKs; the mode is authoritative.
+    editor.putBoolean("video", mode != VideoMode.SYSTEM);
+  }
+
   private void migrateCustomProfile() {
     if (prefs.getBoolean("custom_profile_saved", false)
         || !"custom".equals(prefs.getString("preset", "custom"))) return;
@@ -135,6 +153,7 @@ public final class ConfigProvider extends ContentProvider {
       editor.putBoolean("custom_profile_" + key, current.getBoolean(key));
     for (String key : CUSTOM_PROFILE_INTEGER_KEYS)
       editor.putInt("custom_profile_" + key, current.getInt(key));
+    editor.putBoolean("custom_profile_video", VideoMode.mode(current) != VideoMode.SYSTEM);
     savePreservedProfileSettings(editor, "custom_profile_", current);
     editor.putBoolean("custom_profile_match_app_policies", current.getBoolean("app_policies"));
     editor.putBoolean("custom_profile_saved", true);
@@ -245,6 +264,7 @@ public final class ConfigProvider extends ContentProvider {
       if ("rate".equals(key)) saved = Config.validRate(saved);
       else if ("animation_rate".equals(key)) saved = Config.validAnimationRate(saved);
       else if ("unlock_rate".equals(key)) saved = Config.validUnlockRate(saved);
+      else if (VideoMode.KEY.equals(key)) saved = VideoMode.valid(saved);
       else saved = validSurfaceRate(saved);
     }
     return current.getInt(key) == saved;
@@ -288,7 +308,8 @@ public final class ConfigProvider extends ContentProvider {
           "rate".equals(key) || "unlock_rate".equals(key) ? 165 : "animation_rate".equals(key) ? 90 : 0);
       if (!preset && "shade_rate".equals(key) && !prefs.contains(prefix + key)) continue;
       target.putInt(key, "rate".equals(key) ? Config.validRate(value) : "unlock_rate".equals(key)
-          ? Config.validUnlockRate(value) : "animation_rate".equals(key) ? Config.validAnimationRate(value) : validSurfaceRate(value));
+          ? Config.validUnlockRate(value) : "animation_rate".equals(key) ? Config.validAnimationRate(value)
+          : VideoMode.KEY.equals(key) ? VideoMode.valid(value) : validSurfaceRate(value));
     }
     if (!preset || baseline) {
       Bundle brightness = savedBrightness(current, prefix);
@@ -306,6 +327,7 @@ public final class ConfigProvider extends ContentProvider {
         if (prefs.contains(prefix + key)) target.putInt(key, prefs.getInt(prefix + key, 0));
       }
     }
+    target.putBoolean("video", VideoMode.mode(target) != VideoMode.SYSTEM);
     return target;
   }
 
@@ -358,6 +380,7 @@ public final class ConfigProvider extends ContentProvider {
               key.equals("battery_saver_cap")
                   ? prefs.getBoolean("battery_profile", false)
                   : Config.defaultOn(key)));
+    writeVideoMode(editor, prefs.getInt("custom_profile_" + VideoMode.KEY, VideoMode.BATTERY));
     editor.putInt("rate", Config.validRate(prefs.getInt("custom_profile_rate", 165)));
     editor.putInt("unlock_rate", Config.validUnlockRate(prefs.getInt("custom_profile_unlock_rate", 165)));
     editor.putInt(
@@ -402,6 +425,8 @@ public final class ConfigProvider extends ContentProvider {
                 : k.equals("battery_saver_cap")
                     ? prefs.getBoolean(k, prefs.getBoolean("battery_profile", false))
                     : prefs.getBoolean(k, Config.defaultOn(k)));
+      b.putInt(VideoMode.KEY, VideoMode.valid(prefs.getInt(VideoMode.KEY, VideoMode.BATTERY)));
+      b.putBoolean("video", b.getInt(VideoMode.KEY) != VideoMode.SYSTEM);
       b.putInt("rate", Config.validRate(prefs.getInt("rate", 165)));
       b.putInt("lock_rate", validSurfaceRate(prefs.getInt("lock_rate", 0)));
       b.putInt("camera_rate", validSurfaceRate(prefs.getInt("camera_rate", 0)));
@@ -648,6 +673,8 @@ public final class ConfigProvider extends ContentProvider {
       e.putString("profile_baseline", extras.getString("preset", ""));
     }
     if (owner) {
+      if (extras.containsKey(VideoMode.KEY)) writeVideoMode(e, extras.getInt(VideoMode.KEY));
+      else if (extras.containsKey("video")) writeVideoMode(e, extras.getBoolean("video") ? VideoMode.BATTERY : VideoMode.SYSTEM);
       if (extras.containsKey(AodBrightnessSettings.MODE))
         e.putInt(AodBrightnessSettings.MODE,
             AodBrightnessSettings.validMode(extras.getInt(AodBrightnessSettings.MODE)));

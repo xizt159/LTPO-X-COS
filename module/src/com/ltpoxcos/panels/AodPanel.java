@@ -34,11 +34,10 @@ final class AodPanel {
               new String[] {AodTexts.MODE_SYSTEM, AodTexts.MODE_ADAPTIVE, AodTexts.MODE_FIXED}, mode, selected -> {
                 if (selected != mode) ui.write(AodBrightnessSettings.select(selected));
               }));
+      ui.info(l, AodTexts.BRIGHTNESS_MODE_INFO);
       if (mode == AodBrightnessSettings.FIXED) {
-        ui.info(l, AodTexts.FIXED_INFO);
         slider(l, "fixed", null, false);
       } else if (mode == AodBrightnessSettings.ADAPTIVE) {
-        ui.info(l, AodTexts.ADAPTIVE_INFO);
         slider(l, "multiplier", "running_brightness", true);
         slider(l, "dark", "initial_dark", false);
         slider(l, "bright", "initial_bright", false);
