@@ -57,8 +57,10 @@ files = {
             private static final class FakeService implements IOplusScreenMode, IBinder {
                 final List<String> calls = new ArrayList<>();
                 boolean accept = true;
+                boolean throwsError;
                 public boolean requestGameRefreshRate(String packageName, int rateId) {
                     calls.add(packageName + "=" + rateId);
+                    if (throwsError) throw new IllegalStateException("binder failed");
                     return accept;
                 }
             }
@@ -137,6 +139,22 @@ files = {
                 SystemClock.now += 60000;
                 VendorAppRatePolicy.update("", 0);
                 yes(fake.calls.size() == exhaustedStart);
+                // Direct transport checks, separate from the shared policy's active state.
+                AppRateAdapterOplus adapter = new AppRateAdapterOplus();
+                yes(!adapter.request("com.test.adapter",7) && adapter.failure().equals("IllegalStateException"));
+                adapter.install(VendorAppRatePolicyTest.class.getClassLoader());
+                ServiceManager.binder = null;
+                yes(!adapter.request("com.test.adapter",7) && adapter.failure().equals("IllegalStateException"));
+                FakeService failing = new FakeService();
+                failing.throwsError=true;ServiceManager.binder=failing;
+                yes(!adapter.request("com.test.adapter",7) && adapter.failure().equals("IllegalStateException"));
+                yes(failing.calls.size()==1);
+                FakeService replacement=new FakeService();ServiceManager.binder=replacement;
+                yes(adapter.request("com.test.adapter",7) && replacement.calls.size()==1);
+                ServiceManager.binder=null;
+                yes(adapter.request("com.test.adapter",0) && replacement.calls.size()==2);
+                replacement.accept=false;
+                yes(!adapter.request("com.test.adapter",7) && adapter.failure().equals("refused"));
                 System.out.println("PASS " + checks + " vendor rate request / release assertions");
             }
         }
@@ -161,6 +179,7 @@ subprocess.run(
         *(str(path) for path in src.rglob("*.java")),
         str(repo / "module/src/com/ltpoxcos/config/AppProfiles.java"),
         str(repo / "module/src/com/ltpoxcos/policies/display/VendorAppRatePolicy.java"),
+        str(repo / "module/src/com/ltpoxcos/firmware/display/AppRateAdapterOplus.java"),
     ],
     check=True,
 )

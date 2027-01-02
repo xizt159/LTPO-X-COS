@@ -334,13 +334,16 @@ actual.append(repo/"tests/AodClockColorTest.java")
 actual.append(repo/"tests/Cos17FrameRequestTest.java")
 actual.append(repo/"tests/HomeLauncherLookupTest.java")
 actual.extend(repo/"module/src/com/ltpoxcos/firmware"/n for n in
-              ["FirmwareCompatibility.java", "NativeFields.java", "display/PairedVoteAdapterCos17.java"])
+              ["FirmwareCompatibility.java", "NativeFields.java", "display/PairedVoteAdapterCos17.java", "display/DisplayVoteAdapterAndroid.java",
+               "display/AppRateAdapterOplus.java", "aod/AodHookAdapterOplus.java"])
 actual.append(repo/"tests/FirmwareCompatibilityTest.java")
 actual.append(repo/"tests/AdapterBoundaryTest.java")
+actual.append(repo/"tests/NativeAdapterBoundaryTest.java")
 out.mkdir(exist_ok=True)
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-d',str(out),*[str(f) for f in src.rglob('*.java')],*[str(f) for f in actual]],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.FirmwareCompatibilityTest"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.AdapterBoundaryTest"],check=True)
+subprocess.run(["java","-cp",str(out),"com.ltpoxcos.NativeAdapterBoundaryTest"],check=True)
 subprocess.run(["java","-cp",str(out),"com.ltpoxcos.HomeLauncherLookupTest"],check=True)
 for mode in ("cos17-system", "cos17-launcher", "oos16", "unsupported"):
  subprocess.run(["java","-cp",str(out),"com.ltpoxcos.Cos17FrameRequestTest",mode],check=True)
