@@ -11,6 +11,11 @@ import java.util.*;
 /** Playback + visible advancing video + stable UI + input idle. Never package-only. */
 final class VideoIdlePolicy {
   static final long QUIET_MS = 2000, LEASE_MS = 1800;
+  // Do not repeatedly send expensive compositor dumps after a slow/failed read.
+  // This is a conservative process-lifetime fallback, not a watchdog fix.
+  private static final long SLOW_READ_MS = 900;
+  private static volatile String readSuspended = "none";
+  private static volatile long lastReadMs;
   private static volatile Handler main, io;
   private static Runnable changed;
   private static volatile String pkg = "", reason = "initializing";
@@ -37,13 +42,16 @@ final class VideoIdlePolicy {
   private static long sampleDue;
   private static int missingEvidence;
   private static VideoFrameEvidence.Sample previous;
-  private static long previousAt;
+  private static long previousAt, previousGeneration = -1;
   private static volatile long snapshots, engaged;
   private static volatile double uiFps = -1, videoFps = -1;
   // Temporary M6.2 diagnosis: retain just the most recent existing sampler evaluation,
   // even after foreground changes clear the live lease. No extra reads, report triggers,
   // package names, history, or influence on policy; remove if no longer needed.
   private static volatile Evaluation lastEvaluation;
+  // One historical successful lease, with mode, sequence and age. This is
+  // separate from the latest evaluation, which may be warming or unconfirmed.
+  private static volatile Evaluation lastConfirmed;
   // The existing status publisher sees a new evaluation at scene boundaries,
   // not every sample. Reusing the sequence as a key avoids per-sample reports.
   private static volatile long reportEvaluationSample;
@@ -361,6 +369,8 @@ final class VideoIdlePolicy {
 
   private static boolean eligible() {
     return inputHook
+        && "none".equals(readSuspended)
+        && Config.videoMode() == mode && mode != VideoMode.SYSTEM
         && (playing || sessionlessVideoTarget())
         && enabled
         && full
@@ -478,10 +488,27 @@ final class VideoIdlePolicy {
     long delay = 1000;
     VideoFrameEvidence.Inspection inspection = new VideoFrameEvidence.Inspection();
     try {
-      VideoFrameEvidence.Sample current =
-          VideoFrameEvidence.parse(SurfaceSnapshot.read(), owner, process, inspection);
-      long now = SystemClock.elapsedRealtime();
+      // The layer counters are collected during the native dump, not after
+      // Java parsing. Its midpoint is an estimate, not a presentation timestamp.
+      long readStart = SystemClock.elapsedRealtime();
+      String dump;
       snapshots++;
+      try {
+        dump = SurfaceSnapshot.read();
+      } catch (Exception | LinkageError unavailable) {
+        suspendReads("native-read-failed", readStart, evaluatedMode, inspection);
+        return;
+      }
+      long readEnd = SystemClock.elapsedRealtime();
+      lastReadMs = Math.max(0, readEnd - readStart);
+      if (lastReadMs >= SLOW_READ_MS) {
+        suspendReads("native-read-slow", readStart, evaluatedMode, inspection);
+        return;
+      }
+      long sampleAt = readStart + lastReadMs / 2;
+      VideoFrameEvidence.Sample current =
+          VideoFrameEvidence.parse(dump, owner, process, inspection);
+      long now = SystemClock.elapsedRealtime();
       if (token != GENERATION.get()
           || !eligible()
           || recentInteraction()
@@ -491,7 +518,10 @@ final class VideoIdlePolicy {
         schedule(1000);
         return;
       }
-      long elapsed = now - previousAt;
+      // Even if no sampler ran during an interaction/scene transition, do
+      // not form a frame delta across different playback/input generations.
+      if (previousGeneration != token) previous = null;
+      long elapsed = sampleAt - previousAt;
       long videoDelta = 0;
       if (previous != null
           && current != null
@@ -510,7 +540,8 @@ final class VideoIdlePolicy {
           VideoFrameEvidence.stablePlayback(
               previous, current, elapsed, !held && now - lastInput >= 4000);
       previous = current;
-      previousAt = now;
+      previousAt = sampleAt;
+      previousGeneration = token;
       if (current == null) delay = missingEvidenceDelay();
       else {
         missingEvidence = 0;
@@ -523,12 +554,12 @@ final class VideoIdlePolicy {
         if (mode == VideoMode.CINEMA) {
           double cadence = CADENCE_WINDOW.add(token, videoDelta, elapsed);
           cadenceEvidence = CADENCE_WINDOW.status(cadence);
-          target = priorCadenceGeneration == token && cadence == priorCadence
-              ? cinemaTarget(cadence) : 0;
+          boolean confirmed = cadence > 0 && (CADENCE_WINDOW.consistent(cadence)
+              || (priorCadenceGeneration == token && cadence == priorCadence));
+          target = confirmed ? cinemaTarget(cadence) : 0;
           if (!CADENCE_WINDOW.ready()) outcome = "cadence-window-warming";
           else if (cadence <= 0) outcome = "cadence-unclassified";
-          else if (priorCadenceGeneration != token || cadence != priorCadence)
-            outcome = "cadence-awaiting-confirmation";
+          else if (!confirmed) outcome = "cadence-awaiting-confirmation";
           else if (target == 0) outcome = "no-compatible-ceiling";
           priorCadence = cadence;
           priorCadenceGeneration = token;
@@ -538,12 +569,19 @@ final class VideoIdlePolicy {
         renewLease(token, now, target);
         int applied = targetRate();
         if (target > 0 && applied != target) outcome = "lease-not-active";
-        lastEvaluation = new Evaluation(now, snapshots, evaluatedMode, applied,
+        Evaluation evaluation = new Evaluation(now, snapshots, evaluatedMode, applied,
             videoFps, uiFps, outcome, inspection.status(), cadenceEvidence);
+        if (applied > 0 && "confirmed".equals(outcome)) lastConfirmed = evaluation;
+        lastEvaluation = evaluation;
       } else {
         String outcome = current == null ? "no-visible-video"
             : first ? "first-sample" : "ui-moving-or-unconfirmed";
         invalidate(current == null ? "no-visible-video" : "ui-moving-or-unconfirmed");
+        // This sampler's own invalidation clears cadence/lease, but its
+        // current endpoint can seed the next interval. If an external event
+        // also advanced the generation, token+1 will not match and the next
+        // sample treats it as a new baseline instead.
+        previousGeneration = token + 1;
         lastEvaluation = new Evaluation(now, snapshots, evaluatedMode, 0,
             videoFps, uiFps, outcome, inspection.status(), "not-used");
       }
@@ -555,6 +593,21 @@ final class VideoIdlePolicy {
       delay = missingEvidenceDelay();
     }
     schedule(delay);
+  }
+
+  // IO thread only. No retries on input, scene, playback, screen or mode
+  // changes after a native read failure/slow dump; ordinary display policy
+  // resumes immediately. A process restart restores the existing sampler.
+  private static void suspendReads(String why, long readStart, int evaluatedMode,
+      VideoFrameEvidence.Inspection inspection) {
+    long now = SystemClock.elapsedRealtime();
+    lastReadMs = Math.max(0, now - readStart);
+    readSuspended = why;
+    previous = null;
+    cancelSample();
+    invalidate(why);
+    lastEvaluation = new Evaluation(now, snapshots, evaluatedMode, 0,
+        -1, -1, why, inspection.status(), "not-used");
   }
 
   // One expiry per evidence lease. The lock protects only local lease state
@@ -645,7 +698,7 @@ final class VideoIdlePolicy {
   }
 
   static String status() {
-    Evaluation evaluation = lastEvaluation;
+    Evaluation evaluation = lastEvaluation, confirmed = lastConfirmed;
     return "mode:" + VideoMode.label(Config.videoMode()) + ",targetHz:" + targetRate()
         + ",input:"
         + inputHook
@@ -659,6 +712,8 @@ final class VideoIdlePolicy {
         + full
         + ",watching:"
         + watching()
+        + ",readSuspended:" + readSuspended
+        + ",lastReadMs:" + lastReadMs
         + ",snapshots:"
         + snapshots
         + ",engaged:"
@@ -669,6 +724,7 @@ final class VideoIdlePolicy {
         + Math.round(videoFps * 10d) / 10d
         + ",reason:"
         + reason
-        + ",lastEvaluation:{" + (evaluation == null ? "none" : evaluation.status()) + "}";
+        + ",lastEvaluation:{" + (evaluation == null ? "none" : evaluation.status()) + "}"
+        + ",lastConfirmed:{" + (confirmed == null ? "none" : confirmed.status()) + "}";
   }
 }

@@ -79,6 +79,20 @@ final class VideoMode {
       return family;
     }
 
+    // Three independently consistent intervals can confirm without waiting for
+    // a fourth, overlapping aggregate. Ambiguous jitter still needs the old
+    // two-window confirmation. Never shortcut a conflicting cadence family.
+    boolean consistent(double family) {
+      if (!ready() || family <= 0) return false;
+      for (int i = 0; i < count; i++) {
+        double interval = frames[i] * 1000d / times[i];
+        double individual = cadence(interval);
+        if (Math.abs(interval - family) > 1.25
+            || (individual > 0 && individual != family)) return false;
+      }
+      return true;
+    }
+
     boolean ready() { return count == SIZE && totalMs >= MIN_MS; }
     double fps() { return totalMs > 0 ? totalFrames * 1000d / totalMs : -1; }
     String status(double family) {

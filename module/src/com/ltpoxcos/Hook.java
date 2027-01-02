@@ -134,6 +134,27 @@ public final class Hook implements IXposedHookLoadPackage {
 
   private static volatile Object videoPolicy;
   private static volatile long videoCandidates;
+  // Temporary M6.2 evidence: last actual Cinema picker decision, not a
+  // measurement of panel timing. No owner name or additional native reads.
+  private static volatile CinemaPickerObservation cinemaPickerObservation;
+  private static final class CinemaPickerObservation {
+    final int target, picked, returned;
+    final String decision;
+    final long at;
+    CinemaPickerObservation(int target, int picked, int returned, String decision) {
+      this.target = target; this.picked = picked; this.returned = returned;
+      this.decision = decision; this.at = android.os.SystemClock.elapsedRealtime();
+    }
+  }
+
+  private static void observeCinemaPicker(int target, int picked, int returned, String decision) {
+    CinemaPickerObservation before = cinemaPickerObservation;
+    // Keep an observation across repeated calls without churn on the picker path.
+    if (before == null || before.target != target || before.picked != picked
+        || before.returned != returned || !before.decision.equals(decision))
+      cinemaPickerObservation = new CinemaPickerObservation(target, picked, returned, decision);
+  }
+
 
   static void refreshVideoPolicy() {
     Object p = videoPolicy;
@@ -145,7 +166,13 @@ public final class Hook implements IXposedHookLoadPackage {
   }
 
   static String videoCandidateStatus() {
-    return "candidateCaps:" + videoCandidates;
+    CinemaPickerObservation observation = cinemaPickerObservation;
+    return "candidateCaps:" + videoCandidates + ",lastCinemaPicker:{"
+        + (observation == null ? "none" : "ceilingHz:" + observation.target
+            + ",pickedId:" + observation.picked + ",returnedId:" + observation.returned
+            + ",decision:" + observation.decision
+            + ",unchangedForMs:" + Math.max(0, android.os.SystemClock.elapsedRealtime() - observation.at))
+        + "}";
   }
 
   private static final java.util.concurrent.atomic.AtomicBoolean INSTALLED =
@@ -387,21 +414,33 @@ public final class Hook implements IXposedHookLoadPackage {
                 Object candidate = field(p.thisObject, "mPickRefreshRateData");
                 if (VideoIdlePolicy.watchingPackage(candidatePackage(candidate))) {
                   int target = VideoIdlePolicy.targetRate();
-                  if (Config.videoMode() == VideoMode.BATTERY) {
+                  int videoMode = Config.videoMode();
+                  if (videoMode == VideoMode.BATTERY) {
                     if (picked == 1 || picked == 3 || picked == 4 || picked == 7) {
                       p.args[0] = Integer.valueOf(2);
                       videoCandidates++;
                     }
-                  } else if (target > 0 && candidateWindowRequestRate(candidate) == 0) {
+                  } else if (videoMode == VideoMode.CINEMA && target > 0) {
                     // Cinema can only lower a known OEM candidate; never promote an OEM vote.
-                    Map<Integer, Integer> ids = rateIds;
-                    Integer targetId = ids.get(target);
-                    for (Map.Entry<Integer, Integer> entry : ids.entrySet())
-                      if (targetId != null && entry.getValue() == picked && entry.getKey() > target) {
-                        p.args[0] = targetId;
-                        videoCandidates++;
-                        break;
-                      }
+                    int returned = picked;
+                    String decision = "window-request-or-unknown";
+                    if (candidateWindowRequestRate(candidate) == 0) {
+                      Map<Integer, Integer> ids = rateIds;
+                      Integer targetId = ids.get(target);
+                      decision = "unmapped";
+                      for (Map.Entry<Integer, Integer> entry : ids.entrySet())
+                        if (targetId != null && entry.getValue() == picked) {
+                          decision = "native-at-or-below-ceiling";
+                          if (entry.getKey() > target) {
+                            returned = targetId;
+                            p.args[0] = targetId;
+                            videoCandidates++;
+                            decision = "lowered";
+                          }
+                          break;
+                        }
+                    }
+                    observeCinemaPicker(target, picked, returned, decision);
                   }
                   return;
                 }

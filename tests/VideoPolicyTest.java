@@ -111,9 +111,9 @@ public class VideoPolicyTest {
         arm();call("state",new Class<?>[]{PlaybackState.class},new PlaybackState(2));yes(!VideoIdlePolicy.watching());
         arm();VideoIdlePolicy.scene("other.app",99,true,true);yes(!VideoIdlePolicy.watching());
         arm();VideoIdlePolicy.screen(false);yes(!VideoIdlePolicy.watching());
-        arm();set(VideoIdlePolicy.class,"previous",a);set(VideoIdlePolicy.class,"previousAt",SystemClock.now-1000);
+        arm();set(VideoIdlePolicy.class,"previous",a);set(VideoIdlePolicy.class,"previousAt",SystemClock.now-1000);set(VideoIdlePolicy.class,"previousGeneration",((java.util.concurrent.atomic.AtomicLong)get(VideoIdlePolicy.class,"GENERATION")).get());
         set(VideoIdlePolicy.class,"lastInput",SystemClock.now-2500L);SurfaceSnapshot.dump=fixture.replace("frame=5540","frame=5570").replace("frame=1062","frame=1074");sample();yes(!VideoIdlePolicy.watching());
-        arm();set(VideoIdlePolicy.class,"previous",a);set(VideoIdlePolicy.class,"previousAt",SystemClock.now-1000);
+        arm();set(VideoIdlePolicy.class,"previous",a);set(VideoIdlePolicy.class,"previousAt",SystemClock.now-1000);set(VideoIdlePolicy.class,"previousGeneration",((java.util.concurrent.atomic.AtomicLong)get(VideoIdlePolicy.class,"GENERATION")).get());
         SurfaceSnapshot.dump=fixture.replace("frame=5540","frame=5570");
         SurfaceSnapshot.duringRead=()->{try{XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN));}catch(Exception e){throw new RuntimeException(e);}};
         sample();yes(!VideoIdlePolicy.watching());SurfaceSnapshot.duringRead=null;
@@ -247,6 +247,7 @@ public class VideoPolicyTest {
         yes(window.add(1,12,500)==0);
         yes(window.add(1,24,1026)==0);
         yes(window.add(1,24,974)==24);
+        yes(!window.consistent(24)); // 24.64 individually suggests 25; require old confirmation.
         yes(window.add(1,24,1000)==24);
         yes(window.status(24).contains("samples:3"));
         yes(window.add(1,30,1000)==0&&!window.ready());
@@ -264,6 +265,12 @@ public class VideoPolicyTest {
         yes(window.add(4,23,983)==0);
         yes(window.add(4,23,983)==0); // persistently 23.4 is not assumed to be 24.
         yes(window.add(4,0,1000)==0&&!window.ready());
+        window.reset(5);
+        yes(window.add(5,12,500)==0);
+        yes(window.add(5,24,1000)==0);
+        yes(window.add(5,24,1000)==24 && window.consistent(24));
+        yes(!window.consistent(25));
+        yes(window.add(6,24,1000)==0&&!window.consistent(24));
         yes(VideoMode.matches(120,24) && !VideoMode.matches(60,24));
         yes(VideoMode.matches(60,30) && VideoMode.matches(60,60));
         yes(!VideoMode.matches(120,25) && !VideoMode.matches(144,50));
@@ -279,11 +286,15 @@ public class VideoPolicyTest {
         set(VideoIdlePolicy.class,"targetRate",120);
         policy.mPickRefreshRateData.reqRate=0;
         yes((Integer)XposedBridge.call(candidate,policy,7)==3);
+        yes(Hook.videoCandidateStatus().contains("pickedId:7,returnedId:3,decision:lowered"));
         yes((Integer)XposedBridge.call(candidate,policy,2)==2);
+        yes(Hook.videoCandidateStatus().contains("pickedId:2,returnedId:2,decision:native-at-or-below-ceiling"));
         yes((Integer)XposedBridge.call(candidate,policy,1)==1);
         yes((Integer)XposedBridge.call(candidate,policy,6)==6);
+        yes(Hook.videoCandidateStatus().contains("pickedId:6,returnedId:6,decision:unmapped"));
         policy.mPickRefreshRateData.reqRate=3;
         yes((Integer)XposedBridge.call(candidate,policy,7)==7);
+        yes(Hook.videoCandidateStatus().contains("pickedId:7,returnedId:7,decision:window-request-or-unknown"));
         policy.mPickRefreshRateData.reqRate=-1;
         call("invalidate",new Class<?>[]{String.class},"cinema-test");
         yes(!VideoIdlePolicy.watching());
@@ -349,6 +360,73 @@ public class VideoPolicyTest {
         yes(VideoIdlePolicy.status().contains("cadenceWindow:{samples:3,durationMs:3000,fps:24.0,family:24.0}"));
         XposedBridge.call(input,dispatcher,new MotionEvent(MotionEvent.ACTION_DOWN));
         yes(VideoIdlePolicy.targetRate()==0);
+        // The last confirmed lease survives a later unconfirmed result/scene exit.
+        yes(VideoIdlePolicy.status().contains("lastConfirmed:{sample:"));
+        yes(VideoIdlePolicy.status().substring(VideoIdlePolicy.status().indexOf("lastConfirmed:")).contains("mode:Cinema,ceilingHz:120"));
+        // Clear cadence on a new scene; simulate a strong 24 FPS window using
+        // variable dump duration and precise dump midpoints. No fourth interval.
+        call("invalidate",new Class<?>[]{String.class},"midpoint-reset");
+        io.tasks.clear();main.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        arm();set(VideoIdlePolicy.class,"mode",VideoMode.CINEMA);
+        set(VideoIdlePolicy.class,"active",false);set(VideoIdlePolicy.class,"previous",null);
+        long origin=SystemClock.now;
+        SurfaceSnapshot.duringRead=()->SystemClock.now+=100;
+        SurfaceSnapshot.dump=activityFixture;sample();
+        yes((Long)get(VideoIdlePolicy.class,"previousAt")==origin+50);
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        // Midpoints: +50, +550, +1550, +2550; completed reads at different times.
+        SystemClock.now=origin+400;SurfaceSnapshot.duringRead=()->SystemClock.now+=300;
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5552");sample();
+        yes(VideoIdlePolicy.targetRate()==0);
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        SystemClock.now=origin+1500;SurfaceSnapshot.duringRead=()->SystemClock.now+=100;
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5576");sample();
+        yes(VideoIdlePolicy.targetRate()==0);
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        SystemClock.now=origin+2400;SurfaceSnapshot.duringRead=()->SystemClock.now+=300;
+        SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5600");sample();
+        yes(VideoIdlePolicy.targetRate()==120);
+        yes(VideoIdlePolicy.status().contains("durationMs:2500,fps:24.0,family:24.0"));
+        yes(VideoIdlePolicy.status().contains("lastReadMs:300"));
+        // A generation change between samples invalidates the old endpoints
+        // even when scene/input did not execute a sampler reset.
+        long prevGeneration=(Long)get(VideoIdlePolicy.class,"previousGeneration");
+        call("invalidate",new Class<?>[]{String.class},"generation-gap");
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        SurfaceSnapshot.duringRead=null;
+        SystemClock.now=origin+3500;SurfaceSnapshot.dump=activityFixture.replace("frame=5540","frame=5624");
+        sample();yes(VideoIdlePolicy.targetRate()==0);
+        yes((Long)get(VideoIdlePolicy.class,"previousGeneration")!=prevGeneration);
+        yes(VideoIdlePolicy.status().contains("outcome:first-sample"));
+        // Changed configuration cannot initiate/renew sampling before scene update.
+        set(Config.class,"selectedVideoMode",VideoMode.SYSTEM);
+        int reads=SurfaceSnapshot.reads;sample();yes(SurfaceSnapshot.reads==reads);
+        yes(!VideoIdlePolicy.watching());
+        set(Config.class,"selectedVideoMode",VideoMode.CINEMA);
+        // One slow native read releases the lease and suspends the video
+        // sampler for the current process, including subsequent modes/scenes.
+        arm();set(VideoIdlePolicy.class,"mode",VideoMode.CINEMA);
+        set(VideoIdlePolicy.class,"targetRate",120);
+        io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        SurfaceSnapshot.duringRead=()->SystemClock.now+=900;
+        reads=SurfaceSnapshot.reads;sample();yes(SurfaceSnapshot.reads==reads+1);
+        yes(VideoIdlePolicy.targetRate()==0 && io.tasks.isEmpty());
+        yes(VideoIdlePolicy.status().contains("readSuspended:native-read-slow"));
+        yes(VideoIdlePolicy.status().contains("outcome:native-read-slow"));
+        yes(VideoIdlePolicy.status().substring(VideoIdlePolicy.status().indexOf("lastConfirmed:")).contains("mode:Cinema,ceilingHz:120"));
+        reads=SurfaceSnapshot.reads;sample();yes(SurfaceSnapshot.reads==reads);
+        set(Config.class,"selectedVideoMode",VideoMode.BATTERY);
+        VideoIdlePolicy.scene("com.example.video",43,true,true);
+        io.until(SystemClock.now+10000);yes(SurfaceSnapshot.reads==reads);
+        // Simulate process restart for the independent failed-read case.
+        set(VideoIdlePolicy.class,"readSuspended","none");
+        arm();io.tasks.clear();set(VideoIdlePolicy.class,"pending",false);
+        SurfaceSnapshot.duringRead=()->{throw new IllegalStateException("test native failure");};
+        reads=SurfaceSnapshot.reads;sample();yes(SurfaceSnapshot.reads==reads+1);
+        yes(VideoIdlePolicy.targetRate()==0&&io.tasks.isEmpty());
+        yes(VideoIdlePolicy.status().contains("readSuspended:native-read-failed"));
+        reads=SurfaceSnapshot.reads;sample();yes(SurfaceSnapshot.reads==reads);
+        SurfaceSnapshot.duringRead=null;
         System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate/export assertions");
     }
 }
