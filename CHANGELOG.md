@@ -2,24 +2,18 @@
 
 ## v1.1.1 — Unreleased
 
-### Added
-
-- Include the saved display and AOD configuration in diagnostics exports, without app/package lists in the configuration section.
-
 ### Changed
 
-- Refresh the diagnostics snapshot automatically when exporting; individual component reports retain their original timestamps.
-- Reduce the experimental **Shorten initial AOD** transition timeout to 1200 ms (2200 ms native), making power-button locking into partial, power-saving AOD noticeably faster on the tested firmware.
-- Move the explanation of the temporary native setting override into an Info component under **Two-stage tap wake**.
+- Separate shared display, animation and AOD policies from firmware-specific adapters.
+- Refresh diagnostics exports automatically and include saved configuration and component timestamps.
+- Shorten the experimental initial partial-AOD transition from 2200 to 1200 ms after power-button lock.
 
 ### Fixed
 
-- **Two-stage tap wake** now temporarily disables the conflicting native Double-tap to wake setting on supported firmware. Restore the original setting when the feature or AOD adjustments are disabled, while preserving manual native changes.
-- **Hide AOD wallpaper** now uses solid black/white rendering for translucent wallpaper-through clock colors on supported firmware and clock style, keeping the clock, date and weather readable. Fixed, custom and regular wallpaper-derived colors are left unchanged; native lock-screen colors return when waking or disabling the feature.
-
-### Compatibility
-
-- The AOD changes were device-tested on OnePlus 15 CPH2747, OxygenOS 16.1.0 (16.0.10.601(EX01)). The initial-AOD shortening remains experimental and off by default; automatic screen timeout and full-screen AOD behavior are unchanged.
+- Improve ColorOS 17 refresh-rate handling for apps, stock and third-party launchers, Recents and animations, while preserving native adaptive idle.
+- Resolve an eligible native 90 Hz app ceiling on supported ColorOS 17 firmware when using Follow default or an explicit rate. System retains native policy.
+- Resolve the native Double-tap to wake conflict with Two-stage tap wake and restore the original setting when disabled.
+- Improve clock, date and weather readability with Hide AOD wallpaper by rendering supported translucent clock colors as solid colors; restore native colors on wake.
 
 ## v1.1.0 — 2026-12-31
 

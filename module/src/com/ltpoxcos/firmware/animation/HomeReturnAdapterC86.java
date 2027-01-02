@@ -8,15 +8,15 @@ import com.ltpoxcos.xp.XposedBridge;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-/* JADX INFO: loaded from: classes.dex */
-final class HomeReturn {
+/** Existing C86 launcher workspace request/release adapter. */
+final class HomeReturnAdapterC86 {
     private final Method request;
     private Object workspace;
     private final Object owner = new Object();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable timeout = this::finish;
 
-    private HomeReturn(Method method) {
+    private HomeReturnAdapterC86(Method method) {
         this.request = method;
     }
 
@@ -28,15 +28,15 @@ final class HomeReturn {
             Method declaredMethod2 = cls2.getDeclaredMethod("onPageEndTransition", new Class[0]);
             Method method = cls3.getMethod("setFrameRateNoContext", Object.class, cls, Integer.TYPE, Integer.TYPE, Bundle.class);
             if (method.getReturnType() == Boolean.TYPE && Modifier.isStatic(method.getModifiers())) {
-                HomeReturn homeReturn = new HomeReturn(method);
-                if (XposedBridge.hookMethod(declaredMethod2, new XC_MethodHook() { // from class: com.ltpoxcos.HomeReturn.1
+                HomeReturnAdapterC86 homeReturn = new HomeReturnAdapterC86(method);
+                if (XposedBridge.hookMethod(declaredMethod2, new XC_MethodHook() { // from class: com.ltpoxcos.HomeReturnAdapterC86.1
                     @Override // com.ltpoxcos.xp.XC_MethodHook
                     protected void afterHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) {
                         if (homeReturn.workspace == methodHookParam.thisObject) {
                             homeReturn.finish();
                         }
                     }
-                }) == null || XposedBridge.hookMethod(declaredMethod, new XC_MethodHook() { // from class: com.ltpoxcos.HomeReturn.2
+                }) == null || XposedBridge.hookMethod(declaredMethod, new XC_MethodHook() { // from class: com.ltpoxcos.HomeReturnAdapterC86.2
                     @Override // com.ltpoxcos.xp.XC_MethodHook
                     protected void beforeHookedMethod(XC_MethodHook.MethodHookParam methodHookParam) {
                         homeReturn.begin(methodHookParam.thisObject);
@@ -63,8 +63,8 @@ final class HomeReturn {
     public void begin(Object obj) {
         try {
             if (this.workspace == null && Config.snapshotReady() && Config.on("refresh") && Config.animationEnabled()) {
-                int iLauncherTarget = OpFrameRequest.launcherTarget(20201);
-                if (OpFrameRequest.supportedRate(iLauncherTarget)) {
+                int iLauncherTarget = DynamicFrameAdapterOplus.launcherTarget(20201);
+                if (DynamicFrameAdapterOplus.supportedRate(iLauncherTarget)) {
                     Bundle bundle = new Bundle();
                     bundle.putInt("frtc_specific_framerate", iLauncherTarget);
                     if (Boolean.TRUE.equals(this.request.invoke(null, this.owner, null, 20201, -1, bundle))) {

@@ -19,7 +19,7 @@ public final class UnifiedTest {
             source[9]++;yes(NativeTables.lower(rate,source)==null);
         }
         yes(NativeTables.lower(144,new int[13])==null);yes(NativeTables.lower(60,null)==null);
-        NativeReservePolicy.install(UnifiedTest.class.getClassLoader());
+        ReserveTableAdapterOplus.install(UnifiedTest.class.getClassLoader());
         com.android.server.display.feature.panel.hwdpfeatures.OplusHwDisplayRusAdfr rus=new com.android.server.display.feature.panel.hwdpfeatures.OplusHwDisplayRusAdfr();
         int[] normal=rus.mAdfrXmlConfig.mMinfps60level,reserve=rus.mAdfrXmlConfig.mReserveMinfpslevel1;
         rus.duringSend=()->{yes(rus.mAdfrXmlConfig.mMinfps60level!=normal);yes(rus.mAdfrXmlConfig.mMinfps60level[3]==1);yes(rus.mAdfrXmlConfig.mMinfps90level[5]==1);yes(rus.mAdfrXmlConfig.mMinfps120level[9]==1);};
@@ -34,10 +34,10 @@ public final class UnifiedTest {
         yes(Math.abs(AodValues.scale(.25f,160)-.4f)<.0001f);yes(AodValues.scale(.9f,300)==1f);yes(AodValues.scale(2f,200)==2f);
         yes(AodValues.initial(20,80,160)==80);yes(AodValues.initial(40,80,160)==160);yes(AodValues.initial(-1,80,160)==-1);
         com.oplus.vrr.OPlusExternalRefreshRateManager m=new com.oplus.vrr.OPlusExternalRefreshRateManager();m.mCurrentModeId=144;
-        yes(NativeIdlePolicy.eligible(m,true).equals("unsupported-mode"));Config.flags.put("gate144",true);yes(NativeIdlePolicy.eligible(m,true).equals("unsupported-mode"));
-        m.mKillerPattern.mEnable=true;yes(NativeIdlePolicy.eligible(m,true).equals("active-or-unknown-killer"));m.mKillerPattern.mEnable=false;
-        m.mLockRefreshRate=true;yes(NativeIdlePolicy.eligible(m,true).equals("native-hw-guard"));m.mLockRefreshRate=false;
-        Config.flags.put("low_light",false);yes(NativeIdlePolicy.eligible(m,true).equals("disabled-by-user"));Config.flags.clear();
+        yes(TouchIdleAdapterOplus.eligible(m,true).equals("unsupported-mode"));Config.flags.put("gate144",true);yes(TouchIdleAdapterOplus.eligible(m,true).equals("unsupported-mode"));
+        m.mKillerPattern.mEnable=true;yes(TouchIdleAdapterOplus.eligible(m,true).equals("active-or-unknown-killer"));m.mKillerPattern.mEnable=false;
+        m.mLockRefreshRate=true;yes(TouchIdleAdapterOplus.eligible(m,true).equals("native-hw-guard"));m.mLockRefreshRate=false;
+        Config.flags.put("low_light",false);yes(TouchIdleAdapterOplus.eligible(m,true).equals("disabled-by-user"));Config.flags.clear();
         Method discover=Hook.class.getDeclaredMethod("hasExpectedRateMap",ClassLoader.class);discover.setAccessible(true);yes((Boolean)discover.invoke(null,UnifiedTest.class.getClassLoader()));
         for(int[] pair:new int[][]{{60,2},{90,1},{120,3},{144,4},{165,7}}){Config.hz=pair[0];yes(Hook.highRateId()==pair[1]);}Config.hz=165;
         yes(Hook.rateId(185)==8);

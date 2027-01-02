@@ -35,7 +35,7 @@ public final class LibEntry extends XposedModule {
           new XC_LoadPackage.LoadPackageParam(param.getPackageName(), cl);
       Config.bootstrap(cl);
       if ("com.android.launcher".equals(param.getPackageName()))
-        OpFrameRequest.installCos17Launcher(cl);
+        DynamicFrameAdapterOplus.installCos17Launcher(cl);
       if ("com.android.systemui".equals(param.getPackageName())
           || "com.oplus.aod".equals(param.getPackageName()))
         AodPolicy.install(cl, param.getPackageName());

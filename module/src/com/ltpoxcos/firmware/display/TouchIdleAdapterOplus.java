@@ -8,7 +8,7 @@ import java.util.*;
  * Actual ColorOS17 OTI path. Native content and touch detection decide when hardware idle is
  * entered. No fixed-rate writes, polling, or forced sequence.
  */
-final class NativeIdlePolicy {
+final class TouchIdleAdapterOplus {
   private static final ThreadLocal<ArrayDeque<Object>> SCOPE = new ThreadLocal<>();
   private static final Map<Object, Boolean> MANAGERS =
       Collections.synchronizedMap(new WeakHashMap<>());
