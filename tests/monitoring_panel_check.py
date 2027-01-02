@@ -50,7 +50,6 @@ files = {
             LinearLayout addSettingCard(LinearLayout g){LinearLayout l=new LinearLayout(this);g.addView(l);return l;}
             int dp(int n){return n;}void refreshRateOverlayToggle(LinearLayout g){}void syncRefreshRateOverlayState(){}void bootNotificationToggle(LinearLayout g){startupRows++;}
             Resolver getContentResolver(){return resolver;}void exportDiagnostics(String s){exported=s;}
-            void runOnUiThread(Runnable r){r.run();} boolean isFinishing(){return false;} boolean isDestroyed(){return false;}
             String diagnosticBuildInfo(){return "version=1.1.0,buildCommit=installed";}
             static class Resolver {Bundle data=new Bundle();int reads;Bundle call(Object uri,String method,String arg,Bundle extras){reads++;return data;}}
         }
@@ -80,11 +79,7 @@ files = {
                 snapshots.putString("systemui_status","exactHooks=8/8,failures=0,lastFailure=none,features=brightness-terminal=bound:int+named-float");
                 DiagnosticsPanel panel=new DiagnosticsPanel(ui,null);panel.buildView();
                 check(ui.groups.containsKey("Startup")&&ui.startupRows==1,"Startup toggle appears once");
-                LinearLayout testCard=(LinearLayout)ui.groups.get("Test diagnostics").children.get(0);
-                LinearLayout testActions=(LinearLayout)testCard.children.get(testCard.children.size()-1);
-                TextView capture=(TextView)testActions.children.get(0), captureExport=(TextView)testActions.children.get(1);
-                check(capture.text.equals("Capture")&&capture.enabled&&capture.primary,"test capture explicitly enabled");
-                check(captureExport.text.equals("Export capture")&&!captureExport.enabled,"export disabled until capture");
+                check(!ui.groups.containsKey("Test diagnostics"),"temporary COS17 capture card removed");
 
                 LinearLayout card=card(ui);View heading=card.children.get(0),details=card.children.get(1);
                 check(details.visibility==View.GONE,"Rate Status initially collapsed");
@@ -123,7 +118,7 @@ for name, content in files.items():
     p.write_text(content, encoding="utf-8")
 classes.mkdir(parents=True, exist_ok=True)
 actual = [repo / "module/src/com/ltpoxcos" / name for name in
-          ("panels/DiagnosticsPanel.java", "diagnostics/MonitoringSummary.java", "diagnostics/DiagnosticRate.java", "diagnostics/DiagnosticExportFormat.java", "diagnostics/TestCapture.java", "diagnostics/NativeDisplayEvidence.java", "texts/MonitoringTexts.java")]
+          ("panels/DiagnosticsPanel.java", "diagnostics/MonitoringSummary.java", "diagnostics/DiagnosticRate.java", "diagnostics/DiagnosticExportFormat.java", "texts/MonitoringTexts.java")]
 subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", str(classes),
                 *map(str, src.rglob("*.java")), *map(str, actual)], check=True)
 subprocess.run(["java", "-cp", str(classes), "com.ltpoxcos.Harness"], check=True)

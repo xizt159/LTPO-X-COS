@@ -105,10 +105,6 @@ def main():
         check=True,
     )
     subprocess.run(
-        [sys.executable, str(root / "tests" / "test_capture_check.py"), str(output / "test-capture")],
-        check=True,
-    )
-    subprocess.run(
         [sys.executable, str(root / "tests" / "monitoring_panel_check.py"), str(output / "monitoring-panel")],
         check=True,
     )

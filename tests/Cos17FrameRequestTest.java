@@ -33,15 +33,16 @@ public final class Cos17FrameRequestTest {
   private static Bundle bundle(int rate) {
     Bundle b = new Bundle(); b.putInt(KEY,rate); b.putInt("other",42); return b;
   }
-  private static void call(Object caller, int scene, int velocity, Bundle b) throws Exception {
-    XposedBridge.call(METHOD,nativeApi,caller,null,scene,velocity,b);
+  private static Object call(Object caller, int scene, int velocity, Bundle b) throws Exception {
+    return XposedBridge.call(METHOD,nativeApi,caller,null,scene,velocity,b);
   }
   private static int rate() {
     return nativeApi.lastBundle == null ? 0 : nativeApi.lastBundle.getInt(KEY,0);
   }
   private static void systemCall(Object caller, int requested, int expected, String why) throws Exception {
     Bundle original = bundle(requested);
-    call(caller,20201,-1,original);
+    int before = nativeApi.calls;
+    yes(Boolean.TRUE.equals(call(caller,20201,-1,original)) && nativeApi.calls == before + 1, "one native call; result preserved");
     yes(rate()==expected,why);
     yes(original.getInt(KEY,0)==requested && nativeApi.lastBundle.getInt("other",0)==42,"bundle preserved");
   }
@@ -52,11 +53,11 @@ public final class Cos17FrameRequestTest {
     Build.DISPLAY=mode.equals("oos16")?"CPH2747_16.0.10.601(EX01)":
         mode.equals("unsupported")?"CPH2747_17.0.2.302(EX01)":"CPH2747_17.0.2.301(EX01)";
     ClassLoader cl=Cos17FrameRequestTest.class.getClassLoader();
-    yes(OpFrameRequest.cos17TestBuild("CPH2747","CPH2747_17.0.2.301(EX01)",37),"exact COS17");
-    yes(!OpFrameRequest.cos17TestBuild("CPH2747","CPH2747_17.0.2.301(EX02)",37),"wrong branch");
-    yes(!OpFrameRequest.cos17TestBuild("CPH2745","CPH2747_17.0.2.301(EX01)",37),"wrong model");
-    yes(!OpFrameRequest.cos17TestBuild("CPH2747","CPH2747_17.0.2.301(EX01)",36),"wrong SDK");
-    yes(!OpFrameRequest.cos17TestBuild("CPH2747",null,37),"missing build");
+    yes(OpFrameRequest.cos17SupportedBuild("CPH2747","CPH2747_17.0.2.301(EX01)",37),"exact COS17");
+    yes(!OpFrameRequest.cos17SupportedBuild("CPH2747","CPH2747_17.0.2.301(EX02)",37),"wrong branch");
+    yes(!OpFrameRequest.cos17SupportedBuild("CPH2745","CPH2747_17.0.2.301(EX01)",37),"wrong model");
+    yes(!OpFrameRequest.cos17SupportedBuild("CPH2747","CPH2747_17.0.2.301(EX01)",36),"wrong SDK");
+    yes(!OpFrameRequest.cos17SupportedBuild("CPH2747",null,37),"missing build");
     yes(OpFrameRequest.supported("CPH2745","CPH2745_17.0.2.301",37),"original C86 retained");
     if (mode.equals("cos17-launcher")) {
       OpFrameRequest.installCos17Launcher(cl);
@@ -113,21 +114,19 @@ public final class Cos17FrameRequestTest {
         Config.animationHz=120;systemCall(caller,120,120,"native120");
         Config.animationHz=165;systemCall(caller,90,90,"non-120 native request");
         systemCall(new Object(),120,120,"wrong caller");
-        call(caller,20201,-2,bundle(0));yes(rate()==0&&nativeApi.lastVelocity==-2,"release");
-        yes(OpFrameRequest.status().contains("nativeStarts:5")
-            && OpFrameRequest.status().contains("nativeHighAccepted:1")
-            && OpFrameRequest.status().contains("nativeEnds:1")
-            && OpFrameRequest.status().contains("nativeEndAccepted:1"),"natural starts/releases only; wrong caller ignored");
+        Bundle release = bundle(0);
+        int before = nativeApi.calls;
+        yes(Boolean.TRUE.equals(call(caller,20201,-2,release))
+            && nativeApi.lastBundle == release && nativeApi.lastVelocity == -2
+            && nativeApi.calls == before + 1, "accepted native release untouched");
         nativeApi.accept=false;
-        call(caller,20201,-2,bundle(0));
-        yes(OpFrameRequest.status().contains("nativeEnds:2")
-            && OpFrameRequest.status().contains("nativeEndAccepted:1")
-            && OpFrameRequest.status().contains("nativeLastEnd:rejected@"),"rejected release observed without manufacturing retry");
+        before = nativeApi.calls;
+        yes(Boolean.FALSE.equals(call(caller,20201,-2,release))
+            && nativeApi.lastBundle == release && nativeApi.lastVelocity == -2
+            && nativeApi.calls == before + 1, "rejected native release untouched; no retry");
         nativeApi.accept=true;
         Config.animationHz=165;
         systemCall(caller,120,165,"new accepted high after rejected end");
-        yes(OpFrameRequest.status().contains("nativeHighAccepted:2")
-            && OpFrameRequest.status().contains("nativeLastStart:165/accepted@"),"high native start result");
 
         call(caller,20202,-1,bundle(120));yes(rate()==120,"system unlock untouched");
         put(AnimationPolicy.class,"thermalMax",120f);systemCall(caller,120,120,"thermal vote");
@@ -139,9 +138,6 @@ public final class Cos17FrameRequestTest {
         Config.flags.put("refresh",false);systemCall(caller,120,120,"master off");
       }
     }
-    if (mode.equals("cos17-launcher")) yes(OpFrameRequest.status().contains("nativeStarts:0")
-        && OpFrameRequest.status().contains("nativeEnds:0"),"launcher-only callback never recorded as system");
-    else if (!mode.equals("cos17-system")) yes(!OpFrameRequest.status().contains("nativeStarts:"),"controls unchanged");
     System.out.println("PASS "+checks+" COS17 dynamic-frame assertions ("+mode+")");
   }
 }

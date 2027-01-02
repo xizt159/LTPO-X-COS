@@ -17,7 +17,6 @@ final class DiagnosticsPanel {
   private LinearLayout rateDetails;
   private boolean rateExpanded;
   private boolean rateUnavailable;
-  private TextView testStatus, captureButton, captureExportButton;
   private String[] configurationKeys;
   private String[] configurationValues;
   private final String[] fullReports = new String[REPORT_SOURCES.length];
@@ -103,68 +102,7 @@ final class DiagnosticsPanel {
     CardActionButton.add(ui, actions, MonitoringTexts.EXPORT, true, true,
         v -> exportSnapshots()).setContentDescription(MonitoringTexts.EXPORT_ACCESSIBILITY);
     sections.addView(actions);
-    addTestCaptureCard(colors);
     refresh();
-  }
-
-  private void addTestCaptureCard(UiColors colors) {
-    LinearLayout card = ui.addSettingCard(ui.group(MonitoringTexts.TEST_SECTION));
-    card.addView(ScreenLayout.info(ui, MonitoringTexts.TEST_INFO, muted, accent),
-        new LinearLayout.LayoutParams(-1, -2));
-    testStatus = text("", 13, muted);
-    testStatus.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
-    card.addView(testStatus);
-    ScreenLayout.addDivider(card, colors.divider);
-    LinearLayout actions = new LinearLayout(ui);
-    captureButton = CardActionButton.add(ui, actions, MonitoringTexts.TEST_CAPTURE, true, true,
-        v -> startTestCapture());
-    captureExportButton = CardActionButton.add(ui, actions, MonitoringTexts.TEST_EXPORT, false, false,
-        v -> {
-          TestCapture.State capture = TestCapture.INSTANCE.state();
-          if (capture.available()) ui.exportDiagnostics(capture.report);
-        });
-    card.addView(actions);
-    TestCapture.INSTANCE.observe(testCaptureObserver());
-    updateTestCapture();
-  }
-
-  private void startTestCapture() {
-    if (TestCapture.INSTANCE.state().busy()) return;
-    refresh();
-    String configuration = MonitoringSummary.exportSnapshots(REPORT_SOURCES, fullReports, reportedAt,
-        ui.diagnosticBuildInfo(), configurationKeys, configurationValues);
-    TestCapture.INSTANCE.start(configuration, testCaptureObserver());
-    updateTestCapture();
-  }
-
-  private Runnable testCaptureObserver() {
-    // Keep no Activity or View alive if the tester switches apps or the Activity is recreated.
-    java.lang.ref.WeakReference<DiagnosticsPanel> reference = new java.lang.ref.WeakReference<>(this);
-    return () -> {
-      DiagnosticsPanel panel = reference.get();
-      if (panel != null) panel.ui.runOnUiThread(() -> {
-        if (!panel.ui.isFinishing() && !panel.ui.isDestroyed()) panel.updateTestCapture();
-      });
-    };
-  }
-
-  private void updateTestCapture() {
-    if (testStatus == null) return;
-    TestCapture.State capture = TestCapture.INSTANCE.state();
-    String status;
-    switch (capture.stage) {
-      case ROOT: status = MonitoringTexts.TEST_ROOT; break;
-      case WAITING: status = MonitoringTexts.TEST_WAITING; break;
-      case COLLECTING: status = MonitoringTexts.TEST_COLLECTING; break;
-      case READY: status = MonitoringTexts.TEST_READY; break;
-      case PARTIAL: status = MonitoringTexts.TEST_PARTIAL; break;
-      case FAILED: status = MonitoringTexts.TEST_FAILED; break;
-      default: status = MonitoringTexts.TEST_EMPTY;
-    }
-    testStatus.setText(status + (capture.evidence == null ? ""
-        : "\n\n" + MonitoringTexts.NATIVE_SNAPSHOT_TITLE + "\n" + capture.evidence));
-    CardActionButton.setState(ui, captureButton, !capture.busy(), !capture.available());
-    CardActionButton.setState(ui, captureExportButton, capture.available(), true);
   }
 
   private void exportSnapshots() {
@@ -233,7 +171,6 @@ final class DiagnosticsPanel {
   }
 
   boolean refresh() {
-    updateTestCapture();
     try {
       Bundle snapshots =
           ui.getContentResolver().call(Config.URI, "diagnostics_read", null, null);

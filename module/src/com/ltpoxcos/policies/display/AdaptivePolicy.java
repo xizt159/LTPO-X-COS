@@ -39,11 +39,10 @@ final class AdaptivePolicy {
   private static boolean homeObserversReady, homeDefaultResolved;
   private static volatile String defaultHomePackage = "";
   private static volatile String launcher90VoteOwner = "";
-  private static volatile long launcher90VoteRewrites, app90VoteRewrites;
   private static long lastHomeLookupMs = -1;
   private static final long HOME_LOOKUP_COOLDOWN_MS = 2000;
   private static boolean cos17HomeLookup() {
-    return OpFrameRequest.cos17TestBuild(android.os.Build.MODEL, android.os.Build.DISPLAY,
+    return OpFrameRequest.cos17SupportedBuild(android.os.Build.MODEL, android.os.Build.DISPLAY,
         android.os.Build.VERSION.SDK_INT);
   }
   static boolean cos17App90Target(String owner, int rate) {
@@ -535,10 +534,7 @@ final class AdaptivePolicy {
                       boolean app = cos17App90Target(pkg, limit) && limit == Config.effectiveRate()
                           && highAppRateAllowed(pkg) && pkg.equals(highPickerOwner)
                           && !animationOverrideActive && !isLauncherPackage(pkg);
-                      if ((home || app) && rewritePaired90Votes(copy, limit)) {
-                        if (home) launcher90VoteRewrites++;
-                        else app90VoteRewrites++;
-                      }
+                      if (home || app) rewritePaired90Votes(copy, limit);
                     }
                     int baselineRate = unlock > 0 ? unlock : Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
@@ -1620,9 +1616,6 @@ final class AdaptivePolicy {
         + activeCameraOwners
         + ",launcherLookup="
         + launcherLookupStatus
-        + ",launcher90Vote:" + (!launcher90VoteOwner.isEmpty())
-        + ",launcher90Rewrites:" + launcher90VoteRewrites
-        + ",app90Rewrites:" + app90VoteRewrites
         + ",keyguard="
         + keyguardStatus
         + " refreshCap="
