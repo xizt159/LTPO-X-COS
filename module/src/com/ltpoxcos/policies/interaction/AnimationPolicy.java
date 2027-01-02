@@ -27,6 +27,10 @@ final class AnimationPolicy {
   private static volatile int appTransitionRate, appTransitionPriority;
   private static volatile long recentsOwner, recentsUntil, recentsStarts, recentsEnds, recentsAccepted;
   private static volatile String recentsBinding = "not-attempted";
+  // Reuse the live native thermal80 observation; no service query in the vote hook.
+  static boolean thermalAllowsRate(int rate) {
+    return thermalHook && thermalKnown && thermalMax >= rate;
+  }
   static String recentsStatus() {
     return "binding:" + recentsBinding + ",starts:" + recentsStarts + ",ends:" + recentsEnds
         + ",accepted:" + recentsAccepted
@@ -86,12 +90,16 @@ final class AnimationPolicy {
         && AdaptivePolicy.transitionCapAllowed() && AdaptivePolicy.unlockTarget() == 0
         ? BatteryDisplayPolicy.limit(appTransitionRate) : 0;
   }
-  static int nativeSwitchTarget() {
+  static int nativeSwitchTarget(boolean allowCos17High) {
     if (!Config.snapshotReady() || !Config.animationEnabled()
         || !AdaptivePolicy.transitionCapAllowed() || AdaptivePolicy.unlockTarget() != 0
         || !thermalHook || !thermalKnown || !AdaptivePolicy.coldAndUnrestricted()) return 0;
+    if (allowCos17High && !"none".equals(AdaptivePolicy.recentsBlockReason())) return 0;
     int target = targetRate();
-    return target < 120 && thermalMax >= Math.max(Config.effectiveRate(), target) ? target : 0;
+    // Only the inspected COS17 firmware may promote this existing native120 request.
+    boolean supported = target < 120 || (allowCos17High && target == 165
+        && !BatteryDisplayPolicy.capEnabled() && !Config.fixed());
+    return supported && thermalMax >= Math.max(Config.effectiveRate(), target) ? target : 0;
   }
   private static void clearAppTransition(int priority) {
     if (appTransitionUntil != 0 && appTransitionPriority == priority) {

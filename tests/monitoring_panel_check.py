@@ -79,6 +79,8 @@ files = {
                 snapshots.putString("systemui_status","exactHooks=8/8,failures=0,lastFailure=none,features=brightness-terminal=bound:int+named-float");
                 DiagnosticsPanel panel=new DiagnosticsPanel(ui,null);panel.buildView();
                 check(ui.groups.containsKey("Startup")&&ui.startupRows==1,"Startup toggle appears once");
+                check(!ui.groups.containsKey("Test diagnostics"),"temporary COS17 capture card removed");
+
                 LinearLayout card=card(ui);View heading=card.children.get(0),details=card.children.get(1);
                 check(details.visibility==View.GONE,"Rate Status initially collapsed");
                 check(card.children.get(4).visibility==View.GONE && card.children.get(7).visibility==View.GONE && card.children.get(10).visibility==View.GONE,"reports initially collapsed");

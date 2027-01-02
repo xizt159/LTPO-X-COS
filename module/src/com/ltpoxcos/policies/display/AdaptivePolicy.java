@@ -36,6 +36,48 @@ final class AdaptivePolicy {
   private static volatile Set<String> launcherPackages = Collections.emptySet();
   private static volatile String cameraWatchStatus = "not-started", keyguardStatus = "not-checked";
   private static volatile String launcherLookupStatus = "not-loaded";
+  private static boolean homeObserversReady, homeDefaultResolved;
+  private static volatile String defaultHomePackage = "";
+  private static volatile String launcher90VoteOwner = "";
+  private static long lastHomeLookupMs = -1;
+  private static final long HOME_LOOKUP_COOLDOWN_MS = 2000;
+  private static boolean cos17HomeLookup() {
+    return OpFrameRequest.cos17SupportedBuild(android.os.Build.MODEL, android.os.Build.DISPLAY,
+        android.os.Build.VERSION.SDK_INT);
+  }
+  static boolean cos17App90Target(String owner, int rate) {
+    return cos17HomeLookup() && (rate == 120 || rate == 165)
+        && Hook.mappedRate(rate) && Hook.ordinaryHighRatePackage(owner)
+        && !"com.android.systemui".equals(owner) && !"com.android.settings".equals(owner)
+        && !"com.ltpoxcos".equals(owner) && Config.profile(owner) == null && !Config.fixed();
+  }
+  // Existing focus callbacks run on the adaptive worker, never the WM lock.
+  private static void refreshHomeLookup() {
+    HomeLauncherLookup.Result result = HomeLauncherLookup.read(context);
+    launcherPackages = result.packages;
+    homeDefaultResolved = result.resolved;
+    defaultHomePackage = result.defaultHome;
+    lastHomeLookupMs = SystemClock.elapsedRealtime();
+    launcherLookupStatus = "packages:" + result.packages + "," + result.status
+        + ",observers:" + homeObserversReady;
+  }
+  private static final Runnable homeChanged = () -> {
+    Set<String> before = launcherPackages;
+    String previousDefault = defaultHomePackage;
+    refreshHomeLookup();
+    if (!before.equals(launcherPackages) || !previousDefault.equals(defaultHomePackage)) {
+      AnimationPolicy.refresh();
+      recompute(RecomputeSource.STATE);
+    } else publishRateStatusIfChanged();
+  };
+  private static void maybeRefreshHomeOnFocus() {
+    // Recovery only after a real foreground package change, if the default
+    // remains unresolved or role observation could not bind. No recurring timer.
+    if (!cos17HomeLookup() || (homeDefaultResolved && homeObserversReady)) return;
+    long now = SystemClock.elapsedRealtime();
+    if (lastHomeLookupMs < 0 || now - lastHomeLookupMs >= HOME_LOOKUP_COOLDOWN_MS)
+      refreshHomeLookup();
+  }
   private static AppOpsManager.OnOpActiveChangedListener cameraOpListener;
   private static volatile int cap;
   // Only the adaptive worker writes these two records. Reuse them rather than
@@ -217,7 +259,7 @@ final class AdaptivePolicy {
     int effectiveRate, lockRate, cameraRate, shadeRate, launcherRate, unlock;
     boolean fixed, explicitProfile, batterySaver;
     boolean lockActive, cameraActive, shadeActive, launcherActive, animationOverride;
-    boolean highApp, highSurface;
+    boolean highApp, highSurface, launcher90Vote;
     WakeGate.PanelState panel;
 
     boolean sameAs(PolicyState other) {
@@ -238,7 +280,8 @@ final class AdaptivePolicy {
           && panel == other.panel
           && unlock == other.unlock
           && highApp == other.highApp
-          && highSurface == other.highSurface;
+          && highSurface == other.highSurface
+          && launcher90Vote == other.launcher90Vote;
     }
   }
 
@@ -476,6 +519,23 @@ final class AdaptivePolicy {
                       if (physicalUserPriority >= 0 && physicalUserPriority < baselinePriority)
                         copy.remove(physicalUserPriority);
                     }
+                    // Test5 verified the exact 0..90/base90 pair for HOME;
+                    // the earlier Docs capture contains the same native pair.
+                    // Do not change the picker ID independently of the paired votes.
+                    if (cos17HomeLookup() && unlock == 0 && transition == 0
+                        && (limit == 120 || limit == 165) && interactive && sceneFull
+                        && panelState == WakeGate.PanelState.ON && Config.foregroundOwner(pkg)
+                        && !Config.fixed() && !activeRequest() && !rawIme
+                        && !recentsProtectedSurface && !BatteryDisplayPolicy.capEnabled()
+                        && !VideoIdlePolicy.playingVideo() && AnimationPolicy.thermalAllowsRate(limit)) {
+                      boolean home = !launcher90VoteOwner.isEmpty() && launcher90VoteOwner.equals(pkg)
+                          && defaultHomePackage.equals(pkg) && Config.launcherRate() == limit
+                          && Config.profile(pkg) == null && (limit == 120 || Hook.mappedRate(limit));
+                      boolean app = cos17App90Target(pkg, limit) && limit == Config.effectiveRate()
+                          && highAppRateAllowed(pkg) && pkg.equals(highPickerOwner)
+                          && !animationOverrideActive && !isLauncherPackage(pkg);
+                      if (home || app) rewritePaired90Votes(copy, limit);
+                    }
                     int baselineRate = unlock > 0 ? unlock : Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
                     if ((unlock > 0 || Config.fixed() && transition == 0)
@@ -676,7 +736,10 @@ final class AdaptivePolicy {
     Config.initForSystemServer(context);
     AnimationPolicy.registerShellRecents(context, worker);
     watchCameraActivity(context);
-    loadLauncherPackages(context);
+    if (cos17HomeLookup()) {
+      homeObserversReady = HomeLauncherLookup.listen(context, worker, homeChanged);
+      refreshHomeLookup();
+    } else loadLauncherPackages(context);
     registerDisplayListener(context);
     Idle144Policy.start(worker, () -> recompute(RecomputeSource.IDLE_144));
     VideoIdlePolicy.start(context, worker, () -> recompute(RecomputeSource.VIDEO));
@@ -821,7 +884,10 @@ final class AdaptivePolicy {
       return;
     }
     nativeShade = s.shade;
-    if (!Objects.equals(pkg, s.pkg)) AnimationPolicy.refresh();
+    if (!Objects.equals(pkg, s.pkg)) {
+      maybeRefreshHomeOnFocus();
+      AnimationPolicy.refresh();
+    }
     rawIme = Config.refresh("ime") && s.ime;
     imeBounds = rawIme ? s.imeBounds : null;
     if (rawIme) lastImeBoundsStatus = imeBounds == null ? "unavailable" : "available";
@@ -864,6 +930,38 @@ final class AdaptivePolicy {
     imeTimerRuns++;
     ime = Config.refresh("ime") && IME.value(SystemClock.elapsedRealtime());
     recompute(RecomputeSource.IME_SETTLE);
+  }
+
+  private static boolean rewritePaired90Votes(SparseArray<Object> copy, int target) {
+    if (appRenderPriority < 0 || appBasePriority < 0 || appRenderPriority == appBasePriority
+        || appRenderPriority >= baselinePriority || appBasePriority >= baselinePriority) return false;
+    Object render = copy.get(appRenderPriority), base = copy.get(appBasePriority);
+    if (render == null || base == null
+        || !render.getClass().getSimpleName().equals("RenderVote")
+        || !base.getClass().getSimpleName().equals("BaseModeRefreshRateVote")) return false;
+    Object range = field(render, "mRefreshRateVote");
+    if (range == null) range = render;
+    Object min = field(range, "mMinRefreshRate"), max = field(range, "mMaxRefreshRate");
+    Object rate = field(base, "mAppRequestBaseModeRefreshRate");
+    if (!(min instanceof Number) || !(max instanceof Number) || !(rate instanceof Number)
+        || ((Number) min).floatValue() != 0f
+        || !near90(((Number) max).floatValue()) || !near90(((Number) rate).floatValue())) return false;
+    try {
+      Constructor<?> ctor = base.getClass().getDeclaredConstructor(float.class);
+      ctor.setAccessible(true);
+      // Construct both before making either change; unknown native shape fails closed.
+      Object newBase = ctor.newInstance((float) target);
+      Object newRender = renderVote.invoke(null, 0f, (float) target);
+      if (newBase == null || newRender == null) return false;
+      copy.put(appBasePriority, newBase);
+      copy.put(appRenderPriority, newRender);
+      return true;
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+    return false;
+  }
+
+  private static boolean near90(float rate) {
+    return Math.abs(rate - 90f) < 0.1f;
   }
 
   private static void addCeiling(SparseArray<Object> copy, int slot, float physical, float render)
@@ -1048,7 +1146,7 @@ final class AdaptivePolicy {
         && Hook.ordinaryHighRatePackage(pkg)
         && (appProfile == null || appProfile.explicit())
         && !specialRateActive && !activeRequest() && !animationOverrideActive
-        && unlock == 0 && (next > 120 || (next > 60 && Config.explicitProfile()))
+        && unlock == 0 && (next > 120 || (next > 60 && Config.explicitProfile()) || cos17App90Target(pkg, next))
         && coldAndUnrestricted();
     if (!highEligible || !pkg.equals(highAppOwner)) highPickerOwner = "";
     highAppOwner = highEligible ? pkg : "";
@@ -1060,6 +1158,15 @@ final class AdaptivePolicy {
         && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted();
     policy.highApp = highEligible;
     policy.highSurface = highSurfaceEligible;
+    boolean launcher90Vote = cos17HomeLookup() && launcherActive
+        && (launcherRate == 120 || (launcherRate == 165 && Hook.mappedRate(165)))
+        && next == launcherRate && interactive && panelState == WakeGate.PanelState.ON && sceneFull
+        && !recentsProtectedSurface && !pkg.isEmpty() && pkg.equals(defaultHomePackage)
+        && !"com.android.launcher".equals(pkg) && Config.foregroundOwner(pkg)
+        && appProfile == null && !activeRequest() && !rawIme && !VideoIdlePolicy.playingVideo()
+        && !BatteryDisplayPolicy.capEnabled() && coldAndUnrestricted();
+    launcher90VoteOwner = launcher90Vote ? pkg : "";
+    policy.launcher90Vote = launcher90Vote;
     boolean vendorRateActive =
         unlock == 0 && appProfile != null
             && appProfile.fixed()
