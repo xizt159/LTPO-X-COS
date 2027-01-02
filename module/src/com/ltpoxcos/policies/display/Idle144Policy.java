@@ -83,9 +83,13 @@ final class Idle144Policy {
       if (allow) ensureSample();
       return;
     }
+    boolean wasEnabled = enabled;
     pkg = name;
     pid = process;
     enabled = allow;
+    // Inactive owner changes cannot create or release 144 Hz evidence.
+    // The enabled -> disabled edge still queues the full cancellation.
+    if (!wasEnabled && !allow) return;
     GEN.incrementAndGet();
     if (idle) {
       idle = false;

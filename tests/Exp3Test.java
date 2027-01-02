@@ -30,6 +30,20 @@ public final class Exp3Test {
   com.android.systemui.scrim.ScrimView front=new com.android.systemui.scrim.ScrimView();front.id=2;call(front,"setViewAlpha",new Class<?>[]{float.class},.3f);yes(front.alpha==.3f);android.graphics.Canvas frontCanvas=new android.graphics.Canvas();call(front,"onDraw",new Class<?>[]{android.graphics.Canvas.class},frontCanvas);yes(front.draws==1&&frontCanvas.color==0);
   PowerManager.interactive=true;Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);yes(behind.alpha==.1f&&behind.tint==123);android.graphics.Canvas awakeCanvas=new android.graphics.Canvas();call(behind,"onDraw",new Class<?>[]{android.graphics.Canvas.class},awakeCanvas);yes(behind.draws==1&&awakeCanvas.color==0);
   PowerManager.interactive=false;Config.flags.put("hide_wallpaper",false);Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);call(behind,"setViewAlpha",new Class<?>[]{float.class},.2f);yes(behind.alpha==.2f);
+  // Inactive refresh must not dirty an unmodified native view.
+  int redrawn=behind.invalidations;
+  Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);
+  yes(behind.invalidations==redrawn);
+  // A draw-only override (no native alpha/tint setter called) still needs a redraw on restore.
+  com.android.systemui.scrim.ScrimView drawOnly=new com.android.systemui.scrim.ScrimView();
+  Config.flags.put("hide_wallpaper",true);
+  call(drawOnly,"onDraw",new Class<?>[]{android.graphics.Canvas.class},new android.graphics.Canvas());
+  int drawn=drawOnly.invalidations;
+  Config.flags.put("hide_wallpaper",false);
+  Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);
+  yes(drawOnly.invalidations==drawn+1);
+  Config.fire();main(AodBackdropPolicy.class).until(SystemClock.now);
+  yes(drawOnly.invalidations==drawn+1);
   PanoramicStatusPolicy.install(Exp3Test.class.getClassLoader());yes(AodPolicy.featureBindingStatus().contains("panoramic-status=bound:1/1"));com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl bar=new com.oplus.systemui.statusbar.phone.KeyguardStatusBarViewExImpl();yes(!(Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));yes(bar.calls==0);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},false));yes(bar.calls==1);Config.flags.put("panoramic",false);yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));Config.flags.put("panoramic",true);com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.panoramic=false;yes((Boolean)call(bar,"hookDozingState",new Class<?>[]{boolean.class},true));com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.panoramic=true;
   AodTapSequence.clear();AodPolicy.install(Exp3Test.class.getClassLoader(),"com.android.systemui");yes(AodPolicy.featureBindingStatus().contains("tap-callback=bound:"));yes(AodPolicy.featureBindingStatus().contains("tap-double-click=bound:1/1"));Config.flags.put("block_tap",true);PowerManager.interactive=false;PowerManager.wakes=0;com.oplus.systemui.aod.aodclock.constant.AodData.INSTANCE.mAodIsInShow=false;
   yes(!AodPolicy.featureBindingStatus().contains("tap-native-double-observer"));

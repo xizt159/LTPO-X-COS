@@ -32,6 +32,16 @@ public class Exp2Test {
   Idle144Policy.scene("test.app",42,true,false);
   io.until(SystemClock.now);
   yes(io.tasks.isEmpty());yes(Idle144Policy.status().contains("nextSampleDelayMs:0"));
+  // Inactive scenes can change owner repeatedly without scheduling evidence work.
+  long disabledSamples=(Long)get(Idle144Policy.class,"samples");
+  for(int n=0;n<100;n++) Idle144Policy.scene("inactive."+n,n+100,true,false);
+  yes(io.tasks.isEmpty());yes((Long)get(Idle144Policy.class,"samples")==disabledSamples);
+  yes(get(Idle144Policy.class,"pkg").equals("inactive.99"));
+  Idle144Policy.scene("test.app",42,true,true);
+  yes(!io.tasks.isEmpty()); // activation still schedules fresh evidence
+  Idle144Policy.scene("test.app",42,true,false);
+  io.until(SystemClock.now);
+  yes(io.tasks.isEmpty());yes(!Idle144Policy.active());
   Config.hz=165;Config.flags.clear();
   yes(!ScopeRestart.COMMAND.contains("system_server"));yes(ScopeRestart.COMMAND.contains("com.android.systemui"));
   System.out.println("PASS "+checks+" exp2 ambient/144-transition/wallpaper/double-tap assertions");

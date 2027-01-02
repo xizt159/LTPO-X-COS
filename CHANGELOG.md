@@ -5,6 +5,7 @@
 ### Changed
 
 - Separate shared display, animation and AOD policies from firmware-specific adapters.
+- Reduce unnecessary video/144 Hz evidence work and inactive AOD redraws.
 - Refresh diagnostics exports automatically and include saved configuration and component timestamps.
 - Shorten the experimental initial partial-AOD transition from 2200 to 1200 ms after power-button lock.
 
