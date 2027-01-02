@@ -207,10 +207,14 @@ final class VideoIdlePolicy {
   static void scene(String next, int process, boolean fullscreen, boolean on) {
     on = on && Config.refresh("video");
     if (Objects.equals(pkg, next) && pid == process && full == fullscreen && enabled == on) return;
+    boolean wasEnabled = enabled;
     pkg = next;
     pid = process;
     full = fullscreen;
     enabled = on;
+    // Remember the latest owner even when disabled; do not schedule evidence
+    // work for every background focus change while the policy is inactive.
+    if (!wasEnabled && !on) return;
     invalidate("scene-change");
     Handler h = io;
     if (h != null)
@@ -226,16 +230,42 @@ final class VideoIdlePolicy {
 
   static void screen(boolean on) {
     if (!on) {
+      boolean wasEnabled = enabled;
       enabled = false;
       held = false;
       invalidate("screen-off");
       Handler h = io;
-      if (h != null && pending)
-        h.post(() -> { if (!eligible()) cancelSample(); });
+      if (h != null && wasEnabled)
+        h.post(() -> {
+          // A fast wake/re-enable may already have selected a new owner.
+          if (!enabled) select();
+        });
     }
   }
 
+  // Called on the evidence worker. Keep the active-session list observer
+  // registered, but release per-session playback callbacks while disabled.
+  private static void detachSelected() {
+    MediaController previousOwner = selected;
+    MediaController.Callback previousCallback = callback;
+    selected = null;
+    callback = null;
+    if (previousOwner != null && previousCallback != null)
+      try {
+        previousOwner.unregisterCallback(previousCallback);
+      } catch (Throwable ignored) {
+      }
+  }
+
   private static void select() {
+    if (!enabled) {
+      detachSelected();
+      previous = null;
+      missingEvidence = 0;
+      playing = false;
+      cancelSample();
+      return;
+    }
     MediaController candidate = null;
     int count = 0;
     for (MediaController c : controllers)
@@ -250,11 +280,7 @@ final class VideoIdlePolicy {
       state(selected.getPlaybackState());
       return;
     }
-    if (selected != null && callback != null)
-      try {
-        selected.unregisterCallback(callback);
-      } catch (Throwable ignored) {
-      }
+    detachSelected();
     selected = candidate;
     previous = null;
     playing = false;
@@ -269,13 +295,14 @@ final class VideoIdlePolicy {
         new MediaController.Callback() {
           @Override
           public void onPlaybackStateChanged(PlaybackState s) {
-            if (selected == owner) state(s);
+            if (enabled && selected == owner && callback == this) state(s);
           }
 
           @Override
           public void onSessionDestroyed() {
-            if (selected == owner) {
+            if (enabled && selected == owner && callback == this) {
               selected = null;
+              callback = null;
               playing = false;
               invalidate("session-destroyed");
               if (!eligible()) cancelSample();

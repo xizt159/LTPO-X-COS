@@ -194,6 +194,48 @@ public class VideoPolicyTest {
         VideoIdlePolicy.screen(false);io.until(SystemClock.now);
         yes(io.tasks.values().stream().noneMatch(list->list.contains(sampleTask)));
         yes(get(VideoIdlePolicy.class,"leaseExpiry")==null && !VideoIdlePolicy.watching());
+        // Dormant foreground churn never posts evidence work. Retain the latest owner.
+        io.tasks.clear();main.tasks.clear();
+        for(int n=0;n<100;n++) VideoIdlePolicy.scene("inactive."+n,n+100,true,false);
+        yes(io.tasks.isEmpty());yes(get(VideoIdlePolicy.class,"pkg").equals("inactive.99"));
+
+        // Exercise real callback registration/unregistration with a controlled media owner.
+        class Controller extends MediaController {
+            int registrations, releases, reads;
+            Callback current;
+            int playback=3;
+            @Override public PlaybackState getPlaybackState(){reads++;return new PlaybackState(playback);}
+            @Override public void registerCallback(Callback c,Handler h){registrations++;current=c;}
+            @Override public void unregisterCallback(Callback c){yes(c==current);releases++;current=null;}
+        }
+        Controller session=new Controller();
+        set(VideoIdlePolicy.class,"controllers",java.util.Collections.singletonList(session));
+        call("select",new Class<?>[0]);yes(session.reads==0&&session.registrations==0);
+        VideoIdlePolicy.scene("com.google.android.youtube",42,true,true);
+        io.until(SystemClock.now);
+        yes(session.registrations==1&&session.reads==1&&VideoIdlePolicy.playingVideo());
+        MediaController.Callback stale=session.current;
+        VideoIdlePolicy.screen(false);io.until(SystemClock.now);
+        yes(session.releases==1&&session.current==null&&!VideoIdlePolicy.playingVideo());
+        yes(io.tasks.isEmpty());
+        stale.onPlaybackStateChanged(new PlaybackState(3));
+        call("select",new Class<?>[0]); // active-session list refresh while disabled
+        yes(session.reads==1&&session.registrations==1&&io.tasks.isEmpty());
+        VideoIdlePolicy.scene("com.google.android.youtube",42,true,true);
+        io.until(SystemClock.now);
+        yes(session.registrations==2&&session.reads==2&&VideoIdlePolicy.playingVideo());
+        stale.onPlaybackStateChanged(new PlaybackState(2));
+        stale.onSessionDestroyed();yes(VideoIdlePolicy.playingVideo()&&session.current!=null);
+        // Screen off then wake before queued cancellation cannot detach the new scene.
+        VideoIdlePolicy.screen(false);
+        VideoIdlePolicy.scene("com.google.android.youtube",42,true,true);
+        io.until(SystemClock.now);yes(session.releases==1&&VideoIdlePolicy.playingVideo());
+        // Feature disable uses the same restoration path as screen-off.
+        Config.flags.put("video",false);
+        VideoIdlePolicy.scene("com.google.android.youtube",42,true,true);
+        io.until(SystemClock.now);
+        yes(session.releases==2&&session.current==null&&io.tasks.isEmpty());
+        Config.flags.remove("video");
         System.out.println("PASS "+checks+" real-fixture/playback/input/lease/race/vendor-candidate assertions");
     }
 }

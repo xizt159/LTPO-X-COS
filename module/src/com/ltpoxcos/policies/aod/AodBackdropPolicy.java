@@ -23,6 +23,7 @@ final class AodBackdropPolicy {
     volatile float alpha;
     volatile int tint;
     volatile boolean overridden;
+    volatile boolean drawOverridden;
   }
 
   static boolean black(boolean feature, boolean interactive, String role) {
@@ -75,6 +76,7 @@ final class AodBackdropPolicy {
               State s = track(view);
               if (s != null && enabled(view)) {
                 ((Canvas) p.args[0]).drawColor(Color.BLACK);
+                s.drawOverridden = true;
                 p.setResult(null);
               }
             }
@@ -149,6 +151,9 @@ final class AodBackdropPolicy {
         View v = (View) e.getKey();
         State s = e.getValue();
         boolean hide = enabled(v);
+        // No module-owned backdrop state or pixels to restore. Leave native
+        // invalidation alone when the feature is inactive.
+        if (!hide && !s.overridden && !s.drawOverridden) continue;
         INTERNAL.set(true);
         if (hide || s.overridden) {
           XposedHelpers.callMethod(v, "setTint", hide ? Color.BLACK : s.tint);
@@ -156,6 +161,7 @@ final class AodBackdropPolicy {
           s.overridden = hide;
         }
         v.invalidate();
+        if (!hide) s.drawOverridden = false;
       } catch (Throwable ignored) {
       } finally {
         INTERNAL.remove();
