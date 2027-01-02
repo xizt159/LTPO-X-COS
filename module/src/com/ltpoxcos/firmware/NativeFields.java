@@ -19,4 +19,21 @@ final class NativeFields {
       }
     return null;
   }
+  /** Legacy Hook lookup: keep looking in superclasses even after access errors. */
+  static Object fieldContinuing(Object obj, String name) {
+    if (obj == null) {
+      return null;
+    }
+    Class<?> c = obj.getClass();
+    while (c != null) {
+      try {
+        Field f = c.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(obj);
+      } catch (Throwable ignored) {
+        c = c.getSuperclass();
+      }
+    }
+    return null;
+  }
 }

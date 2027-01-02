@@ -730,8 +730,8 @@ final class AdaptivePolicy {
                 () -> {
                   RefreshModePolicy.sync(context, Config.on("refresh"));
                   Hook.configurationChanged();
-                  NativeIdlePolicy.refresh();
-                  NativeReservePolicy.refresh();
+                  TouchIdleAdapterOplus.refresh();
+                  ReserveTableAdapterOplus.refresh();
                   AnimationPolicy.refresh();
                   cap = -1;
                   recompute(RecomputeSource.CONFIG);
@@ -1061,8 +1061,8 @@ final class AdaptivePolicy {
     boolean held = holdFixedRate();
     if (held != nativeFixedHeld) {
       nativeFixedHeld = held;
-      NativeIdlePolicy.refresh();
-      NativeReservePolicy.refresh();
+      TouchIdleAdapterOplus.refresh();
+      ReserveTableAdapterOplus.refresh();
     }
     AppProfiles.Rule appProfile = Config.profile(pkg);
     boolean highEligible = ready && Config.snapshotReady() && Config.on("refresh")
@@ -1549,7 +1549,7 @@ final class AdaptivePolicy {
         + " nativeAppRate="
         + VendorAppRatePolicy.status()
         + " reserve="
-        + NativeReservePolicy.status()
+        + ReserveTableAdapterOplus.status()
         + " lowIdle="
         + Hook.lowBrightnessStatus()
         + " reason="

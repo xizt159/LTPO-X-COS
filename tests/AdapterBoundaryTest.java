@@ -79,7 +79,7 @@ public final class AdapterBoundaryTest {
     Context c = new Context();
     AodData d = AodData.INSTANCE;
     AodOptionsManager opts = d.mAodOptionsMgr;
-    yes(AodAccess.data(c)==d,"native data");
+    yes(AodStateAdapterOplus.data(c)==d,"native data");
     for (boolean active : new boolean[]{false,true}) {
       d.mAodIsInShow=active; d.panoramic=active;
       PowerManager.interactive=!active;
@@ -102,7 +102,7 @@ public final class AdapterBoundaryTest {
     d.mAodOptionsMgr=null;
     yes("no-options".equals(AodAccess.partialPowerSaving(c)),"missing options");
     d.mAodOptionsMgr=opts;
-    yes(AodAccess.data(null)==null,"no native context");
+    yes(AodStateAdapterOplus.data(null)==null,"no native context");
     yes(AodAccess.showing(null)==-1 && !AodAccess.panoramic(null),"unknown state");
     yes(!AodAccess.asleep(null) && !AodAccess.pocketClear(null),"unknown safety state");
     yes("no-data".equals(AodAccess.partialPowerSaving(null)),"no mode data");

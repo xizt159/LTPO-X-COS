@@ -23,10 +23,6 @@ final class AodAccess {
     return AodStateAdapterOplus.context(owner);
   }
 
-  static Object data(Context c) {
-    return AodStateAdapterOplus.data(c);
-  }
-
   static boolean panoramic(Context c) {
     return AodStateAdapterOplus.panoramic(c);
   }
@@ -51,7 +47,4 @@ final class AodAccess {
     return AodStateAdapterOplus.field(owner, name, type);
   }
 
-  static boolean predicate(Object owner, String name) throws Exception {
-    return AodStateAdapterOplus.predicate(owner, name);
-  }
 }

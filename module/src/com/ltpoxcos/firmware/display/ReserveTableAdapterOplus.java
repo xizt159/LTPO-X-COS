@@ -8,7 +8,7 @@ import java.util.ArrayDeque;
  * Lower the verified165 reserve floor during the native serialization only. This does not create
  * panel timings, DSI commands, a55Hz cap, or an idle sequence.
  */
-final class NativeReservePolicy {
+final class ReserveTableAdapterOplus {
   private static final ThreadLocal<ArrayDeque<Frame>> STACK = new ThreadLocal<>();
   private static volatile boolean installed;
   private static volatile Object lastOwner;
