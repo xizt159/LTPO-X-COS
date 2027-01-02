@@ -1,18 +1,16 @@
 # LTPO-X (COS)
 
-Adaptive refresh-rate and Always-On Display (AOD) controls designed specifically for OnePlus and OPPO devices running OxygenOS 16 or ColorOS 16/17. LTPO-X combines smooth interaction with native LTPO downshifting to balance responsiveness and battery efficiency.
+Adaptive refresh-rate and Always-On Display (AOD) controls for OnePlus and OPPO devices, balancing smooth interaction with native LTPO idle behavior.
 
-**Version:** `1.1.0` · **Package:** `com.ltpoxcos`
+**Latest release:** `1.1.0` · **Package:** `com.ltpoxcos`
 
 [Download latest release](https://github.com/xizt159/LTPO-X-COS/releases/latest) · [Releases](https://github.com/xizt159/LTPO-X-COS/releases) · [Changelog](CHANGELOG.md)
 
 ## Compatibility
 
-- Rooted OnePlus or OPPO device with an Xposed-compatible runtime supporting libxposed API 102. Magisk or KernelSU alone is not sufficient.
-- **Target firmware:** OxygenOS 16 and ColorOS 16/17.
-- **Tested:** OnePlus 15 CPH2747 on OxygenOS 16.1.0, firmware `CPH2747_16.0.10.601(EX01)`. ColorOS 17 on CPH2745 is the original reference platform; full v1.1.0 regression testing on other firmware is pending.
-- Feature availability depends on the native display and AOD implementation. Other devices are not verified; experimental adapters may remain inactive on unsupported firmware.
-- LTPO-X does not modify the kernel or install new panel timings.
+- **Firmware:** OxygenOS 16 and ColorOS 16/17. Device validation is ongoing; feature availability varies by firmware and panel.
+- **Requirements:** Root and an Xposed-compatible runtime supporting libxposed API 102. Magisk or KernelSU alone is not sufficient.
+- Uses native display capabilities without kernel modifications or new panel timings.
 
 ## Features
 
@@ -37,10 +35,10 @@ Enable per-app policies in LTPO-X, then open **Settings → Display & brightness
 | Policy                       | Behavior                                                       |
 | ---------------------------- | -------------------------------------------------------------- |
 | Follow default (x Hz)        | Follows the configured default maximum dynamically.            |
-| System                       | Preserves native app policy.                                   |
+| System                       | Preserves native app policy (including native ceilings).       |
 | 60 / 90 / 120 / 144 / 165 Hz | Sets an adaptive ceiling while retaining native idle behavior. |
 
-The three-dot menu applies policies to all listed apps. Legacy fixed selections migrate to adaptive ceilings. The Settings Xposed scope is required.
+Requires the Settings Xposed scope. The three-dot menu applies policies to all listed apps; legacy fixed selections migrate to adaptive ceilings. For apps natively capped at 90 Hz, select **Follow default** or an explicit supported rate instead of **System**.
 
 ### Profiles
 
@@ -51,21 +49,21 @@ The three-dot menu applies policies to all listed apps. Legacy fixed selections 
 | Performance |          165 Hz |         165 Hz |       165 Hz |
 | Custom      |    User-defined |   User-defined | User-defined |
 
-Presets retain adaptive idle and preserve settings outside their display configuration. **Save as Custom** stores a restorable configuration, including AOD and the display master switch. **Unsaved changes** shows relevant differences from the selected profile; inactive AOD brightness values remain remembered. The per-app list, Android refresh-rate overlay and boot notification are managed separately.
+Presets retain adaptive idle. **Save as Custom** stores display and AOD settings; **Unsaved changes** shows differences from the selected profile. Per-app policies, the refresh-rate overlay and boot notification are managed separately.
 
 ### Always-On Display (AOD)
 
 AOD has an independent master switch.
 
-| Feature                                             | Behavior                                                                                                                                                                            |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hide AOD wallpaper                                  | Uses a black backdrop in full-screen AOD; the lock-screen wallpaper returns on wake. Wallpaper-derived clock colors may remain.                                                     |
-| Brightness mode                                     | Choose **System default**, **Adaptive** or **Fixed**.                                                                                                                               |
-| Two-stage tap wake                                  | Double-tap to reveal AOD, then tap once to open the lock screen. Disable the native **Double-tap to wake** setting for this feature.                                                |
-| Prevent hiding in darkness / Block lift-to-show AOD | Optional controls for native AOD hiding and motion-based reveals.                                                                                                                   |
-| Experimental: Partial AOD brightness                | Selects between existing native dark/light levels on supported firmware; not continuous brightness control.                                                                         |
-| Experimental: Shorten initial AOD                   | Reduces the initial transition delay after power-button lock in partial, power-saving AOD on supported firmware. Does not skip the initial phase or shorten the normal AOD timeout. |
-| Experimental: Full-screen / All-day AOD support     | Requests native capability support; select the actual style or schedule in system settings. May have no visible effect if already supported.                                        |
+| Feature                                             | Behavior                                                                                                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hide AOD wallpaper                                  | Uses a black backdrop in full-screen AOD; supported translucent clock colors use solid rendering. Native wallpaper and colors return on wake.                             |
+| Brightness mode                                     | Choose **System default**, **Adaptive** or **Fixed**.                                                                                                                     |
+| Two-stage tap wake                                  | Double-tap to reveal AOD, then tap once to open the lock screen. Temporarily overrides native **Double-tap to wake** on supported firmware and restores it when disabled. |
+| Prevent hiding in darkness / Block lift-to-show AOD | Optional controls for native AOD hiding and motion-based reveals.                                                                                                         |
+| Experimental: Partial AOD brightness                | Selects between existing native dark/light levels on supported firmware; not continuous brightness control.                                                               |
+| Experimental: Shorten initial AOD                   | Reduces the initial partial-AOD transition to 1200 ms (native: 2200 ms) after power-button lock. Does not shorten the normal AOD timeout.                                 |
+| Experimental: Full-screen / All-day AOD support     | Requests native capability support; select the actual style or schedule in system settings. May have no visible effect if already supported.                              |
 
 **Brightness modes**
 
@@ -73,15 +71,15 @@ AOD has an independent master switch.
 - **Adaptive:** Running brightness multiplier (25–300%, 100% = unchanged), plus optional dark/bright initial brightness overrides with an Auto position.
 - **Fixed:** One fixed level overrides initial and running brightness. Absolute brightness sliders use 10–300% in 10% steps (100% = native level 80, not measured luminance). Previously saved valid off-grid values are retained.
 
-Full-screen brightness control is verified on the tested device. Partial AOD brightness is experimental: supported hardware uses two native levels, and Fixed partial-AOD behavior needs further validation. Use the system AOD settings for native battery percentage and clock/widget colors.
+Partial AOD brightness uses two native levels; Fixed partial-AOD behavior remains unverified. Use system AOD settings for battery percentage and clock/widget colors.
 
 ### Monitoring
 
-- **Show refresh rate:** Toggle Android’s refresh-rate overlay (root required); a small loading indicator is shown until the current system state is available.
-- **Startup → Boot notification:** Optional, off by default and independent of profiles. Allow notifications before rebooting; a quiet, dismissible message appears after confirmed settings loading, at most once per boot. Tap it to open Monitoring. If notification permission or the startup channel is disabled, the toggle turns off when the app returns to the foreground. Allow notifications in Android settings and explicitly enable the feature again.
-- **Diagnostics:** View rate limits, active policies, hook status and loaded build identity without root. **Refresh** reloads stored reports; **Export** saves a complete timestamped TXT file. No extra panel polling is started by Refresh.
+- **Show refresh rate:** Android’s refresh-rate overlay (root required).
+- **Boot notification:** Optional notification once per boot after settings load; requires notification permission and is independent of profiles.
+- **Diagnostics:** View rate limits, policies, hooks and loaded build identity. Refresh or export timestamped TXT reports with saved configuration; no extra panel polling.
 
-The interface supports Material You colors on Android 12 and newer, consistent feature rows and a short per-switch cooldown to prevent accidental repeated changes. Badges identify features needing direct root access, Accessibility or notification permission, and experimental features.
+The interface supports Material You and marks features requiring permissions or experimental support.
 
 ## Installation
 
@@ -98,22 +96,20 @@ The interface supports Material You colors on Android 12 and newer, consistent f
 
 Notification shade detection is native on compatible firmware. If unavailable, enable **LTPO-X - Notification shade** in Android Accessibility settings as an optional fallback. It uses window metadata, not notification contents.
 
-**Restart scopes** requires root and does not restart `system_server`; it is not a substitute for rebooting after an APK update. Root is also required for the Android refresh-rate overlay control and for opening the dedicated native refresh-rate and Supported apps screens directly. If direct opening fails, LTPO-X falls back to general Display settings.
+**Restart scopes** requires root and does not restart `system_server`; always reboot after an APK update. Root also enables the refresh-rate overlay and direct opening of native refresh-rate settings (otherwise general Display settings open).
 
 ## Known limitations
 
-- Native LTPO downshifting depends on content, brightness and firmware. A 1 Hz idle rate is not guaranteed; 144 Hz to 1 Hz remains experimental, and 165 Hz has a firmware-dependent idle floor.
-- Selected rates are ceilings, not guaranteed frame rates. Thermal limits, video playback and native display restrictions may lower them.
-- Some video surfaces, transitions and AOD features may not be recognized on every firmware.
-- Rendered frame rate and physical panel refresh can differ. Diagnostics reports policy limits, not physical panel measurements.
-- Earlier development builds exhibited occasional display/boot freezes. Recent device tests passed, but the cause has not been conclusively isolated; longer-term stability testing is pending.
-- Avoid overlapping refresh-rate or AOD controls from other modules. The standby optimizations reduce unnecessary work; actual battery and deep-sleep improvements have not yet been quantified.
+- Selected rates are ceilings. Native thermal, biometric and other safety limits remain active.
+- LTPO idle depends on content, brightness and firmware. A 1 Hz idle rate is not guaranteed; 144 Hz idle fallback is experimental.
+- Displayed/rendered rates and actual panel refresh can differ. Diagnostics do not measure physical panel timing.
+- Long-term stability and battery savings are not yet quantified; occasional freezes occurred in earlier development builds.
 
-## Troubleshooting and reporting issues
+## Troubleshooting
 
-Use **Profile → Troubleshooting → Reapply LTPO-X settings** to request a configuration reload. This does not guarantee that an OEM-side restriction will reset. To recover from recurring boot or display instability, disable the module in your Xposed manager and reboot if possible; do not repeatedly reproduce a freeze.
-
-When reporting an issue, include the device model, complete firmware version, module/runtime versions, relevant settings, other active display modules, reproduction steps and a diagnostics export. Opening LTPO-X can change the foreground scene; check report timestamps. If needed, capture `adb shell dumpsys display` while the affected app is in the foreground. Redact private information before sharing logs.
+- Disable conflicting display, status-bar or AOD modules and reboot if rates or idle behavior are unexpected.
+- Use **Profile → Troubleshooting → Reapply LTPO-X settings** to reload configuration. If instability persists, disable LTPO-X in your Xposed manager and reboot if possible.
+- Report your device, firmware, module/runtime versions, relevant settings, other active modules, reproduction steps and a Monitoring export. Opening LTPO-X can change the foreground scene; check timestamps and redact private information.
 
 ## Builds and releases
 
@@ -124,7 +120,7 @@ Updates require a compatible version code and the same signing key. Only build t
 
 ### Source layout
 
-Java files are grouped beneath `module/src/com/ltpoxcos/` into `policies/{display,aod,interaction}`, `config`, `diagnostics`, `lifecycle`, `integrations`, `ui`, and the existing `components`, `panels`, `texts` and `xp` folders. Physical moves intentionally preserve the Java package and Xposed/manifest class identities.
+Under `module/src/com/ltpoxcos/`, `policies/` contains shared feature decisions; `firmware/` contains native adapters and capability guards. Adapters follow `FeatureAdapterVariant.java` naming, sharing OPlus/Android implementations where possible. Separate folders cover configuration, UI, Monitoring and lifecycle.
 
 ## Credits and license
 
