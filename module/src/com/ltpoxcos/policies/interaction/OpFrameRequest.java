@@ -15,6 +15,10 @@ final class OpFrameRequest {
     static final boolean C86;
     private static final String FRAME_KEY = "frtc_specific_framerate";
     private static final boolean SUPPORTED;
+    // Exact CPH2747 COS17 build inspected in the tester's framework/launcher files.
+    private static final boolean COS17_SUPPORTED_BUILD = cos17SupportedBuild(Build.MODEL, Build.DISPLAY, Build.VERSION.SDK_INT);
+    private static final java.util.concurrent.atomic.AtomicBoolean launcherInstalled =
+        new java.util.concurrent.atomic.AtomicBoolean();
     private static final int SWITCH = 20201;
     private static final int UNLOCK = 20202;
     private static volatile String binding;
@@ -24,7 +28,6 @@ final class OpFrameRequest {
     private static volatile long retryAfter;
     private static final java.util.concurrent.atomic.AtomicLong switches = new java.util.concurrent.atomic.AtomicLong();
     private static volatile String lastSwitch = "none";
-
     static boolean supportedRate(int i) {
         return i == 60 || i == 90 || i == 120 || i == 165;
     }
@@ -44,10 +47,17 @@ final class OpFrameRequest {
         lastResult = "none";
     }
 
+    static boolean cos17SupportedBuild(String model, String display, int sdk) {
+        return "CPH2747".equals(model) && sdk == 37
+            && ("CPH2747_17.0.2.301".equals(display)
+                || "CPH2747_17.0.2.301(EX01)".equals(display));
+    }
+
     static boolean supported(String str, String str2, int i) {
         if (str2 == null) {
             return false;
         }
+        if (cos17SupportedBuild(str, str2, i)) return true;
         if ("CPH2745".equals(str) && i == 37) {
             return buildMatches(str2, "CPH2745_17.0.2.301");
         }
@@ -70,6 +80,12 @@ final class OpFrameRequest {
         return SUPPORTED;
     }
 
+    // Only the newly inspected launcher build receives a new process-local hook.
+    static void installCos17Launcher(ClassLoader classLoader) {
+        if (COS17_SUPPORTED_BUILD && launcherInstalled.compareAndSet(false, true))
+            install(classLoader, true);
+    }
+
     static void install(ClassLoader classLoader, final boolean z) {
         if (!supported()) {
             reportBinding(z, "unsupported-build");
@@ -78,6 +94,17 @@ final class OpFrameRequest {
         try {
             Class<?> cls = Class.forName("com.oplus.dynamicframerate.DynamicFrameRateManagerImpl", false, classLoader);
             Class<?> cls2 = Class.forName("android.view.SurfaceControl$Transaction", false, classLoader);
+            // Require the exact native launcher helper class and its void(int,int) entry.
+            final Class<?> launcherCaller;
+            if (z && COS17_SUPPORTED_BUILD) {
+                launcherCaller = Class.forName("lf", false, classLoader);
+                Method helper = launcherCaller.getDeclaredMethod("a", int.class, int.class);
+                if (helper.getReturnType() != void.class
+                    || !java.lang.reflect.Modifier.isStatic(helper.getModifiers())) {
+                    reportBinding(true, "launcher-helper-signature-mismatch");
+                    return;
+                }
+            } else launcherCaller = null;
             Method declaredMethod = cls.getDeclaredMethod("setFrameRateNoContextInner", Object.class, cls2, Integer.TYPE, Integer.TYPE, Bundle.class);
             if (declaredMethod.getReturnType() != Boolean.TYPE) {
                 reportBinding(z, "signature-mismatch");
@@ -113,14 +140,14 @@ final class OpFrameRequest {
                                             Bundle bundle = (Bundle) methodHookParam.args[4];
                                             Object obj = methodHookParam.args[0];
                                             if (z) {
-                                                if (!(obj instanceof Class) || !"lf".equals(((Class) obj).getName()) || bundle != null) {
+                                                if (!(obj instanceof Class) || (launcherCaller != null ? obj != launcherCaller : !"lf".equals(((Class) obj).getName())) || bundle != null) {
                                                     return;
                                                 }
                                                 if (iIntValue != OpFrameRequest.SWITCH && iIntValue != OpFrameRequest.UNLOCK) {
                                                     return;
                                                 }
                                                 if (!z2) {
-                                                    iUnlockTarget = OpFrameRequest.launcherTarget(iIntValue);
+                                                    iUnlockTarget = COS17_SUPPORTED_BUILD ? OpFrameRequest.cos17LauncherTarget(iIntValue) : OpFrameRequest.launcherTarget(iIntValue);
                                                 }
                                             } else {
                                                 if (obj != null && "com.android.server.wm.OplusRefreshRatePolicyImpl".equals(obj.getClass().getName())) {
@@ -170,7 +197,8 @@ final class OpFrameRequest {
                                 AdaptivePolicy.animationVoteChanged();
                                 return;
                             }
-                            XposedBridge.log("launcher dynamic frame " + iIntValue + "Hz: " + str);
+                            if (!COS17_SUPPORTED_BUILD || !"accepted".equals(str))
+                                XposedBridge.log("launcher dynamic frame " + iIntValue + "Hz: " + str);
                         }
                     } catch (LinkageError | RuntimeException e) {
                         OpFrameRequest.retryAfter = SystemClock.elapsedRealtime() + 5000;
@@ -192,8 +220,31 @@ final class OpFrameRequest {
 
     static int systemTarget(int i, int i2) {
         // Only rewrite an existing native switch request; leave unlock and releases untouched.
-        if (i == SWITCH && i2 == 120) return AnimationPolicy.nativeSwitchTarget();
+        if (i == SWITCH && i2 == 120)
+            return AnimationPolicy.nativeSwitchTarget(COS17_SUPPORTED_BUILD);
         return 0;
+    }
+
+    // No synthetic requests, no locked-screen changes, and no new high-rate override for
+    // workspace/unlock scene 20202. The system-server policy remains authoritative.
+    static int cos17LauncherTarget(int scene) {
+        if (scene != SWITCH && scene != UNLOCK) return 0;
+        int target = launcherTarget(scene);
+        if (scene == UNLOCK) {
+            if (Config.unlockRate() <= 0) return 0;
+            target = Math.min(target, Config.unlockRate());
+            if (target > 120) return 0;
+        }
+        // Raising a launcher request is experimental: require an explicit 165 Hz launcher
+        // selection, not just the default/app rate, and preserve explicit launcher app limits.
+        if (target > 120) {
+            if (scene != SWITCH || Config.launcherRate() != 165 || target != 165) return 0;
+            AppProfiles.Rule rule = Config.profile("com.android.launcher");
+            if (Config.fixed() || (rule != null && (rule.fixed()
+                || (rule.explicit() && Config.profileRate("com.android.launcher") < target))))
+                return 0;
+        }
+        return target;
     }
 
     static int launcherTarget(int i) {
