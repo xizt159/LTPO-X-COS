@@ -1,5 +1,7 @@
 package com.ltpoxcos;
 
+import static com.ltpoxcos.NativeFields.field;
+
 import android.app.AppOpsManager;
 import android.app.KeyguardManager;
 import android.content.Context;
@@ -42,8 +44,7 @@ final class AdaptivePolicy {
   private static long lastHomeLookupMs = -1;
   private static final long HOME_LOOKUP_COOLDOWN_MS = 2000;
   private static boolean cos17HomeLookup() {
-    return OpFrameRequest.cos17SupportedBuild(android.os.Build.MODEL, android.os.Build.DISPLAY,
-        android.os.Build.VERSION.SDK_INT);
+    return FirmwareCompatibility.cos17Cph2747();
   }
   static boolean cos17App90Target(String owner, int rate) {
     return cos17HomeLookup() && (rate == 120 || rate == 165)
@@ -534,7 +535,8 @@ final class AdaptivePolicy {
                       boolean app = cos17App90Target(pkg, limit) && limit == Config.effectiveRate()
                           && highAppRateAllowed(pkg) && pkg.equals(highPickerOwner)
                           && !animationOverrideActive && !isLauncherPackage(pkg);
-                      if (home || app) rewritePaired90Votes(copy, limit);
+                      if (home || app) PairedVoteAdapterCos17.rewrite(copy, limit,
+                          appRenderPriority, appBasePriority, baselinePriority, renderVote);
                     }
                     int baselineRate = unlock > 0 ? unlock : Math.max(Config.effectiveRate(), limit);
                     addCeiling(copy, baselinePriority, baselineRate, baselineRate);
@@ -932,38 +934,6 @@ final class AdaptivePolicy {
     recompute(RecomputeSource.IME_SETTLE);
   }
 
-  private static boolean rewritePaired90Votes(SparseArray<Object> copy, int target) {
-    if (appRenderPriority < 0 || appBasePriority < 0 || appRenderPriority == appBasePriority
-        || appRenderPriority >= baselinePriority || appBasePriority >= baselinePriority) return false;
-    Object render = copy.get(appRenderPriority), base = copy.get(appBasePriority);
-    if (render == null || base == null
-        || !render.getClass().getSimpleName().equals("RenderVote")
-        || !base.getClass().getSimpleName().equals("BaseModeRefreshRateVote")) return false;
-    Object range = field(render, "mRefreshRateVote");
-    if (range == null) range = render;
-    Object min = field(range, "mMinRefreshRate"), max = field(range, "mMaxRefreshRate");
-    Object rate = field(base, "mAppRequestBaseModeRefreshRate");
-    if (!(min instanceof Number) || !(max instanceof Number) || !(rate instanceof Number)
-        || ((Number) min).floatValue() != 0f
-        || !near90(((Number) max).floatValue()) || !near90(((Number) rate).floatValue())) return false;
-    try {
-      Constructor<?> ctor = base.getClass().getDeclaredConstructor(float.class);
-      ctor.setAccessible(true);
-      // Construct both before making either change; unknown native shape fails closed.
-      Object newBase = ctor.newInstance((float) target);
-      Object newRender = renderVote.invoke(null, 0f, (float) target);
-      if (newBase == null || newRender == null) return false;
-      copy.put(appBasePriority, newBase);
-      copy.put(appRenderPriority, newRender);
-      return true;
-    } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
-    return false;
-  }
-
-  private static boolean near90(float rate) {
-    return Math.abs(rate - 90f) < 0.1f;
-  }
-
   private static void addCeiling(SparseArray<Object> copy, int slot, float physical, float render)
       throws Exception {
     List<Object> all = new ArrayList<>();
@@ -1262,7 +1232,7 @@ final class AdaptivePolicy {
         .append(lastShadeTarget).append(':')
         .append(Config.shadeRate()).append(':')
         .append(AnimationPolicy.recentsStatus()).append(':')
-        .append(OpFrameRequest.status()).append(':')
+        .append(DynamicFrameAdapterOplus.status()).append(':')
         .append(UNLOCK.status()).append(':')
         .append(Config.unlockRate()).append(':')
         .append(Config.rate()).append(':')
@@ -1657,7 +1627,7 @@ final class AdaptivePolicy {
         + ";postFailures=" + scenePostFailures
         + "},rateStatusWork={checks=" + rateStatusChecks + ";skips=" + rateStatusSkips
         + ";publishes=" + rateStatusPublishes
-        + "},dynamicFrame={" + OpFrameRequest.status() + "},ready="
+        + "},dynamicFrame={" + DynamicFrameAdapterOplus.status() + "},ready="
         + ready
         + ",voteHook="
         + voteHook
@@ -1721,19 +1691,5 @@ final class AdaptivePolicy {
     Field f = c.getDeclaredField(name);
     f.setAccessible(true);
     return f.getInt(null);
-  }
-
-  private static Object field(Object o, String name) {
-    if (o == null) return null;
-    for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass())
-      try {
-        Field f = c.getDeclaredField(name);
-        f.setAccessible(true);
-        return f.get(o);
-      } catch (NoSuchFieldException ignored) {
-      } catch (Throwable ignored) {
-        return null;
-      }
-    return null;
   }
 }

@@ -11,10 +11,10 @@ public class OpTransitionTest {
     OpTransition old = new OpTransition(false);
     old.observe(true,true,false,true,100); old.observe(true,false,false,false,200);
     check(old.pending(201)); check(old.active(true,210)); check(!old.active(true,660));
-    check(OpFrameRequest.supported("CPH2745","CPH2745_17.0.2.301",37));
-    check(!OpFrameRequest.supported("CPH2745","CPH2745_17.0.2.302",37));
-    check(!OpFrameRequest.supported("other","CPH2745_17.0.2.301",37));
-    check(OpFrameRequest.supportedRate(165)); check(!OpFrameRequest.supportedRate(144));
+    check(FirmwareCompatibility.dynamicFrameBuild("CPH2745","CPH2745_17.0.2.301",37));
+    check(!FirmwareCompatibility.dynamicFrameBuild("CPH2745","CPH2745_17.0.2.302",37));
+    check(!FirmwareCompatibility.dynamicFrameBuild("other","CPH2745_17.0.2.301",37));
+    check(DynamicFrameAdapterOplus.supportedRate(165)); check(!DynamicFrameAdapterOplus.supportedRate(144));
     System.out.println("PASS " + n + " transition and firmware guard assertions");
   }
 }

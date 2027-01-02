@@ -53,15 +53,15 @@ public final class Cos17FrameRequestTest {
     Build.DISPLAY=mode.equals("oos16")?"CPH2747_16.0.10.601(EX01)":
         mode.equals("unsupported")?"CPH2747_17.0.2.302(EX01)":"CPH2747_17.0.2.301(EX01)";
     ClassLoader cl=Cos17FrameRequestTest.class.getClassLoader();
-    yes(OpFrameRequest.cos17SupportedBuild("CPH2747","CPH2747_17.0.2.301(EX01)",37),"exact COS17");
-    yes(!OpFrameRequest.cos17SupportedBuild("CPH2747","CPH2747_17.0.2.301(EX02)",37),"wrong branch");
-    yes(!OpFrameRequest.cos17SupportedBuild("CPH2745","CPH2747_17.0.2.301(EX01)",37),"wrong model");
-    yes(!OpFrameRequest.cos17SupportedBuild("CPH2747","CPH2747_17.0.2.301(EX01)",36),"wrong SDK");
-    yes(!OpFrameRequest.cos17SupportedBuild("CPH2747",null,37),"missing build");
-    yes(OpFrameRequest.supported("CPH2745","CPH2745_17.0.2.301",37),"original C86 retained");
+    yes(FirmwareCompatibility.cos17Cph2747("CPH2747","CPH2747_17.0.2.301(EX01)",37),"exact COS17");
+    yes(!FirmwareCompatibility.cos17Cph2747("CPH2747","CPH2747_17.0.2.301(EX02)",37),"wrong branch");
+    yes(!FirmwareCompatibility.cos17Cph2747("CPH2745","CPH2747_17.0.2.301(EX01)",37),"wrong model");
+    yes(!FirmwareCompatibility.cos17Cph2747("CPH2747","CPH2747_17.0.2.301(EX01)",36),"wrong SDK");
+    yes(!FirmwareCompatibility.cos17Cph2747("CPH2747",null,37),"missing build");
+    yes(FirmwareCompatibility.dynamicFrameBuild("CPH2745","CPH2745_17.0.2.301",37),"original C86 retained");
     if (mode.equals("cos17-launcher")) {
-      OpFrameRequest.installCos17Launcher(cl);
-      OpFrameRequest.installCos17Launcher(cl); // duplicate must not reinstall
+      DynamicFrameAdapterOplus.installCos17Launcher(cl);
+      DynamicFrameAdapterOplus.installCos17Launcher(cl); // duplicate must not reinstall
       Object caller=Class.forName("lf");
       Config.animationHz=90;Config.launcherHz=90;
       call(caller,20201,-1,null);yes(rate()==90,"launcher90");
@@ -91,11 +91,11 @@ public final class Cos17FrameRequestTest {
       Config.flags.put("refresh",true);Config.animationHz=0;call(caller,20201,-1,null);yes(rate()==0,"system animation");
       Config.animationHz=144;call(caller,20201,-1,null);yes(rate()==0,"unverified rate");
     } else {
-      OpFrameRequest.installCos17Launcher(cl); // must be a no-op on both controls
+      DynamicFrameAdapterOplus.installCos17Launcher(cl); // must be a no-op on both controls
       if (!mode.equals("cos17-system")) {
         call(Class.forName("lf"),20201,-1,null);yes(rate()==0,"no launcher on control builds");
       }
-      OpFrameRequest.install(cl,false);
+      DynamicFrameAdapterOplus.install(cl,false);
       Object caller=new OplusRefreshRatePolicyImpl();
       put(AdaptivePolicy.class,"ready",true);
       put(AdaptivePolicy.class,"interactive",true);

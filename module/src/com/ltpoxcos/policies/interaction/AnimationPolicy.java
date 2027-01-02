@@ -1,5 +1,7 @@
 package com.ltpoxcos;
 
+import static com.ltpoxcos.NativeFields.field;
+
 import com.ltpoxcos.xp.*;
 import java.lang.reflect.*;
 import java.util.ArrayDeque;
@@ -637,20 +639,6 @@ final class AnimationPolicy {
         + ",appTransitionStarts:" + appTransitionStarts
         + ",lastAppTransitionTarget:" + lastAppTransitionTarget
         + ",trackedVotes:"
-        + trackedVoteStatus() + ",recents={" + recentsStatus() + "},dynamicFrame=" + OpFrameRequest.status();
-  }
-
-  private static Object field(Object o, String name) {
-    if (o == null) return null;
-    for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass())
-      try {
-        Field f = c.getDeclaredField(name);
-        f.setAccessible(true);
-        return f.get(o);
-      } catch (NoSuchFieldException ignored) {
-      } catch (Throwable ignored) {
-        return null;
-      }
-    return null;
+        + trackedVoteStatus() + ",recents={" + recentsStatus() + "},dynamicFrame=" + DynamicFrameAdapterOplus.status();
   }
 }
